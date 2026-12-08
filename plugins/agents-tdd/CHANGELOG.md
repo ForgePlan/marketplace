@@ -2,6 +2,12 @@
 
 All notable changes to `agents-tdd` are documented here.
 
+## [0.7.0] — 2026-12-08
+
+### Fixed
+- RED, independent verification and GREEN stay in one bound checkout. The hook rejects managed runs with a missing or mismatched phase state.
+- GREEN refuses source writes when the frozen SPEC is unreadable or its hash is missing or different. Start the hook-enabled session in the intended checkout.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

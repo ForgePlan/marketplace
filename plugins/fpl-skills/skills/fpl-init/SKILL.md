@@ -129,23 +129,26 @@ sensible defaults (the user has already approved the plan in step 3).
 Verify:
 
 ```bash
-test -d .forgeplan && forgeplan health 2>/dev/null | head -10 || echo "init failed"
+test -f .forgeplan/config.yaml && forgeplan health
 ```
 
-If init failed — stop and surface the forgeplan output. Don't continue
-through the rest of the plan with a broken artifact store.
+If the local config is missing or health refuses the selected workspace, stop and surface the
+actual error. `init` may have found a parent workspace; do not continue by writing into it.
 
 ### 5. Wire `.mcp.json`
 
-Goal: ensure the `forgeplan` MCP server entry exists, **without overwriting existing entries**.
+Goal: ensure a working `full` MCP server under the name `forgeplan`. Read the existing
+entry first. Keep an existing verified `full` launch and its arguments. If it is customized
+and you cannot verify the intended profile and workspace, stop and report the mismatch.
 
-**Use the native command** — `forgeplan mcp install`:
+For a missing entry or the known legacy `["mcp"]` shape, use:
 
 ```bash
 forgeplan mcp install --client claude --scope project
 ```
 
-This is the canonical wiring path. It is owned by forgeplan itself, smart-merge (preserves existing `hindsight`, `orch`, and any other MCP server entries), idempotent (safe to re-run), and writes the correct shape (`command: forgeplan / args: ["serve"] / transport: stdio`).
+The installer preserves other servers and the `forgeplan` entry's `env` but replaces its
+command and arguments. Do not use it to normalize existing custom launches.
 
 Target shape (what the command writes into `.mcp.json`):
 
@@ -154,20 +157,19 @@ Target shape (what the command writes into `.mcp.json`):
   "mcpServers": {
     "forgeplan": {
       "command": "forgeplan",
-      "args": ["serve"],
-      "transport": "stdio"
+      "args": ["serve"]
     }
   }
 }
 ```
 
-**Why `args: ["serve"]` not `["mcp"]`** — `forgeplan mcp` is a *parent* command with subcommands (`mcp serve`, `mcp install`, `mcp help`). Launching it without a subcommand makes the server hang waiting for one, and Claude Code reports `failed to reconnect`. The canonical MCP server command is `forgeplan serve` (stdio is the default and only transport). `forgeplan mcp install` writes the correct `["serve"]` shape automatically.
+`["serve"]` starts the default `full` profile over stdio. `["mcp"]` is a parent command, not the server.
 
 Behaviour of the native command:
 - `.mcp.json` missing → creates it with the forgeplan block.
 - `.mcp.json` present + `mcpServers.forgeplan` missing → merges the entry in, preserves every other server.
 - `.mcp.json` present + `mcpServers.forgeplan.args == ["mcp"]` (buggy v1.6.0 historic shape) → upgrades to `["serve"]` automatically (smart-merge replaces `command/args/transport` while preserving any user-customised `env` block).
-- `.mcp.json` present + already correct → no-op, exits success.
+- `.mcp.json` present + already correct → skip the installer and preserve the launch.
 
 Other `--scope` values:
 - `--scope project` (used here) → writes to `./.mcp.json` in the current repo. This is what greenfield bootstrap wants — the wiring travels with the repo.
@@ -179,15 +181,16 @@ Dry-run is supported and useful before running for the first time on a populated
 forgeplan mcp install --client claude --scope project --dry-run
 ```
 
-If the command fails (rare — usually file permissions or a malformed pre-existing `.mcp.json`), the recovery is to back up and re-run:
-
-```bash
-mv .mcp.json .mcp.json.bak
-forgeplan mcp install --client claude --scope project
-# then manually merge any custom entries from .mcp.json.bak back in
-```
+If the command fails, surface the error and keep the existing configuration. Repair invalid JSON
+or permissions before retrying; don't delete or replace unrelated server entries.
 
 This replaces the previous Python-merge approach used in `fpl-init` ≤ v1.33; the native command is the same primitive that `smith-bootstrap` Step 0b uses, eliminating drift between the two skills.
+
+Constellation is not a bootstrap prerequisite. If the user separately requests cross-project reads on
+ForgePlan 0.39.1 or later, keep `forgeplan` and configure `forgeplan-constellation` with
+`["serve", "--profile", "constellation-read"]` as a separate user-approved entry.
+Verify advertised tools after reloading; do not create or switch registry groups or enable index
+maintenance here. See the `forgeplan-cookbook` Constellation section.
 
 ### 6. Wire `.claude/settings.json` (optional, ask first)
 
@@ -321,6 +324,8 @@ Forgeplan is the source of truth for artifacts in this project. On every non-tri
 **Before** — `forgeplan_search` (or shell `forgeplan search`) then `forgeplan_list status=draft`. Find related artifacts before creating new ones.
 **During** (multi-agent / artifact-driven) — `forgeplan_claim id=<ID> agent=<name>` per teammate before they start; `forgeplan_dispatch agents=N` for parallel-safe wave grouping.
 **After** — `forgeplan_new kind=evidence title=...` + `forgeplan_link source=EVID-MMM target=<ARTIFACT-ID> relation=informs` + `forgeplan_score id=<ARTIFACT-ID>` + `forgeplan_activate id=<ARTIFACT-ID>` if R_eff > 0.
+
+**Cross-project context** — when expressly scoped, use a separate Constellation read connection with source-qualified citations. Keep claims, mutations, gates and evidence in the independently confirmed target workspace.
 
 **Agent dispatch** — for artifact lifecycle operations, prefer the right canonical agent (B2 paradigm with `disallowedTools` denylist). Profile A creators (artifact-author, adr-architect, specification, architecture, brief-intake, goal-planner) CREATE; Profile B reviewers (artifact-reviewer, code-reviewer, security-expert, architect-reviewer, tester, system-dev, guardian) REVIEW and record EVID; evidence-recorder records independent evidence. Profile C-coder (coder) writes product source; the specialized structurizr-c4:structurizr-architect writes only assigned architecture model/report/layout/export files, never product source, infrastructure or ForgePlan artifacts. Profile D (artifact-maintainer) maintains existing artifacts. See `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md` for the full CRUD-R-A matrix.
 

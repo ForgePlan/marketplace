@@ -62,7 +62,7 @@ Extract and record:
 - `artifact.status` — draft / active / stale / superseded / deprecated
 - `artifact.depth` — tactical / standard / deep / critical
 - `artifact.body` — full body for inline parsing
-- `artifact.links` — all linked artifact IDs (via the `links` field or by parsing `## Related Artifacts` in body)
+- `artifact.links.inbound` and `artifact.links.outbound` — actual typed edges when returned; never infer an edge from body prose.
 - `artifact.kind` — prd / rfc / adr / epic / spec
 
 If `forgeplan_get` fails (artifact not found) → stop and report:
@@ -89,14 +89,10 @@ Record the applicable layer set. This drives Steps 5-10.
 
 ### Step 4 — Fetch linked EVIDs
 
-From the artifact links (or by scanning the body for `EVID-NNN` patterns), collect all referenced
-evidence IDs. Fetch each:
-
-```python
-for evid_id in linked_evid_ids:
-    evid = forgeplan_get(id=evid_id)
-    # record body for S10 + S11 parsing
-```
+Use `forgeplan_score(id=<target>)` in the same workspace. Fetch the bodies for
+`evidence[]` rows that aren't `excluded`. The score report identifies linked evidence;
+it cannot be replaced by a scan of body mentions. An unavailable score is an unverified check,
+not proof that there are no links.
 
 If no EVIDs are linked at all → S10=0 and S11=0 immediately (skip detailed checks for both).
 
@@ -148,11 +144,10 @@ Record the EVID ID and verdict if found.
 
 ### Step 7 — S12 OpenSpec check (structure layer)
 
-Count inbound + outbound links for the target artifact. Links can come from:
-- The `links` field in the `forgeplan_get` response
-- The `## Related Artifacts` table in the body
-- Any `EPIC-NNN`, `PRD-NNN`, `RFC-NNN`, `ADR-NNN` reference with a relation word
-  («refines», «informs», «based_on», «supersedes», «parent»)
+Count actual incident edges from `links.inbound` and `links.outbound`. If the selected
+response doesn't expose typed links, use `forgeplan_graph` for the same workspace and
+match the returned canonical key or an unambiguous local ID. A `## Related Artifacts`
+table or a body mention does not establish a graph edge.
 
 **Delta-spec check** (for superseded artifacts or artifacts with a `supersedes` link):
 Look for `## Delta-spec` in the body — or the four sub-sections:

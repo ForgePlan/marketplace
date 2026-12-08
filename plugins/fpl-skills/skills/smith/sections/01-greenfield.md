@@ -23,7 +23,7 @@ Step-by-step, with each agent's role:
 2. **specification** (Profile A) — produces PRD-NNN from the Brief. Why second: BMAD's Analyst → PM handoff happens here; the PRD becomes the canonical source for goals, FRs, and acceptance criteria.
 3. **adr-architect** (Profile A) — produces ADR(s) for boundary decisions (storage, language, deployment target). Why third: foundational choices must be recorded before the RFC, otherwise the RFC has implicit unjustified premises. For ≥3-module decisions, reuses suitable native C4 delivery or dispatches `structurizr-c4:structurizr-architect` before finalising the ADR; greenfield targets are `to-be` with `proposed` claims.
 4. **architecture** (Profile A) — produces RFC-NNN from the PRD + ADRs. Why fourth: SPARC's Architecture phase here gives the team a fleshed-out design that respects the ADR boundaries.
-5. **goal-planner** (Profile A) — produces task DAG from PRD + RFC. Why fifth: turns design into actionable units, partitioned so `coder` agents can run in parallel via `isolation: worktree`.
+5. **goal-planner** (Profile A) — produces a task DAG from PRD + RFC. Why fifth: it gives each `coder` a disjoint scope. Parallel code writers need explicitly assigned, verified worktrees.
 6. **coder** (Profile C-coder) — produces source files implementing the DAG. Why sixth: only writes after the spec + design + plan are gated; can be dispatched in parallel waves.
 7. **tester** (Profile B) — produces tester EVID with coverage % vs `min_test_coverage` gate. Why second-to-last: tests must exist and pass before any review can be meaningful.
 8. **guardian** (Profile B-gate) — produces gate EVID with PASS/CONCERNS/BLOCKER. Why last: aggregates all prior Profile B reviews (code-reviewer, tester, architect-reviewer) into a single activation decision.
@@ -63,7 +63,7 @@ Smith: Context=greenfield (row 1). Methodology=BMAD-trim + Spec Kit.
                           native Structurizr C4 delivery + actual reports (L1+L2 for both ADRs, 3+ modules; reuse shared workspace, sequential writers)
        4. architecture → RFC-NNN (Hexagonal layering, port-per-adapter)
        5. goal-planner → task DAG (12 nodes, 4 parallel groups)
-       6. coder × 4 (Profile C-coder, isolation: worktree) → source files
+       6. coder × 4 (Profile C-coder; four verified worktrees) → source files
        7. tester → tester EVID (coverage 87%, gate min=80%, PASS)
        8. guardian → gate EVID (PASS, links to 2 ADRs, RFC, PRD, BMAD EVID)
 

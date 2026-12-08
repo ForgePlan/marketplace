@@ -6,6 +6,11 @@ All notable changes to `fpl-hsmem` are documented here. Format:
 
 ## [Unreleased]
 
+## [3.8.0] — 2026-12-08
+
+### Security
+- Pin `@modelcontextprotocol/sdk` to `1.32.0`, outside the six affected ranges reported for `1.30.0`. Rebuild the packaged stdio MCP server and other bundle entry points.
+
 ## [3.7.3] — 2026-11-01
 
 ### Fixed

@@ -2,6 +2,11 @@
 
 All notable changes to `agents-pro` are documented here.
 
+## [1.33.0] — 2026-12-08
+
+### Fixed
+- Smith distinguishes expired evidence from old drafts and uses the selected workspace for claim checks.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

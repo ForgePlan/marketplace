@@ -2,7 +2,7 @@
 name: hallmark
 description: "Anti-AI-slop design skill for greenfield pages, audits, redesigns, and design extraction from URLs or screenshots. Use when the user asks to build a new app or landing page, wants to redesign something, invokes Hallmark by name, or uses audit/redesign/study."
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Hallmark
@@ -278,9 +278,11 @@ Before loading any visual ruleset, **read the slim index at [`references/macrost
 - **Display style** — high-contrast-serif (Specimen, Studio, Atelier) / roman-serif (Newsprint) / classical-serif (Lumen — Instrument Serif, upright; verb landmark via accent + underline) / geometric-sans (Manifesto) / grotesk-sans (Cobalt — Space Grotesk, mono-paired) / rounded-sans (Hum — Plus Jakarta Sans, warm humanist) / mono (Terminal) / display-condensed (Sport — roman) / display-heavy (Brutal, Carnival) / risograph-bold (Riso). All display is roman — italic headers are banned globally.
 - **Accent hue** — warm (red / orange / amber: 10–60°) / cool (blue / indigo / cyan: 200–300°) / neutral (no chromatic accent) / chromatic-other (green: Studio · leaf-green: Garden · phosphor: Terminal)
 
-If the previous output was Specimen (light · high-contrast-serif · warm), the next can be Studio (light · high-contrast-serif · chromatic-green) — the *accent hue* differs. But the next can't be Newsprint (light · roman-serif · warm) which only differs on display style and shares both paper band and accent — pick a more distant theme.
+For catalog picks, resolve the [packaged theme tokens](references/themes/tokens.css) from this skill directory. Read the `[data-theme="<slug>"]` blocks for the candidate and, when comparing two catalog themes, the last theme. Use `--color-paper` lightness for paper band and `--color-accent` for hue (convert legacy hex values to OKLCH first). Classify display style from the display face and treatment (`--font-display`, weight, and the theme's description), not the `--display-style` CSS property, which controls italic versus upright. If a theme has a [theme note](references/themes/) for a palette variant (drop), use the selected drop's palette and any axis labels the note defines. Read a previous custom theme's axes from its log entry.
 
-The per-theme axis values live as comments at the top of each theme's tokens block in [`site/css/tokens.css`](../../site/css/tokens.css). When in doubt, name your candidate theme out loud and identify its three axis values; if two of three match the previous output, redirect.
+For example, Specimen (light · high-contrast-serif · warm) and Studio (light · high-contrast-serif · chromatic-green) differ on accent hue. Prefer two changed axes when a good alternative fits the brief, but one is sufficient.
+
+The stylesheet is a verbatim [Hallmark v1.1.0 upstream snapshot](https://github.com/Nutlope/hallmark/blob/7a890a365dfe6fa02517cd087a2951be8f3ee3c8/site/css/tokens.css) ([MIT license](LICENSE)); its header says twenty-four, but it contains the twenty themes listed above. Use it as reference data, not a stylesheet to import wholesale. Use the local copy even in standalone installs; no fetch is needed.
 
 **State your pick.** Before writing any code, say "Macrostructure: <name>. Theme: <name>. Differs from the last on: <axes>." in plain text. This is a deliberate accountability step — picking on the page (not in your head) prevents the default-attractor sameness that kept the skill emitting Specimen output.
 
@@ -352,6 +354,7 @@ The non-negotiables live in [`references/`](references/). **Be precise about wha
 
 **Always-load (eager — 1–2 files):**
 - The genre file picked in Step 1 — [`genres/editorial.md`](references/genres/editorial.md), [`genres/modern-minimal.md`](references/genres/modern-minimal.md), [`genres/atmospheric.md`](references/genres/atmospheric.md), or [`genres/playful.md`](references/genres/playful.md). Scopes everything downstream.
+- For a catalog theme, use the [packaged theme tokens](references/themes/tokens.css) already consulted during rotation, or read the chosen theme block now on a first run. Start from that palette and font stack, apply any selected drop, and follow the build rules for the target project's own `tokens.css`.
 - **If `references/themes/<theme>.md` exists for the catalog theme picked in Step 2.6, load it eagerly.** Opt-in per-theme spec — carries signature moves, macrostructure affinity / rejection, voice fixtures, and anti-patterns that the tokens block cannot encode. Most themes have no spec file; the load is a silent no-op when absent. Studied-DNA and custom routes skip this load.
 
 **Index-then-pick (read the slim index, then load only the picks):**
@@ -387,9 +390,9 @@ The non-negotiables live in [`references/`](references/). **Be precise about wha
 - [`verbs/audit.md`](references/verbs/audit.md), [`verbs/redesign.md`](references/verbs/redesign.md) — load only when that verb runs.
 - [`study.md`](references/study.md) — load only when `hallmark study` runs.
 
-**Human-only (do NOT auto-load):**
-- [`../../docs/recipes.md`](../../docs/recipes.md) — eight worked briefs for human readers.
-- [`../../docs/study-examples.md`](../../docs/study-examples.md) — three worked DNA-extractions for human readers.
+**Optional upstream reading for humans (not bundled; do not fetch during a run):**
+- [Worked briefs](https://github.com/Nutlope/hallmark/blob/7a890a365dfe6fa02517cd087a2951be8f3ee3c8/docs/recipes.md) — recipes for human readers.
+- [Worked study examples](https://github.com/Nutlope/hallmark/blob/7a890a365dfe6fa02517cd087a2951be8f3ee3c8/docs/study-examples.md) — three DNA extractions for human readers.
 
 ### 4. Decide on hero enrichment
 

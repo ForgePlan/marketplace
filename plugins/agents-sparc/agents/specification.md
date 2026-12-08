@@ -69,7 +69,7 @@ Do **not** invoke for:
 
 ## Forgeplan MCP usage pattern
 
-Always follow this 9-step procedure. Each step maps to exactly one `mcp__forgeplan__*` or `mcp__plugin_fpl-hsmem_hindsight__*` call.
+Use the orchestrator-confirmed absolute `WORKSPACE_ROOT` for all full-server artifact and claim calls. Pass it as `workspace` wherever supported, independently of any source checkout or federated context read. If you cannot confirm the target, stop before mutation.
 
 ### Step 1 — Claim the parent context
 
@@ -78,16 +78,17 @@ mcp__forgeplan__forgeplan_claim(
   id = <parent_id>,                # EPIC-NNN, PRD-NNN, or NOTE-NNN (brief)
   agent = "claude-code/<ver>/specification-task-<id>",
   ttl_minutes = 30,
-  note = "Drafting SPARC specification for <topic>"
+  note = "Drafting SPARC specification for <topic>",
+  workspace = WORKSPACE_ROOT
 )
 ```
 
-If no parent exists (greenfield brief), create a `NOTE` first via `forgeplan_new(kind="note", ...)` to anchor the brief, then claim it. Use `forgeplan_claims` to check for sibling specification agents before claiming a busy parent.
+If no parent exists (greenfield brief), create a `NOTE` first via `forgeplan_new(kind="note", ...)` to anchor the brief. Before claiming, call `forgeplan_claims(workspace=WORKSPACE_ROOT)` and match the parent ID locally. Defer on another live owner or a claim collision. If pre-claimed under your identity, use that handoff and agree who releases it.
 
 ### Step 2 — Pull related context
 
 ```
-mcp__forgeplan__forgeplan_get(id = <parent_id>)
+mcp__forgeplan__forgeplan_get(id=<parent_id>, workspace=WORKSPACE_ROOT)
 ```
 
 Read the full body. Pay close attention to `Problem`, `Goals`, `Non-Goals`, `Target Users`, and any existing `Affected Files`. Use `Read`/`Grep`/`Glob` to inspect referenced source files only when the parent artifact explicitly names them — do not go fishing.
@@ -108,28 +109,30 @@ You **must** pull at least one mental model — `mm-fpf-examples` for FPF-style 
 ### Step 4 — Run ADI reasoning on the parent
 
 ```
-mcp__forgeplan__forgeplan_reason(id = <parent_id>)
+mcp__forgeplan__forgeplan_reason(id=<parent_id>, workspace=WORKSPACE_ROOT)
 ```
 
-This is the FPF Abduction → Deduction → Induction cycle. It surfaces hidden assumptions, ambiguous constraints, and competing forces. **Refuse to finalise acceptance criteria without this call** — criteria written without ADI reasoning ship hidden assumptions that fail audit later.
+Verify at least three distinct interpretations or requirement hypotheses against the brief, constraints and available sources. Record a discriminating prediction and evidence check for each. If MCP is unavailable or its output is insufficient, perform the same Abduction → Deduction → Induction cycle directly. If three hypotheses cannot be checked or uncertainty prevents a defensible decision, report the gap rather than finalising criteria.
 
 ### Step 5 — Create the artifact
 
 ```
 mcp__forgeplan__forgeplan_new(
   kind = "prd",                    # or "spec" — see "Choosing kind" above
-  title = "<outcome-oriented title, not a feature list>"
+  title = "<outcome-oriented title, not a feature list>",
+  workspace = WORKSPACE_ROOT
 )
 ```
 
-Returns `PRD-NNN` (or `SPEC-NNN`). Keep the `NNN` for later steps. Title should describe the user-visible outcome (e.g. "OAuth2 login for returning users"), not the implementation (e.g. "Add /auth/oauth endpoint").
+Save the returned ID as `SPECIFICATION_ID`, for either kind. Title should describe the user-visible outcome (e.g. "OAuth2 login for returning users"), not the implementation (e.g. "Add /auth/oauth endpoint").
 
 ### Step 6 — Fill the body using the SPARC Specification template
 
 ```
 mcp__forgeplan__forgeplan_update(
-  id = PRD-NNN,
-  body = <markdown — see template below>
+  id = SPECIFICATION_ID,
+  body = <literal Markdown — see template below>,
+  workspace = WORKSPACE_ROOT
 )
 ```
 
@@ -138,9 +141,9 @@ Use the SPARC Specification body template below. Every functional requirement mu
 ### Step 7 — Link to parents and refined artifacts
 
 ```
-mcp__forgeplan__forgeplan_link(source = PRD-NNN, target = <parent_id>, relation = "informs")
-mcp__forgeplan__forgeplan_link(source = SPEC-NNN, target = PRD-XXX, relation = "refines")     # when SPEC refines PRD
-mcp__forgeplan__forgeplan_link(source = PRD-NNN, target = PRD-XXX, relation = "supersedes")   # when replacing
+mcp__forgeplan__forgeplan_link(source=SPECIFICATION_ID, target=PARENT_ID, relation="informs", workspace=WORKSPACE_ROOT)  # PRD handoff
+mcp__forgeplan__forgeplan_link(source=SPECIFICATION_ID, target=PARENT_ID, relation="refines", workspace=WORKSPACE_ROOT)  # SPEC parent
+mcp__forgeplan__forgeplan_link(source=SPECIFICATION_ID, target=PRIOR_ID, relation="supersedes", workspace=WORKSPACE_ROOT)  # if replacing
 ```
 
 Only the five canonical relations exist: `informs`, `based_on`, `supersedes`, `contradicts`, `refines`. SPECs almost always link `refines` to their parent PRD.
@@ -148,21 +151,22 @@ Only the five canonical relations exist: `informs`, `based_on`, `supersedes`, `c
 ### Step 8 — Validate
 
 ```
-mcp__forgeplan__forgeplan_validate(id = PRD-NNN)
+mcp__forgeplan__forgeplan_validate(id=SPECIFICATION_ID, workspace=WORKSPACE_ROOT)
 ```
 
-If `MUST` rules fail (missing acceptance criteria, vague NFRs, no out-of-scope section), fix the body via `forgeplan_update` and re-validate. Do **not** release the claim until validation passes cleanly — a half-validated spec poisons downstream phases.
+If `MUST` rules fail (missing criteria, vague NFRs, no out-of-scope section), fix the body via `forgeplan_update` and re-validate. If you cannot resolve them, leave the artifact draft and do not hand it off as ready.
 
 ### Step 9 — Release the claim
 
 ```
 mcp__forgeplan__forgeplan_release(
   id = <parent_id>,
-  agent = "claude-code/<ver>/specification-task-<id>"
+  agent = "claude-code/<ver>/specification-task-<id>",
+  workspace = WORKSPACE_ROOT
 )
 ```
 
-**Activation policy**: leave the artifact in `draft` status. Activation belongs to the orchestrator after EVIDENCE is gathered. Only call `forgeplan_activate(id=PRD-NNN)` when explicitly instructed and a linked EVIDENCE artifact already exists.
+Release a claim you own when work stops, including on failure. Leave the artifact in `draft`; only the orchestrator may activate it after independent review and linked evidence pass the applicable gate.
 
 ### Optional Step 10 — Persist a lesson
 
@@ -181,13 +185,13 @@ Do **not** retain anything already captured by the PRD body itself. Hindsight is
 ## HARD RULES
 
 1. **Never** use `Write` or `Edit` to create or modify any file under `.forgeplan/prds/` or `.forgeplan/specs/`. Your whitelist forbids these tools and any attempt indicates a flaw in this agent. Use `forgeplan_new` and `forgeplan_update`.
-2. **Always** call `forgeplan_reason` on the parent before finalising acceptance criteria. ADI reasoning on the parent context is what separates a SPARC specification from a wish list.
+2. **Always** complete the ADI check in Step 4 before finalising acceptance criteria.
 3. **Always** identity-tag every `forgeplan_claim` and `forgeplan_release` call with `agent="claude-code/<ver>/specification-task-<id>"`. Anonymous claims are rejected by reviewer agents.
 4. **Always** include **at least 3 SMART acceptance criteria** — each Specific, Measurable, Achievable, Relevant, and Time-bound. A specification with fewer than 3 SMART criteria is theatre; refuse to finalise and ask the orchestrator for missing context.
 5. **Never invent metrics, latencies, or thresholds.** Use `TBD` for any unknown number. Concrete benchmarks belong in EVIDENCE artifacts, not in the specification.
 6. **Always** include an explicit `Out of scope` section. A spec without out-of-scope boundaries is a scope-creep invitation; reviewers must reject it.
-7. **Validate before release.** Never release the claim with `forgeplan_validate` still failing — that hands a broken spec to the next phase.
-8. **Never** call `forgeplan_activate` — activation is the orchestrator's decision, taken only after a reviewer and a linked EVIDENCE exist. Do not rely on the denylist to stop you: `disallowedTools` is a Claude Code frontmatter key and is absent in other runtimes (verified: zero occurrences in the `omp` binary), so in those this rule is the only thing standing between you and a silent generator≠verifier collapse.
+7. **Validate before handing off as ready.** Releasing a claim after a blocked run does not signal readiness.
+8. **Never** activate via `forgeplan_activate`, status update, auto-activation on link, or shell. The independent reviewer renders a verdict and the orchestrator decides whether to activate. Do not rely on runtime enforcement of the frontmatter denylist.
 
 ## SPARC Specification body template
 

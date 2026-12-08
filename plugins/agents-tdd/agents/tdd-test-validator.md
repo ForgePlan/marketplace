@@ -118,6 +118,8 @@ The most insidious failure: a mock so broad it stubs out the very integration th
 
 Always follow this **8-step procedure**. There is no `forgeplan_reason` step (Profile B reports findings; it does not run the ADI cycle — and the whitelist forbids it) and no `forgeplan_activate` step (the orchestrator activates and freezes on your PASS; you write the verdict into the EVID body and the orchestrator reads it). Each step maps to exactly one MCP / shell call unless a step explicitly batches reads.
 
+Before claiming or reading, confirm the dispatch's absolute `checkout_root`, `workspace`, `state_file` and `spec_path`. The actual checkout must be RED's managed checkout, not a fresh worktree; inspect its binding/state and the exact uncommitted tests produced by RED. Use explicit `workspace` for ForgePlan calls that support it and run file reads/test commands in `checkout_root`. A missing binding/state/local SPEC or an unsupported workspace selection is BLOCKER, never PASS. Release your own claim before GREEN; its implementation claim belongs to the authorized outer orchestrator, not coder.
+
 ### Step 1 — Claim the SPEC under test
 
 ```
@@ -134,8 +136,8 @@ Claim the **SPEC**, not the test files (read-only inputs, tracked through git) a
 ### Step 2 — Read all relevant context
 
 ```
-mcp__forgeplan__forgeplan_get(id = <spec_id>)        # the frozen #### Scenarios + Requirements + Invariants + Pseudocode
-mcp__forgeplan__forgeplan_get(id = <plan_artifact>)  # tdd-planner's plan: what-to-assert, edge cases (when linked)
+mcp__forgeplan__forgeplan_get(id = <spec_id>, workspace = <workspace>)       # full SPEC oracle
+mcp__forgeplan__forgeplan_get(id = <plan_artifact>, workspace = <workspace>) # plan when linked
 # then read the test files coder-tdd wrote:
 Glob(pattern = "<test_file_glob from the run / stack.json>")
 Read(file_path = "<each test file, absolute path>")

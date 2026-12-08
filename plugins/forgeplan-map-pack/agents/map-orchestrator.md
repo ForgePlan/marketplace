@@ -194,9 +194,8 @@ Task(subagent_type="forgeplan-map-pack:code-scanner",
           + "{ modules[], entrypoints[], manifests[] }. Return the path.")
 Task(subagent_type="forgeplan-map-pack:forgeplan-scanner",
      prompt="task-id: <id>. Methodology: forgeplan-map-pack SCAN (RFC-023 SS2). Target repo: <repoRoot>. "
-          + "Read the .forgeplan/ artifact graph via read-only MCP (forgeplan_graph/list/get, workspace=<repoRoot> "
-          + "if scanning a different repo than this session's). Write ONLY .forgeplan/map/.work/.scan.fpl.json "
-          + "{ artifacts[], edges[] }. Return the path.")
+          + "Read the artifact graph via workspace-scoped full MCP (forgeplan_graph/list/get, always workspace=<repoRoot>). "
+          + "Do not switch to a federated graph. Write ONLY .forgeplan/map/.work/.scan.fpl.json { artifacts[], edges[] }. Return the path.")
 Task(subagent_type="forgeplan-map-pack:docs-scanner",
      prompt="task-id: <id>. Methodology: forgeplan-map-pack SCAN (RFC-023 SS2). Target repo: <repoRoot>. "
           + "Scan README/docs. Write ONLY .forgeplan/map/.work/.scan.docs.json { project?, narrations[] } (project = the CM-08 title/description_ru from the real README, omitted if none). RU narration "

@@ -126,7 +126,7 @@ The MCP response carries `_next_action` hints — relay them to the user verbati
 
 ```bash
 forgeplan new prd "<title from interview>"        # capture PRD-NNN from output
-forgeplan update id=PRD-NNN body="<full markdown body>"
+forgeplan update PRD-NNN --body "<full markdown body>"
 forgeplan validate PRD-NNN
 ```
 
@@ -196,8 +196,8 @@ mcp__forgeplan__forgeplan_validate(id=prd["id"])
 # Status stays draft — activation is later, after /refine + evidence
 
 # Deep+ scope detected during interview (cross-system, irreversible)
-route = mcp__forgeplan__forgeplan_route(task="<scope summary>")
-if route["depth"] in ("deep", "critical"):
+route = mcp__forgeplan__forgeplan_route(description="<scope summary>")
+if route["depth"].lower() in ("deep", "critical"):
     mcp__forgeplan__forgeplan_reason(id=prd["id"])   # mandatory ADI — 3+ hypotheses
 
 # Architectural decision surfaced during interview
@@ -210,7 +210,7 @@ if adr_warranted:
 
 ```bash
 forgeplan new prd "<title>"
-forgeplan update id=PRD-NNN body="<markdown>"
+forgeplan update PRD-NNN --body "<markdown>"
 forgeplan validate PRD-NNN
 
 # Deep+ scope

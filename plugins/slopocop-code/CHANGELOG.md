@@ -2,6 +2,11 @@
 
 All notable changes to `slopocop-code` are documented here.
 
+## [1.5.0] — 2026-12-08
+
+### Fixed
+- `/code-audit` includes the scanner's Java and PHP support. Both local validation and CI execute the packaged scanner regressions.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

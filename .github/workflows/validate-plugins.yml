@@ -7,6 +7,9 @@ on:
       - 'plugins/**'
       - 'dev/evidencepack/**'
       - '.claude-plugin/marketplace.json'
+      - '.omp-plugin/marketplace.json'
+      - 'README.md'
+      - 'README-RU.md'
       - '.github/workflows/**'
       - 'scripts/**'
   push:
@@ -15,6 +18,9 @@ on:
       - 'plugins/**'
       - 'dev/evidencepack/**'
       - '.claude-plugin/marketplace.json'
+      - '.omp-plugin/marketplace.json'
+      - 'README.md'
+      - 'README-RU.md'
       - '.github/workflows/**'
       - 'scripts/**'
 
@@ -238,6 +244,8 @@ jobs:
           run_gate "validate-install-manifests"   node scripts/ci/validate-install-manifests.js
           run_gate "omp-catalog-check"            node scripts/ci/omp-catalog-check.js
           run_gate "interop-skills-check"         node scripts/ci/interop-skills-check.js
+          run_gate "package-contract-check"       node scripts/ci/package-contract-check.js
+          run_gate "package-integrity selftest"   bash scripts/ci/package-integrity.selftest.sh
           run_gate "frontmatter-check"            node scripts/ci/frontmatter-check.js
           run_gate "phase-canon-check"            node scripts/ci/phase-canon-check.js
           run_gate "verdict-axis-check"           node scripts/ci/verdict-axis-check.js

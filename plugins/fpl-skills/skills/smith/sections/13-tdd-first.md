@@ -27,6 +27,11 @@ control. Run `/tdd-init` once per project so `.forgeplan/tdd/stack.json`
 exists — without it the gate cannot classify test vs source files and is
 dormant.
 
+Bind the cycle to one physical checkout: start the hook-enabled session there and pass that root,
+its state file, the SPEC path and the explicit ForgePlan workspace through every phase.
+Do not create a new worktree for GREEN. If this runtime cannot preserve the checkout and run
+the hook, do not claim structural enforcement.
+
 1. **tdd-orchestrator** (Profile B-orchestrator) — coordinates C1–C6: dispatches each tier as a separate isolated Task, enforces a blocking gate between every phase, writes the per-branch phase state via `tdd-lib.sh`. Why first: it coordinates and never executes — the master writing work product would collapse the context separation the row exists to guarantee.
 2. **tdd-planner** (Profile A) — produces the test plan artifact from the frozen scenarios: the cases to write, what each asserts, the edge cases, the RED-first ordering. Language-neutral — picks no engine, writes no code. Why second: deciding *what to assert* is a different act from writing the assertion, and mixing them is how a test ends up asserting whatever the implementation happens to do.
 3. **coder-tdd** (Profile C-coder, tests) — turns the plan into failing tests in the stack's engine read from `stack.json`. May write source only with a `STUB:TDD` marker (minimal stubs so tests can import). Why third: RED authoring is a pinned behavioural discipline, not a deliberation — valid RED means the test **compiles, executes ≥1 assertion, and fails on that assertion**, never on a compile/collection error.
@@ -36,14 +41,11 @@ dormant.
 7. **tester** (Profile B) — produces tester EVID with coverage vs the gate. Why second-to-last: the frozen tests cover the scenarios; coverage answers what the scenarios did not reach.
 8. **guardian** (Profile B-gate) — produces gate EVID with PASS/CONCERNS/BLOCKER.
 
-The fail-closed `tdd-gate.sh` PreToolUse hook binds all of them (and any
-human editing out of band), per phase: `tdd-plan` denies source **and**
-test writes; `tdd-red` allows tests and denies source unless the content
-carries `STUB:TDD`; `tdd-green` **denies test writes** — the #1 control —
-and blocks source writes if the SPEC's live normalized hash drifted from
-the frozen `spec_hash`. Bash write-redirects (`echo > test.py`, `sed -i`,
-`tee`) are classified the same as a direct edit. The agents' denylists are
-the coarse secondary layer; the hook is the path-and-phase-aware one.
+For supported tool calls, the hook checks the bound checkout and phase. Planning
+denies source and test writes; RED allows test writes and minimal `STUB:TDD`
+stubs; GREEN denies test writes and blocks source writes if the frozen SPEC is
+missing or its normalized hash differs. This hook does not control out-of-band
+edits or every possible effect of arbitrary shell execution.
 
 ## Evidence requirements
 

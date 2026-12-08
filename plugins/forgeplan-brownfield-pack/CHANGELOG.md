@@ -2,6 +2,11 @@
 
 All notable changes to `forgeplan-brownfield-pack` are documented here.
 
+## [1.9.0] — 2026-12-08
+
+### Fixed
+- Discovery leaves findings for independent review before activation and supplies the domain-model ID when checking domain coverage.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

@@ -207,14 +207,19 @@ Task(subagent_type="agents-pro:guardian",
 
 ### Phase implementation — Dev ⇄ QA loop (bounded)
 
+Keep Dev and QA in the checkout whose BMAD state was unlocked. Pass its physical
+path and the selected ForgePlan workspace separately. Do not start a new worktree
+for a stage. The authorized outer orchestrator, not `coder`, owns any story RFC
+claim; release it after verifying the implementation, before a QA reviewer claims the RFC.
+
 ```
 Task(subagent_type="agents-core:coder",
-     prompt="task-id: <id>. Methodology: BMAD Dev (RFC-013). Implement story RFC-NNN. Dev is unlocked; the bmad-gate hook now allows source+test writes. Lint/format after each change.")
+     prompt="task-id: <id>. BMAD Dev (RFC-013). Checkout: <bmad-checkout>. ForgePlan workspace: <workspace>. Implement active story RFC-NNN in this checkout only. Confirm the local BMAD unlock before writes. Lint and format there.")
 ```
 QA runs **tester THEN code-reviewer** (suite before diff review), a different context from the Dev:
 ```
-Task(subagent_type="agents-core:tester",        prompt="task-id: <id>. BMAD QA / tests (RFC-013). Run the suite for story RFC-NNN. Coverage delta vs AC. EVIDENCE informs RFC-NNN.")
-Task(subagent_type="agents-core:code-reviewer", prompt="task-id: <id>. BMAD QA / review (RFC-013). Review the diff vs story RFC-NNN + ground-truth (git diff). Empty diff = BLOCKER (vacuous green). EVIDENCE informs RFC-NNN.")
+Task(subagent_type="agents-core:tester",        prompt="task-id: <id>. BMAD QA (RFC-013). Checkout: <bmad-checkout>. ForgePlan workspace: <workspace>. Run the story RFC-NNN checks there. Record coverage delta vs AC as EVIDENCE informing RFC-NNN.")
+Task(subagent_type="agents-core:code-reviewer", prompt="task-id: <id>. BMAD QA (RFC-013). Checkout: <bmad-checkout>. ForgePlan workspace: <workspace>. Review the actual diff there vs story RFC-NNN; an empty diff is a BLOCKER. EVIDENCE informs RFC-NNN.")
 ```
 - **FAIL** → `bump-qa <slug>`, return to `coder` with the findings. After **3** failed rounds on the same story → STOP and emit `<<NEED_USER_INPUT>>` with the specific blocker (do not grind).
 - **PASS with a non-empty source diff** → the story is done. Next story, or proceed to retro.

@@ -92,6 +92,12 @@ What to research? Examples:
 - "SSO SAML integration patterns"
 ```
 
+### Step 0a: Decide whether artifact reads are cross-project
+
+Keep ordinary ForgePlan reads in the current workspace unless the task explicitly names a cross-project scope. For an approved named Constellation and an available `constellation-read` server (verified with 0.39.1), open the named scope with `constellation_open`, confirm sources with `constellation_sources`, then use `constellation_search`, `constellation_get` or a bounded `constellation_pack`. Use `constellation_snapshot` for committed Git evidence when reproducibility is required. Resolve a duplicate ID using the key and `source_id` from the same scope or snapshot. Close all handles after reading.
+
+Keep source ID, returned relative path and version with each finding. Report errors, failed or skipped sources, partial/truncated results and incomplete pack coverage; none proves absence. Share those citations and excerpts with scouts rather than assuming their client can use the same handles. If the read profile is unavailable, the CLI fallback is appropriate only after verifying that its active group is the approved one. Otherwise state the gap and keep local findings labeled as local. Do not create, switch or widen a registry during research.
+
 ### Step 1: Recall (quick memory check)
 
 If memory is available:
@@ -452,11 +458,11 @@ TOPIC, KEYWORDS — same.
 
 ## Forgeplan integration (MCP-first per PRD-022)
 
-This skill is **forgeplan-aware** — when forgeplan MCP tools (`mcp__forgeplan__*`) are available, prefer MCP calls. CLI fallback only when MCP server not connected.
+For artifact lifecycle work, discover the required tools on the `full` MCP connection for the intended workspace. The optional Constellation read connection does not provide writers. Use the CLI fallback if the full tools are unavailable and the intended write workspace is independently confirmed.
 
 ### After `/research <topic>` completes
 
-The skill writes a report to `research/reports/<topic>/REPORT.md`. To plug it into the artifact graph, detect availability of `mcp__forgeplan__forgeplan_new` first:
+The skill writes a report to `research/reports/<topic>/REPORT.md`. For a cross-project read, record source-qualified citations there. Persist an artifact only in the explicitly confirmed target workspace; don't pick it from a search result or assume a display ID is locally unique. Detect `forgeplan_new` on `full` before using the MCP path:
 
 **MCP path (preferred)**:
 

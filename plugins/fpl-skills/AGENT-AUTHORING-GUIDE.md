@@ -106,7 +106,6 @@ disallowedTools:                       # required, denylist (B2 canon — NOT to
 skills:                                # optional — formalised Sprint W (PRD-050) from de-facto pattern
   - <plugin-name>:<skill-name>
 maxTurns: <integer>                    # optional — formalised Sprint W; caps sub-agent turn budget
-isolation: worktree                    # optional — Profile C-coder pattern; runs in isolated git worktree
 ---
 ```
 
@@ -122,7 +121,7 @@ isolation: worktree                    # optional — Profile C-coder pattern; r
 | `disallowedTools` | ✓ | explicit denylist of strings | **runtime gate** — blocks specific tools; all others inherited from parent session. See "Why disallowedTools, not tools" |
 | `skills` | optional | list of `<plugin>:<skill>` identifiers the agent orchestrates | Documents which skills the agent will invoke; helps orchestrator pre-load skill knowledge into agent context. Formalised Sprint W (PRD-050) post-Anomaly #28 schema drift discovery. Used by 18+ canonical agents incl. `adr-architect`, `architecture`, `specification`, `discover`. |
 | `maxTurns` | optional | positive integer (typical 20-80) | Caps agent's autonomous turn budget; prevents runaway loops. Defaults to harness-level cap when omitted. Formalised Sprint W. Used by `coder` (60), `discover` (60), and most agent-pro Profile A/B agents (30-50). |
-| `isolation` | optional | currently only `worktree` | Profile C-coder pattern — runs agent in isolated git worktree to prevent source-file conflicts during parallel dispatch. Used by `agents-core:coder` exclusively. |
+| `isolation` | optional | `worktree` on Claude Code | Use for a custom agent that must always start in its own worktree. The shared `agents-core:coder` does not set it: the orchestrator supplies the checkout, and enforced TDD must keep one checkout across phases. |
 
 ### `model` selection heuristic
 
@@ -339,7 +338,7 @@ If the agent thinks it needs to write, it should hand findings to a Profile A/B 
 **Universal HARD RULES**:
 1. **Never** call `forgeplan_new` — creation is Profile A's job
 2. **Never** call `forgeplan_activate` — orchestrator/guardian territory
-3. **Never** use `Write`/`Edit` on `.forgeplan/<kind>/` — LanceDB is source of truth, not .md projections (file edits silently lose vs LanceDB)
+3. **Never** use `Write`/`Edit` on `.forgeplan/<kind>/` for lifecycle work; use the supported MCP/CLI writes. On ForgePlan 0.39.1 canonical Markdown and the derived index are distinct.
 4. **Always** prefer kind-specialist if one exists — Profile D is fallback
 5. **Always** verify with `forgeplan_score` after `forgeplan_update` (catches silent LanceDB lag)
 6. **Never** touch artifacts >90 days old without explicit instruction (history rewrite risk)
@@ -356,13 +355,15 @@ A narrow exception: `coder`, `typescript-pro`, `golang-pro`, etc. — agents tha
 ```yaml
 model: sonnet
 color: "#388E3C"
-disallowedTools: mcp__forgeplan__forgeplan_new, mcp__forgeplan__forgeplan_update, mcp__forgeplan__forgeplan_link, mcp__forgeplan__forgeplan_activate, mcp__forgeplan__forgeplan_supersede, mcp__forgeplan__forgeplan_deprecate, mcp__forgeplan__forgeplan_reason, <the memory-write set — see above; do not retype it from here>
+disallowedTools: mcp__forgeplan__forgeplan_new, mcp__forgeplan__forgeplan_update, mcp__forgeplan__forgeplan_link, mcp__forgeplan__forgeplan_activate, mcp__forgeplan__forgeplan_supersede, mcp__forgeplan__forgeplan_deprecate, mcp__forgeplan__forgeplan_reason, mcp__forgeplan__forgeplan_claim, mcp__forgeplan__forgeplan_release, <the memory-write set — see above; do not retype it from here>
 # Write/Edit/Bash are NOT denied — coder writes source files.
-# forgeplan_get/claim/release are inherited from parent — coder uses these.
+# coder reads via forgeplan_get in the selected workspace; the authorized orchestrator owns the claim.
 # If the build produces evidence, a Profile B agent records it.
 ```
 
-**Denied**: `forgeplan_new`/`update`/`link`/`activate`/`supersede`/`deprecate`/`reason` — coder never creates artifacts or decides artifact lifecycle.
+**Denied**: artifact mutations, including `forgeplan_claim` and `forgeplan_release`. The
+authorized orchestrator claims and releases the governing RFC; the coder receives the claim
+identity, artifact workspace and physical checkout in its dispatch brief.
 
 **Architecture-scoped specialization (same Profile C-coder, not a new profile):** `structurizr-c4:structurizr-architect` keeps Write/Edit for assigned model, navigation report, layout and export files only. It cannot write product source, infrastructure or `.forgeplan/`, mutate ForgePlan/Hindsight, create/activate artifacts, or record EVID verdicts. Unknown system boundaries or architectural decisions return to the ADR/RFC author. It follows [the canonical C4 contract](../structurizr-c4/skills/structurizr-c4/references/forgeplan.md); independent Profile B reviewers inspect its delivery without repairing the model. This exception grants no new permissions to Profile A/B.
 
@@ -674,7 +675,7 @@ Why: the activity log uses this for attribution. Anonymous claims are rejected b
 The reference implementation taught us:
 
 1. **`disallowedTools` denylist is the correct runtime gate** (B2 canon, EVID-050). The original `tools:` allowlist physically broke MCP propagation (Anthropic #53865) — wildcards silently stripped entire MCP servers. Denylisting what must not run, while inheriting everything else, restores working MCP without brittle enumeration.
-2. **Identity tagging belongs in the body** — `forgeplan_claim` is inherited from parent session but cannot auto-enforce that `agent=` is set. HARD RULES rule 3 must reject anonymous claims.
+2. **Identity tagging belongs in the body** — roles that can call `forgeplan_claim` or `forgeplan_release` must explicitly set `agent=`. For C-coder work, the authorized orchestrator carries that identity across both calls.
 3. **`forgeplan_reason` must be gated as mandatory** for Profile A agents. Without an explicit "must call before choosing" rule, agents skip the ADI cycle when they "already know the answer".
 4. **Profile surface sizes stay conceptually the same** — Profile A needs forgeplan write-ops + hindsight recall; Profile B drops `activate`/`reason`; Profile C uses `search`/`list`/`recall` only. The difference is now expressed as a denylist rather than an allowlist.
 5. **Bash is rarely needed**. Read/Grep/Glob cover most cross-reference work. Skip Bash unless the agent runs tests or scanners (Profile B).
@@ -698,7 +699,7 @@ START: what does the agent produce?
   │     └─ Profile C. Tools: 6 MCP (read-only) + Read/Grep/Glob (+ WebFetch/Search optional).
   │
   ├─ Source code under src/ (real implementation)
-  │     └─ Profile C-coder. Tools: Read/Grep/Glob/Write/Edit/Bash + 3 MCP (get/claim/release).
+  │     └─ Profile C-coder. File tools + Bash; ForgePlan read-only. Claim held by orchestrator.
   │
   └─ A side-effect on the world (deploy, push, send-msg)
         └─ STOP. This is orchestrator territory, not an agent.

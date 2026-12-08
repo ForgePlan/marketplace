@@ -31,34 +31,28 @@ That is a complete, valid manifest. Everything below is optional metadata.
   "author":   { "name": "ForgePlan" },
   "homepage":  "https://github.com/ForgePlan/marketplace",
   "license":   "MIT",
-  "category":  "developer-tools",
   "keywords":  ["forgeplan", "workflow"]
 }
 ```
 
-`category` is a v2-schema field — its absence emits `INFO: No 'category' field`, never a failure. ForgePlan uses `developer-tools`, `memory`, `knowledge`.
+## Unsupported manifest fields
 
-## The `components` block — a manifest of what's inside
+Do not add `category` or `components` to `.claude-plugin/plugin.json`. Claude Code's
+manifest schema does not accept either field. `category` belongs in the plugin's
+marketplace catalog entry, not its manifest.
 
-`components` is optional but recommended. It is an inventory, not a wiring spec — Claude Code discovers components by directory convention regardless. Its value is documentation: it tells a reader (and the validator's "v2 components field present" check) what the plugin ships.
+Describe the shipped commands, agents, skills and hooks in the plugin README.
+Claude Code discovers the conventional component directories; a `components` inventory
+does not wire them. ForgePlan removed both unsupported fields in marketplace#246.
 
-```json
-"components": {
-  "commands": [],
-  "agents":   ["dev-advisor"],
-  "skills":   ["audit", "research", "sprint"],
-  "hooks":    ["SessionStart", "PreToolUse:Bash", "PostToolUse:.*"]
-}
-```
-
-The `hooks` array lists event signatures, not file paths — they describe *when* hooks fire.
-
-**Trap**: keeping `components` accurate is manual. If you add a skill and forget to list it here, nothing breaks at runtime — but the manifest now lies.
-
-**What ForgePlan did with it**: removed it from all 23 plugin manifests (marketplace#246). The trap above is the reason — the inventory drifted every time a skill was added, and nothing read it: no gate, no loader, no installer. Claude Code discovers components by directory convention either way, so a hand-maintained copy of `ls` is a second source of truth that can only be wrong. The field remains valid upstream; this is a house rule, not a schema change.
+For custom component paths, use the supported manifest fields from the
+[official plugin reference](https://code.claude.com/docs/en/plugins-reference#plugin-manifest-schema).
+Validate the result with `claude plugin validate --strict <plugin-directory>`.
+The shared `official-plugin-validate` gate runs this check when the CLI is installed
+and reports SKIPPED when it is unavailable; a skipped check is not schema validation.
 
 ## Related
 
-- `structure.md` — where the component files declared here actually live on disk
+- `structure.md` — where the component files live on disk
 - `versioning.md` — the `version` field's bump policy
 - `validation.md` — the CI checks that read this file

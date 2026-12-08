@@ -2,10 +2,9 @@
 
 ## Цель
 
-Sub-agents with `isolation: worktree` check out a fresh tree where
-`target/`, `node_modules/`, `vendor/`, and `__pycache__/` are absent.
-Running a build immediately fails with cryptic errors. Dep restore is
-mandatory before coder Step 4 (compile/lint verification).
+An explicitly assigned fresh worktree normally excludes ignored dependencies
+and build outputs. Restore the dependencies in that checkout before compiling
+or linting. The shared `coder` does not create worktrees automatically.
 
 ## The problem
 
@@ -45,7 +44,7 @@ Expected cold cost per language: `cargo fetch` 30-90s, `go mod download`
 Modified coder Step 4 for polyglot worktree:
 
 ```bash
-# 0. Cold-start restore (skip if not isolation:worktree)
+# 0. Cold-start restore (run in the assigned fresh checkout)
 [ -f rust/Cargo.toml ] && (cd rust && cargo fetch)
 [ -f go/go.mod ]       && (cd go  && go mod download)
 [ -f ts/package.json ] && (cd ts  && pnpm install --frozen-lockfile)

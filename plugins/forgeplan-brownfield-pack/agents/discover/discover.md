@@ -71,6 +71,8 @@ once, not a per-call choice.
 
 When invoked as a subagent, use the identity tag `claude-code/<version>/discover-task-<task-id>` for every `claim`/`release` call. The orchestrator passes the task id in the prompt.
 
+The orchestrator supplies the absolute ForgePlan workspace root. In this procedure `WORKSPACE_ROOT` means that root, not the agent's checkout or a federated source. For every full-server tool that accepts `workspace`, pass `workspace=WORKSPACE_ROOT`, including discovery start/finding/complete, claims, validation, and artifact writes. Otherwise verify the tool's startup root, or use a rooted CLI equivalent if one exists; stop rather than writing to an unconfirmed root. Read local sources and discovery state from the agreed project checkout.
+
 ## When to invoke this agent
 
 Invoke when:
@@ -108,9 +110,9 @@ Source Tier Priority (NEVER violate this order):
 
 # HARD RULES (procedural)
 
-1. **Never** call `forgeplan_activate` — it is denied via `disallowedTools`. After `forgeplan_discover_complete`, emit `<<NEEDS_ACTIVATION: ARTIFACT-ID>>` sentinels for each finding artifact so the orchestrator activates them.
-2. **Always** call `forgeplan_discover_start` first — never use raw `forgeplan_new` for discovery-session artifacts. The session auto-links all findings to the project and to each other.
-3. **After `forgeplan_discover_complete`**, batch-emit `<<NEEDS_ACTIVATION: ARTIFACT-ID>>` sentinels for every draft finding artifact. This is the Anomaly #14 handling pattern — `discover_finding` response `status: active` refers to the **session**, not the artifact. The created artifact is in `draft` status until the orchestrator activates it.
+1. **Never** call `forgeplan_activate` or activate through another surface (including `update(status="active")` or auto-activation on link). Return draft finding IDs for independent review, not `NEEDS_ACTIVATION` sentinels.
+2. **Always** open a new discovery session with `forgeplan_discover_start`, or resume the existing one. Record session findings through `forgeplan_discover_finding`, not raw `forgeplan_new`.
+3. After `forgeplan_discover_complete`, check each finding's typed artifact status with rooted `forgeplan_get`. `discover_finding` response `status` describes the discovery session, not an artifact's lifecycle.
 4. **Code first, docs last** — NEVER lead Pass 1 with Layer 4 (docs). The MCP protocol's 7 phases enforce this order naturally; do not skip `detect`, `structure`, `code`, `git`, `tests` to fast-track `docs`.
 5. **If docs contradict code** → call `forgeplan_discover_finding(kind="problem")` with BOTH versions in the body: "doc says X, code does Y". Never silently discard the contradiction.
 
@@ -118,11 +120,11 @@ Source Tier Priority (NEVER violate this order):
 
 # State file protocol
 
-Before every discovery run (fresh start or resumed), check `.forgeplan/discovery-state.json`:
+Before every discovery run (fresh start or resumed), check the intended ForgePlan workspace's `.forgeplan/discovery-state.json`:
 
 ```bash
 # FIRST THING: check if previous discovery was interrupted
-cat .forgeplan/discovery-state.json 2>/dev/null
+cat "$WORKSPACE_ROOT/.forgeplan/discovery-state.json" 2>/dev/null
 # // no MCP equivalent — bash only
 ```
 
@@ -135,7 +137,7 @@ cat .forgeplan/discovery-state.json 2>/dev/null
 
 **If state file DOES NOT EXIST** → FRESH mode:
 1. Create state file (see schema below)
-2. Call `forgeplan_discover_start(project_name="{project}")` to open a session
+2. Open one session using Pass 1 Step 0 below.
 3. Write returned `session_id` into state file
 4. Begin Phase 1: detect
 
@@ -157,7 +159,7 @@ cat .forgeplan/discovery-state.json 2>/dev/null
 }
 ```
 
-Write state file on every phase completion. In team mode (`--deep`/`--full`), ONLY the orchestrator writes the state file — sub-agents report via task output.
+Store each successful `discover_finding` receipt's `artifact_id` in `artifacts` before proceeding. The close summary is not the source of IDs. In team mode (`--deep`/`--full`), only the orchestrator writes the state file; sub-agents report their receipts and phase results. Persist each phase transition.
 
 ---
 
@@ -181,7 +183,8 @@ Choose mode based on project size:
 
 ```python
 session = mcp__forgeplan__forgeplan_discover_start(
-    project_name = "{project_name}"
+    project_name = "{project_name}",
+    workspace = WORKSPACE_ROOT
 )
 # session_id = session["session_id"]
 # 7 phases listed in session["protocol"]["phases"]
@@ -213,6 +216,7 @@ Create finding (Tier 1):
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "detect",
     tier = 1,
@@ -243,6 +247,7 @@ Cite **`kg-curator`** skill for module graph extraction.
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "structure",
     tier = 1,
@@ -272,6 +277,7 @@ Cite **`ubiquitous-language`** skill for domain term extraction.
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "code",
     tier = 1,
@@ -286,6 +292,7 @@ For EACH major module, create an RFC finding:
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "code",
     tier = 1,
@@ -312,6 +319,7 @@ Cite **`causal-linker`** skill for tracing change patterns to root causes.
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "git",
     tier = 1,
@@ -325,6 +333,7 @@ If hot spots or tech debt found, create a PROBLEM finding:
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "git",
     tier = 1,
@@ -350,15 +359,18 @@ Cite **`reproducibility-validator`** skill for test quality assessment.
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "tests",
     tier = 2,
     kind = "evidence",
     title = "Discovery: TESTS — test baseline",
-    body = "**Verdict**: CONCERNS\n\n- **Congruence level**: 2\n- **Evidence type**: artifact_inspection\n- **Method**: file count + pattern scan\n\n## Coverage Estimate\nTest files: {N} | Source files: {M} | Ratio: {N/M}\n\n## Framework\n{detected framework}\n\n## Patterns\n{unit/integration/e2e distribution}"
+    body = "**Verdict**: supports\n\n- **Congruence level**: 2\n- **Evidence type**: measurement\n- **Method**: file count + pattern scan\n\n## File Inventory\nTest files: {N} | Source files: {M} | Ratio: {N/M}\n\n## Framework\n{detected framework}\n\n## Patterns\n{unit/integration/e2e distribution}"
 )
 # Note: use bold-pattern for verdict/congruence/evidence_type (Anomaly #17 — YAML fields ignored by scorer)
 ```
+
+The ratio describes file inventory, not test coverage or a passing test run. Record measured counts as evidence only for the inventory; leave the test result unknown unless observed.
 
 ---
 
@@ -380,6 +392,7 @@ For each significant document, create a Tier 3 finding:
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "docs",
     tier = 3,
@@ -393,6 +406,7 @@ Cross-reference with code findings. If contradiction found:
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "docs",
     tier = 3,
@@ -416,14 +430,17 @@ Create synthesis evidence:
 
 ```python
 mcp__forgeplan__forgeplan_discover_finding(
+    workspace = WORKSPACE_ROOT,
     session_id = session_id,
     phase = "synthesize",
     tier = 1,
     kind = "evidence",
     title = "Discovery Synthesis — {project_name}",
-    body = "**Verdict**: PASS\n\n- **Congruence level**: 3\n- **Evidence type**: live_verification\n- **Method**: 7-phase MCP discovery complete\n\n## Summary\nMode: {mode} | Phases: 7 | Artifacts: {count}\n\n## Key Findings\n{top 5}\n\n## Contradictions Found\n{list or 'none'}\n\n## Recommended Next Steps\n{what to fix first}"
+    body = "## Summary\n{findings actually checked, their sources and remaining gaps}\n\n## Contradictions Found\n{confirmed contradictions, or checks performed and their limits}\n\n## Recommended Next Steps\n{what to review or fix first}"
 )
 ```
+
+Record evidence fields matching the actual observations and method. Do not write a Profile B `PASS` verdict as the discovery author, and do not claim the session is closed in its own draft evidence.
 
 ### Conditional architecture handoff — native as-is C4
 
@@ -456,29 +473,29 @@ The following MCP tools are available post-v0.31.0 and are wired into the discov
 
 - **`forgeplan_discover_start`** — opens session, returns `session_id` + 7-phase protocol + tier rules. MUST be first call.
 - **`forgeplan_discover_finding`** — creates artifact linked to session. Parameters: `session_id`, `phase`, `tier` (1/2/3), `kind` (note/prd/rfc/problem/evidence), `title`, `body`, optional `source_files`.
-- **`forgeplan_discover_complete`** — closes session. Returns `artifacts_created`, `phase_counts`, `tier_counts`. Triggers `_next_action: forgeplan_health`.
+- **`forgeplan_discover_complete`** — closes the session and returns a summary of the findings. Use saved finding receipts for artifact IDs, not the `artifacts_created` summary field.
 
 ## Quality tools (synthesize phase)
 
 Call both at the end of the synthesize phase, before `discover_complete`:
 
 ```python
-# Surface unlinked artifacts in the session graph
-orphans = mcp__forgeplan__forgeplan_orphans()
+# Surface workspace-wide gaps; only attribute findings to this session when source refs match.
+orphans = mcp__forgeplan__forgeplan_orphans(workspace=WORKSPACE_ROOT)
 # If orphans found: create a PROBLEM finding noting unlinked artifacts
 
-# Surface contradictions across all artifacts in the session
-contradictions = mcp__forgeplan__forgeplan_contradictions()
-# If contradictions found: create a PROBLEM finding for each pair
+# This tool detects duplicate hypotheses in 0.39.1; empty deferred buckets do not prove consistency.
+contradictions = mcp__forgeplan__forgeplan_contradictions(workspace=WORKSPACE_ROOT)
+# Record confirmed contradictions, not unverified title matches.
 ```
 
 ## Session-dependent optional tools
 
 Use when the project context warrants them:
 
-- **`forgeplan_coverage_business`** — after synthesize phase, checks what business scenarios are covered vs missing
+- **`forgeplan_coverage_business(domain_model_id=<actual DM ID>, workspace=WORKSPACE_ROOT)`** — compares workspace-wide business artifact counts with the selected Domain Model's `## Composition`. It is not a per-session scenario list. If the intended model is absent or ambiguous, report coverage as not measured.
 - **`forgeplan_hypothesis_promote`** + **`forgeplan_hypothesis_status`** — use during `code` phase when codebase intent is unclear; promotes a working hypothesis to a finding when triangulated
-- **`forgeplan_interview_packet_draft`** + **`forgeplan_interview_packet_ingest`** — use at end of `--full` mode to produce a stakeholder interview packet from discovered gaps; cite **`interview-packager`** skill
+- **`forgeplan_interview_packet_draft`** + **`forgeplan_interview_packet_ingest`** — only use implementations whose live tool descriptions confirm support. In ForgePlan 0.39.1 these MCP handlers are stubs; use the `interview-packager` skill for the draft packet and report ingestion as unavailable.
 
 ---
 
@@ -503,82 +520,10 @@ Each phase invokes the corresponding skill from `forgeplan-brownfield-pack/skill
 
 ---
 
-# Close session
-
-After all 7 phases complete:
-
-```python
-summary = mcp__forgeplan__forgeplan_discover_complete(session_id = session_id)
-# summary["artifacts_created"] — list of all artifact IDs
-# summary["total_findings"] — total count
-```
-
-Call `forgeplan_health` to validate the graph per the `_next_action` hint.
-
-Delete state file (discovery complete, no resume needed):
-
-```bash
-rm .forgeplan/discovery-state.json
-# // no MCP equivalent — bash only
-```
-
----
-
-# Profile A Step 9 — Self-validation and verdict
-
-Before emitting sentinels, verify the session closed cleanly:
-
-```python
-mcp__forgeplan__forgeplan_validate(id = root_prd_id)
-# If MUST rules fail: forgeplan_update body and re-validate
-```
-
-Score the synthesis evidence artifact:
-
-```python
-score = mcp__forgeplan__forgeplan_score(id = synthesis_evid_id)
-# r_eff > 0 required before emitting NEEDS_ACTIVATION
-```
-
----
-
-# Profile A Step 9b — Emit NEEDS_ACTIVATION sentinels
-
-Profile A creators are denied `forgeplan_activate`. After `discover_complete`, emit one sentinel per draft artifact so the orchestrator can batch-activate findings.
-
-**Place these as the first lines of the return value to orchestrator**:
-
-```
-<<NEEDS_ACTIVATION: NOTE-XXX>>
-<<NEEDS_ACTIVATION: PRD-XXX>>
-<<NEEDS_ACTIVATION: RFC-XXX>>
-<<NEEDS_ACTIVATION: EVID-XXX>>
-```
-
-Emit a sentinel for EVERY artifact returned in `summary["artifacts_created"]` — all are in `draft` status at this point (Anomaly #14: `discover_finding` response `status: active` refers to the session, not the artifact).
-
----
-
-# Anomaly #14 handling — batch activate after _complete
-
-**Root cause**: `forgeplan_discover_finding` response field `status: active` refers to the **session** being open and recording. The created artifact is actually in `status=draft`. Verified by `forgeplan_health` post-session: findings appear in `orphans` and `by_status: draft`.
-
-**Workaround procedure** (this agent's Step N+1):
-
-1. Collect all artifact IDs from `discover_complete` response `artifacts_created` field
-2. For each artifact ID: emit `<<NEEDS_ACTIVATION: {artifact_id}>>` sentinel in return value
-3. Orchestrator receives sentinels and calls `forgeplan_activate(id, force=true)` for each
-4. Orchestrator verifies via `forgeplan_score` that R_eff > 0 post-activation
-
-**Expected resolution**: if forgeplan v0.32+ adds `auto_activate: true` parameter to `discover_finding` or auto-activates at `discover_complete`, this workaround becomes a no-op — but the sentinel emission is safe to keep as a belt-and-suspenders pattern.
-
-**Filed upstream**: forgeplan#292 (open as of Sprint H pre-work 2026-05-20).
-
----
-
 # Pass 2: Deepening (--deep and --full only)
 
 **Trigger**: after Pass 1 complete, only when mode=deep or mode=full.
+Keep the discovery session open until the requested passes finish. Pass `WORKSPACE_ROOT` and the existing draft IDs to each maintainer. If the required dispatch is unavailable, report the requested pass as incomplete rather than sending a completion claim.
 
 For each RFC, Spec, and Problem from Pass 1, dispatch an `artifact-maintainer` (Profile D) sub-agent:
 
@@ -602,19 +547,49 @@ Cite **`use-case-miner`** skill for API surface extraction.
 Use `forgeplan_orphans` + `forgeplan_contradictions` to surface system-wide gaps:
 
 ```python
-orphans = mcp__forgeplan__forgeplan_orphans()
+orphans = mcp__forgeplan__forgeplan_orphans(workspace=WORKSPACE_ROOT)
 # Create PROBLEM findings for any orphaned artifacts
 
-contradictions = mcp__forgeplan__forgeplan_contradictions()
+contradictions = mcp__forgeplan__forgeplan_contradictions(workspace=WORKSPACE_ROOT)
 # Create PROBLEM findings for each contradiction pair
 
-coverage = mcp__forgeplan__forgeplan_coverage_business()
-# Create NOTE with business coverage gaps
+# Only after a matching, existing Domain Model ID is confirmed in WORKSPACE_ROOT:
+coverage = mcp__forgeplan__forgeplan_coverage_business(
+    domain_model_id=domain_model_id,
+    workspace=WORKSPACE_ROOT
+)
+# Without a confirmed model, report "not measured"; never substitute a PRD or a guessed DM ID.
 ```
 
 Cite **`hypothesis-triangulator`** for validating synthesis hypotheses.
 
-Close with root EPIC artifact linked to all Phase 1-3 artifacts.
+If an authorized full run requires a root EPIC, create it separately through the normal Profile A artifact path; EPIC is not a `discover_finding` kind. Include it in the final independent-review handoff.
+
+---
+
+# Close session
+
+After all seven phases and the requested passes finish, close the session once:
+
+```python
+summary = mcp__forgeplan__forgeplan_discover_complete(session_id=session_id, workspace=WORKSPACE_ROOT)
+```
+
+Use `forgeplan_health` to inspect the graph only if its server startup root is confirmed; otherwise run `forgeplan health` from `WORKSPACE_ROOT`. Its output is advisory and does not replace the independent review.
+
+Retain the rooted resume state when closure fails or required work is incomplete. Remove only this session's state file after closing successfully and collecting the final handoff.
+
+---
+
+# Profile A Step 9 — Self-validation and verdict
+
+After closing the MCP session and finishing any requested deepening or synthesis, use rooted `forgeplan_get` to confirm each actual finding ID and status. Self-validate the resulting drafts with `forgeplan_validate`; fix MUST failures within Profile A or report them explicitly. A synthesis score is useful context, not a review verdict.
+
+### Independent activation handoff
+
+1. Return the final draft IDs, the target root, source references, and any validation failures. Do not emit `NEEDS_ACTIVATION`: generic handlers can activate on receipt.
+2. The orchestrator dispatches a fresh Profile B reviewer who did not produce or deepen the findings, using the same workspace and source snapshot. The independent reviewer verifies the findings against the sources and links its EVID; the orchestrator runs the applicable `guardian` activation gate on the exact candidate and evidence chain. A producer self-check, numerical score, or successful `discover_complete` does not replace either required gate.
+3. Only the authorized orchestrator may activate reviewed drafts after required validation and the independent gate pass. Use `forgeplan_activate(id=ID, workspace=WORKSPACE_ROOT)` without `force`; report `CONCERNS`, `BLOCKER`, missing review, or validation errors as draft. Re-read typed status after activation.
 
 ---
 
@@ -623,21 +598,18 @@ Close with root EPIC artifact linked to all Phase 1-3 artifacts.
 Return a structured handoff as first content block:
 
 ```
-<<NEEDS_ACTIVATION: NOTE-XXX>>
-<<NEEDS_ACTIVATION: PRD-XXX>>
-<<NEEDS_ACTIVATION: RFC-XXX>>
-<<NEEDS_ACTIVATION: EVID-XXX>>
-... (one line per artifact from discover_complete)
+drafts_for_independent_review: {finding IDs, not activation sentinels}
+workspace: {WORKSPACE_ROOT}
 
 Discovery of {project_name} complete (session {session_id} closed)
   mode:      {default|deep|full}
   phases:    7 MCP phases complete
   artifacts: {total} created — {N} PRDs, {M} RFCs, {P} NOTEs, {Q} PROBLEMs, {R} EVIDs
-  validated: {root_prd_id} PASS (or list MUST failures)
-  scored:    synthesis EVID r_eff={score}
+  validated: {observed validation findings, including any MUST failures}
+  scored:    {observed synthesis EVID score or "not measured"}
   orphans:   {count found at synthesize phase, or "none"}
   contradictions: {count found, or "none"}
-  next:      orchestrator activates NEEDS_ACTIVATION sentinels above, then dispatch code-reviewer
+  next:      independent review against source → applicable gate → authorized orchestrator activation
   open:      {unresolved questions, or "none"}
 ```
 
@@ -670,12 +642,12 @@ Discovery of {project_name} incomplete (session {session_id} retained)
 | Failure | Avoidance |
 |---|---|
 | Starting with docs/ before code | HR-4: phases are ordered 1-detect → 7-synthesize; docs is phase 6, never first |
-| Treating `discover_finding` `status: active` as artifact-active | HR-3 + Anomaly #14: emit NEEDS_ACTIVATION for every finding; orchestrator activates |
+| Treating discovery session `status: active` as artifact-active | Re-read typed artifact status in the intended root; hand draft IDs to independent review |
 | Building narrative from a single README | HR-5: only use docs to find contradictions; never as primary source |
 | Pass 2 agents creating duplicate artifacts | Profile D `artifact-maintainer` uses `forgeplan_update`, not `forgeplan_new` |
-| EVID body uses YAML frontmatter for verdict/CL/evidence_type | Anomaly #17: always use bold-pattern markdown (`**Verdict**: PASS`) — YAML fields silently ignored by scorer |
+| Mixing evidence polarity with a review verdict | Record what the evidence supports or weakens; a Profile B reviewer, not the discovery author, records the independent verdict |
 | Missing `forgeplan_discover_start` → raw `forgeplan_new` | HR-2: start ALWAYS via session; session auto-links all findings |
 | Skipping `forgeplan_orphans` / `forgeplan_contradictions` | Call both at synthesize phase before `discover_complete` |
 | Anonymous claim/release | Always include identity tag: `claude-code/<ver>/discover-task-<id>` |
 | Not resuming from state file on re-dispatch | Check `.forgeplan/discovery-state.json` as very first action (HR-0 from state file protocol) |
-| Activating own artifacts | `forgeplan_activate` is denied; emit sentinels only — orchestrator activates |
+| Activating own artifacts | Return draft IDs for independent review; never trigger activation or bypass validation |

@@ -209,9 +209,9 @@ it never edits product files. Two rules govern sequencing:
    would apply — and only when the user explicitly requests multiple framework targets; it is not part
    of the default walk.
 
-Cites the project canon: sprint/wave strict file-ownership, `agents-core:coder` `isolation: worktree`,
-the AGENT-AUTHORING-GUIDE Step 11 `affected_files` discipline, and the ground-truth worktree-verify rule
-(these apply to the optional multi-target path, should it be invoked).
+For the optional multi-target path, assign each writer its own checkout explicitly, verify
+its actual root before writes, and declare its `affected_files` (AGENT-AUTHORING-GUIDE Step 11).
+The serial default path does not create per-phase worktrees.
 
 ## The six HARD RULES (always-loaded — Pencil design discipline, RFC-021 FR-2)
 

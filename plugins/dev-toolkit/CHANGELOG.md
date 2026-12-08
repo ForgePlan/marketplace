@@ -2,6 +2,12 @@
 
 All notable changes to `dev-toolkit` are documented here.
 
+## [1.10.0] — 2026-12-08
+
+### Fixed
+- Read `tool_input` in Claude Code Bash and edit events; retain support for legacy flat inputs. Invalid command payloads are refused by the guard.
+- `/report` uses its installed skill, and its router resolves packaged templates.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

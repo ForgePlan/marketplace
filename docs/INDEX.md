@@ -116,7 +116,7 @@ CANVAS agents (`plugins/agents-canvas/agents/`): `canvas-coordinator` (master) �
 | [`PROCESS-GAP-MAP-RU.md`](PROCESS-GAP-MAP-RU.md) | measured map of process gaps; re-verified 2026-09-04 (EVID-231) — check the date before citing |
 | [`BROWNFIELD-GUIDE.md`](BROWNFIELD-GUIDE.md) (+RU) | existing codebases — Discover Agent, Strangler Fig |
 | [`SETUP-GUIDE-NEW-REPO.md`](SETUP-GUIDE-NEW-REPO.md) | bootstrap a new ForgePlan repo (~20 min) |
-| [`CROSS-CLI.md`](CROSS-CLI.md) | running across Claude Code / Cursor / Gemini / Codex / Goose |
+| [`CROSS-CLI.md`](CROSS-CLI.md) | MCP wiring across clients, including opt-in Constellation reads |
 | [`GITHUB-PROJECTS.md`](GITHUB-PROJECTS.md) (+RU) | board sync (project 5) |
 | [`AI-SDLC-MAPPING.md`](AI-SDLC-MAPPING.md) (+RU), [`UPSTREAM-METHODOLOGIES.md`](UPSTREAM-METHODOLOGIES.md) (+RU), [`AUTORESEARCH-INTEGRATION.md`](AUTORESEARCH-INTEGRATION.md) (+RU), [`TRACKER-INTEGRATION.md`](TRACKER-INTEGRATION.md) (+RU), [`FORGEPLAN-WEB.md`](FORGEPLAN-WEB.md) (+RU), [`MIGRATION-DEV-TOOLKIT-TO-FPL-SKILLS.md`](MIGRATION-DEV-TOOLKIT-TO-FPL-SKILLS.md) (+RU) | topical references |
 | [`c4/`](c4/) | Historical C4 diagrams and ADR/RFC navigation reports; new/amended C4 links to native model/layout/evidence/export under the [canonical contract](../plugins/structurizr-c4/skills/structurizr-c4/references/forgeplan.md) |

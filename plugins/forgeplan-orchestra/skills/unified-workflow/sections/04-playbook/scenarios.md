@@ -28,6 +28,8 @@ ROUTE -> SHAPE -> CODE -> EVIDENCE -> DONE
 
 Detailed steps:
 
+Run ForgePlan commands below from the confirmed artifact-owning project root. With full MCP, pass that root as `workspace` on supporting tools; verify the startup root for the others. A task field, federated search result or CLI cwd alone is not proof of write authority.
+
 ### 1. ROUTE
 
 ```bash
@@ -80,11 +82,14 @@ forgeplan link EVID-XXX PRD-XXX --relation informs
 
 ### 6. ACTIVATE
 
+An independent reviewer checks the evidence and returns a verdict. Only the authorized orchestrator proceeds after the applicable activation gate passes and any blocking findings are resolved. `forgeplan review` checks the artifact; it does not replace independent review.
+
 ```bash
-forgeplan review PRD-XXX               # -> PASSED
-forgeplan activate PRD-XXX             # -> draft -> active
-# Orchestra: Phase=Done, Status=Done
+forgeplan review PRD-XXX
+forgeplan activate PRD-XXX              # only after the required gates pass; no --force
 ```
+
+Confirm typed `status == "active"` with full MCP `forgeplan_get(id=ID, workspace=ROOT)` in the owning workspace. Do not use an unqualified `get` that can select a federated result for this check. Set Orchestra Phase=Done and Status=Done when both lifecycle activation and the task's completion checks are confirmed.
 
 ### 7. COMMIT + PR
 
@@ -219,10 +224,12 @@ AI: forgeplan new evidence "Tests pass, 15 new tests, audit clean"
     forgeplan link EVID-XXX PRD-XXX --relation informs
     forgeplan score PRD-XXX -> R_eff = 1.00
 
-AI: forgeplan review PRD-XXX -> PASSED
-    forgeplan activate PRD-XXX -> active
+AI: independent activation gate returns PASS for PRD-XXX
+    Authorized orchestrator: forgeplan review PRD-XXX -> checks pass
+    forgeplan activate PRD-XXX -> request succeeds without --force
+    rooted full MCP forgeplan_get(id=PRD-XXX, workspace=ROOT) -> typed status "active"
 
-AI: Orchestra: Phase=Done, Status=Done
+AI: once task completion checks also pass, Orchestra: Phase=Done, Status=Done
 
 AI: git commit + git push + gh pr create
     Orchestra: Branch=feat/xxx

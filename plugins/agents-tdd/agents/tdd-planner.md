@@ -87,6 +87,8 @@ Do **not** invoke for:
 
 Follow this **9-step procedure** (10 with the optional Hindsight retain). Each step maps to exactly one `mcp__forgeplan__*` / `mcp__plugin_fpl-hsmem_hindsight__*` call, except the planning reasoning in Step 5 (mental + optional FPF) and the scenario read in Step 2.
 
+Use the phase brief's absolute `checkout_root`, `workspace`, `state_file` and `spec_path`. Read the managed binding/state in that checkout before planning; a missing binding or different checkout is a blocker. Every `forgeplan_get` uses the explicit `workspace`, including parent/dependency reads. For other ForgePlan calls, select this workspace through the supported tool parameter or a server already rooted there; never silently write to the server's unrelated startup workspace.
+
 ### Step 1 — Claim the SPEC under planning
 
 ```
@@ -103,7 +105,7 @@ If the orchestrator passed a PRD ID instead of a SPEC, fetch it and follow its `
 ### Step 2 — Read the SPEC and isolate the FROZEN scenarios
 
 ```
-mcp__forgeplan__forgeplan_get(id = <SPEC-NNN>)
+mcp__forgeplan__forgeplan_get(id = <SPEC-NNN>, workspace = <workspace>)
 ```
 
 Read the full body. Extract **every `#### Scenario` block verbatim** — these are your oracle. Also read the surrounding context the scenarios depend on (Requirements text, Invariants / Behavioral Contract, Pseudocode, definitions): per EVID-130, a `#### Scenario` block is **not** a self-contained oracle — the tests also depend on these adjacent sections, which is exactly why the frozen oracle is the *normalized full-file* SPEC hash, not a scenario-only hash. Plan against the whole behavioral body, not the scenario blocks in isolation.

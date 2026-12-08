@@ -9,9 +9,9 @@ You are generating a **structured report** for the user about recent multi-step 
 
 ## Step 1 — Load the forge-report skill
 
-Read the skill router: `plugins/dev-toolkit/skills/forge-report/SKILL.md`
+Read `${CLAUDE_PLUGIN_ROOT}/skills/forge-report/SKILL.md` from this plugin's installation. If the host does not expand the plugin path, load `dev-toolkit:forge-report` through the host's skill loader and use the skill location it reports.
 
-If the skill is not found at that path (e.g. user installed dev-toolkit globally), it should be auto-loaded from the installation. Don't fabricate format — always pull from the skill.
+Resolve every resource in Steps 3–5 relative to the directory containing that `SKILL.md`, not the current project. If the installed skill or a required resource cannot be opened, say what is missing and give a brief prose summary instead of claiming to use the template.
 
 ## Step 2 — Pick the right template
 
@@ -32,18 +32,12 @@ If none apply (just Q&A, explanation, single edit) — say so:
 
 For the chosen template:
 - `sections/01-templates/<template>.md` — type-specific structure
-- `sections/02-required-sections/` — TL;DR, not-done, reversibility, drift-risks, next-steps (all mandatory)
-- `sections/00-anchors/` — status icons, TL;DR rules, confidence labels
+- `sections/02-required-sections/_index.md` — read the required-section guides listed there
+- `sections/00-anchors/_index.md` — read the status-icon, TL;DR, and confidence conventions listed there
 
 ## Step 4 — Generate the report
 
-Apply the template **strictly**:
-
-- TL;DR at the very top, 1-3 lines, ≤80 chars per line
-- Use single-legend status icons (✅⏳⚠️❌🔵⚪➡️) consistently
-- All 5 required sections present (use "—" if literally nothing applies)
-- Confidence labels (✅High/🟡Medium/⚠️Assumed) on uncertain claims
-- Cycle metadata at bottom (tool calls, files, time)
+Apply the selected template and the router's conventions. Use the plain-prose TL;DR, required sections, section icons, and confidence labels defined by the installed skill. Include cycle metadata from observed facts only.
 
 ## Step 5 — Self-check against anti-patterns
 

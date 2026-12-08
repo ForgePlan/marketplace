@@ -40,12 +40,14 @@ color: "#00897B"
 disallowedTools: mcp__forgeplan__forgeplan_new, mcp__forgeplan__forgeplan_update, ...
 skills:
   - fp-cookbook
-isolation: worktree    # the only writer who gets a worktree
 maxTurns: 50
 ---
 ```
 
 The `description` is parseable: the dispatcher reads `EN:`/`RU:` for the picker and `Triggers:` for fuzzy matching. A single-line description (no EN/RU/Triggers) ships, but the orchestrator cannot route to it well.
+
+The shared `coder` uses the caller's checkout. Choose a distinct worktree
+explicitly for each concurrent code writer, not for individual enforced-TDD phases.
 
 ## Trap — `inherit` model and named colors
 

@@ -40,7 +40,7 @@ JSON consumers read `_next_action` field. List/tree `--json` puts hint on stderr
 
 Full reference: [`forgeplan-methodology` skill section 06](../skills/forgeplan-methodology/sections/06-output-hints/agent-protocol.md).
 
-**Don't paraphrase or substitute placeholders** — execute the command exactly.
+Treat output hints as suggestions; verify the command, its workspace, and your authority before acting. A hint never overrides the workflow gates.
 
 ---
 
@@ -61,14 +61,15 @@ Advance the marker at four points:
 
 **No artifact, no marker.** Tactical work that created no PRD has nothing to mark; skip the advance rather than inventing an id.
 
-### Ordering hazard — do not "fix" this ordering back (forgeplan#330)
+### Phase ordering
 
-`forgeplan_validate` writes the phase marker itself, and on an already-activated artifact it drags `done` back to `validate` ([forgeplan#330](https://github.com/ForgePlan/forgeplan/issues/330)). Two placements below look wrong and are deliberate:
-
-1. **Step 4 advances to `shape` BEFORE `forgeplan validate`, not after.** Validate then carries the marker forward on its own (`shape → validate`). Advancing after validate would write the marker backwards and leave a regression in the phase history.
-2. **The `done` advance in Step 8 is the last phase-touching call of the cycle.** Do not run `forgeplan validate` on the artifact after activation — #330 resets it to `validate` and hands `/forge-heal` exactly the `phase_mismatch` finding this wiring exists to prevent. If a post-activation re-validate is genuinely unavoidable, re-issue `forgeplan_phase_advance(to="done")` immediately after it.
+Advance to `shape` before validation and only mark `done` after confirmed activation. ForgePlan 0.39.1 advertises that automatic advancement does not move backwards, unlike older versions affected by [forgeplan#330](https://github.com/ForgePlan/forgeplan/issues/330). Manual `forgeplan_phase_advance` can still move backwards; never replay an earlier manual marker after later work has completed.
 
 ---
+
+## Workspace boundary
+
+Resolve the intended ForgePlan workspace before the first artifact call, store its absolute path as `WORKSPACE_ROOT`, and carry it into worker handoffs. Use the `full` server and supply `workspace` to each tool that accepts it. Otherwise verify its startup workspace or use the CLI rooted to the confirmed workspace. The caller's cwd is not the server's cwd. An optional federated read can inform design; it does not select the target of writes, count as linked evidence, or alter the project's gates.
 
 ## Step 0: Memory Bootstrap (optional — Hindsight v2)
 
@@ -219,7 +220,7 @@ def _depth_qualifies(depth, filter_):
 
 ### Identity tag preservation
 
-Matrix dispatch **does not change identity semantics**. Every spawned agent — whether project-scoped, marketplace primary, marketplace secondary, or inline — still claims/releases with the canonical identity tag:
+Matrix dispatch does not change claim identity. When a claim is needed, use the canonical worker identity below for both claim and release. A worker whose role forbids claims does not obtain one itself; see Step 5.
 
 ```
 claude-code/<version>/<agent-name>-task-<task-id>
@@ -361,99 +362,10 @@ Per S10 FPF design discipline (EPIC-001 4-layer pipeline). MSR 2026 measures **+
 
 ### Procedure
 
-```python
-# Step 4.5 — FPF ADI mandatory dispatch (Standard+ only)
-depth = forgeplan_get(ARTIFACT_ID).get("depth", "tactical")
-
-if depth in ("standard", "deep", "critical"):
-    # 1. Dispatch forgeplan_reason (MCP primitive) — wraps FPF ADI cycle
-    #    Returns: hypotheses list + deductive predictions + inductive evidence check + recommendation
-    adi_result = mcp__forgeplan__forgeplan_reason(id=ARTIFACT_ID)
-
-    # 2. Parse output — count distinct hypothesis sections
-    #    Hypotheses are delimited by "### Hypothesis", "### H1/H2/H3", or "**Hypothesis N**" patterns
-    import re
-    hypothesis_count = len(re.findall(
-        r'(?:^###\s+Hypothesis\s*\d*|^###\s+H\d+\b|^\*\*Hypothesis\s+\d+)',
-        adi_result.get("body", ""),
-        re.MULTILINE | re.IGNORECASE
-    ))
-
-    # 3. FPF Abduction minimum threshold = 3
-    #    Rationale: 2 hypotheses always collapse to false dichotomy.
-    #    The 3rd hypothesis is structurally the most interesting
-    #    (often: «do nothing», «in-process alternative», «scope reduction»).
-    if hypothesis_count < 3:
-        # Re-dispatch with explicit ADI nudge
-        adi_result = mcp__forgeplan__forgeplan_reason(
-            id=ARTIFACT_ID,
-            prompt=(
-                "Generate at least 3 distinct hypotheses with deductive predictions. "
-                "Hypothesis 1 = primary design direction. "
-                "Hypothesis 2 = strongest alternative. "
-                "Hypothesis 3 = 'do nothing / in-process alternative' or scope reduction. "
-                "Each hypothesis MUST have: abductive premise, deductive prediction, "
-                "inductive evidence check (F+G+R)."
-            )
-        )
-        # Re-count after nudge; if still <3 — surface as CONCERNS and continue
-        hypothesis_count = len(re.findall(
-            r'(?:^###\s+Hypothesis\s*\d*|^###\s+H\d+\b|^\*\*Hypothesis\s+\d+)',
-            adi_result.get("body", ""),
-            re.MULTILINE | re.IGNORECASE
-        ))
-        if hypothesis_count < 3:
-            print(f"warn: ADI returned {hypothesis_count} hypothesis sections (< 3 required); "
-                  "record as CONCERNS in ADI EVID body and continue")
-
-    # 4. Record ADI output as EVIDENCE artifact
-    #    Body MUST document: which 3+ hypotheses were considered, which was chosen, why
-    adi_evid = mcp__forgeplan__forgeplan_new(
-        kind="evidence",
-        parent_id=ARTIFACT_ID,
-        title=f"ADI cycle for {ARTIFACT_ID} — {hypothesis_count} hypotheses, chosen H<N>"
-    )
-    mcp__forgeplan__forgeplan_update(
-        id=adi_evid["id"],
-        body=format_adi_evid_body(
-            artifact_id=ARTIFACT_ID,
-            hypotheses=adi_result,  # paste full ADI output
-            chosen_hypothesis="H<N>",
-            rationale="<why this hypothesis — F+G+R Trust Calculus score; deductive prediction matches goal>"
-        )
-    )
-    # parent_id auto-links via forgeplan#295; manual link as fallback:
-    mcp__forgeplan__forgeplan_link(
-        source=adi_evid["id"],
-        target=ARTIFACT_ID,
-        relation="informs"
-    )
-
-    ADI_EVID_ID = adi_evid["id"]
-
-    # 5. Gate: Step 5+ proceeds ONLY after ADI EVID exists
-    #    guardian (Step 7.5 / activation gate) enforces this at activation time.
-    #    See guardian.md Step 5 — «Step 4b/4.5: Standard+ artifact has no ADI EVID → BLOCKER»
-    print(f"✓ ADI EVID {ADI_EVID_ID} created — {hypothesis_count} hypotheses documented. Proceeding to Step 5.")
-
-else:
-    # tactical depth — skip ADI dispatch
-    ADI_EVID_ID = None
-    pass
-```
-
-**Shell fallback** (when MCP not available):
-```bash
-# Interactive FPF ADI path — use /fpf-reason skill:
-# 1. Invoke /fpf-reason (fpf plugin) with the PRD/RFC body as input
-# 2. Document ≥3 hypotheses in the PRD body under a «## FPF ADI» section
-# 3. forgeplan new evidence "ADI cycle for PRD-XXX" --parent PRD-XXX
-# 4. Fill EVID body with chosen hypothesis + rationale
-
-forgeplan new evidence "ADI cycle for ${ARTIFACT_ID}"
-# Fill: ## Hypotheses (≥3), ## Chosen, ## Rationale, ## Deductive Prediction
-forgeplan link EVID-NNN ${ARTIFACT_ID} --relation informs
-```
+1. Read the bound artifact from `WORKSPACE_ROOT`. Call `mcp__forgeplan__forgeplan_reason(id=ARTIFACT_ID, workspace=WORKSPACE_ROOT)`; there is no `prompt` argument. When that MCP tool is unavailable, the rooted CLI equivalent is `forgeplan reason "$ARTIFACT_ID" --json` (without `--save`).
+2. Verify the analysis, not its heading count: require at least three genuinely distinct hypotheses, including one that challenges the premise or scope. For each, record its premise, a discriminating prediction and a check against named sources (artifact, code, tests or measurements). Mark unsupported predictions as uncertain; do not turn an assumption into evidence. Compare the results and justify the selected option and its trade-offs.
+3. If the provider is unavailable, the response is malformed, or fewer than three hypotheses survive verification, perform the ADI cycle explicitly using the artifact and available sources (use `/fpf-reason` if installed, otherwise work through Abduction → Deduction → Induction directly). Apply the same checks to the fallback. If you still cannot substantiate three alternatives or justify a choice, report the missing evidence and stop before Build. No passing ADI EVID, even if an EVID could be created.
+4. Once the analysis meets the gate, record it as EVIDENCE titled `ADI cycle for <ID>` with an explicit `## ADI analysis` section, one `### Hypothesis N` per checked alternative, source references and results, chosen hypothesis and rationale. Create it with `forgeplan_new(kind="evidence", title="ADI cycle for <ID>", parent_id=ARTIFACT_ID, workspace=WORKSPACE_ROOT)`, write the literal Markdown body via `forgeplan_update(id=EVID_ID, body=MARKDOWN, workspace=WORKSPACE_ROOT)`, and confirm the `informs` link (add it explicitly if missing). Without MCP, use the corresponding `new evidence`, `update` and `link --relation informs` CLI commands from the confirmed root. Continue only after the actual EVID and link are verified.
 
 **Why 3 hypotheses (not 2)**:
 - 2 hypotheses = false dichotomy (A vs B, both framed to favour A)
@@ -576,67 +488,13 @@ Never treat a FAIL as advice. A gate whose failure the next step ignores is a pa
 
 Implement the code changes according to the PRD requirements.
 
-**Forgeplan-aware spawning (UNCONDITIONAL + MCP-FIRST — PRD-020 + PRD-021)**: every sub-agent claims the artifact before starting and releases on completion. For Tactical work without a created PRD, derive `SESSION_ID="SESSION-$(date -u +%Y-%m-%d-%H%M%S)"` and use it as the artifact-id below.
+For artifact-backed work, the orchestrator and worker decide who owns each claim before dispatch. Do not invent an artifact ID for Tactical work with no artifact. Inspect live claims with `forgeplan_claims(workspace=WORKSPACE_ROOT)` and match IDs locally; `claims` has no `id` parameter and does not return expired claims.
 
-### Tool selection (MCP vs shell)
+Use the full MCP server with `workspace=WORKSPACE_ROOT` for the whole claim lifecycle. Claim with `forgeplan_claim(id=ARTIFACT_ID, agent=WORKER_IDENTITY, note=PHASE, ttl_minutes=60, workspace=WORKSPACE_ROOT)` and release with `forgeplan_release(id=ARTIFACT_ID, agent=WORKER_IDENTITY, workspace=WORKSPACE_ROOT)`. On collision, defer rather than starting anyway. If MCP is unavailable, the equivalent from the confirmed root is `forgeplan claims --json`, `forgeplan claim "$ARTIFACT_ID" --agent "$WORKER_IDENTITY" --note "$PHASE" --ttl-minutes 60`, and `forgeplan release "$ARTIFACT_ID" --agent "$WORKER_IDENTITY"`. Keep the same ID, identity and root through release.
 
-Probe once at start of Step 5: list available tools via `ToolSearch query="select:mcp__forgeplan__forgeplan_claim"`. If schema returns — **MCP path** (preferred); else **shell fallback**. MCP returns typed dicts + `_next_action` server hint for relay.
+**Deep+ SPARC work**: let `sparc-orchestrator` coordinate Specification → Pseudocode → Architecture → Refinement → Completion. The phase worker owns claim/release where its profile and procedure permit it (e.g. Specification and Architecture); pass its canonical identity and workspace in the handoff. Do not pre-claim under a different identity. For phases or direct work where the worker cannot claim, including Profile C-coder, the orchestrator claims and releases on its behalf. Release once work stops, including on blocked/failed handoffs; release does not signal a passing gate.
 
-**For Deep+ tasks with agents-sparc installed**, SPARC methodology with per-phase claim/release.
-
-> **Dispatch source of truth (PRD-026 FR-041)**: the specific agent for each SPARC sub-phase is `<dispatched per phase_dispatch.<phase>.primary, fallback chain applied>` — see Step 0.5. The hardcoded `agents-sparc:*` references below are the canonical RFC-003 Layer 2 defaults used when `.forgeplan/project-agent-matrix.yaml` is absent.
-
-**MCP-first**:
-```python
-ARTIFACT_ID = PRD_ID or f"SESSION-{datetime.utcnow().strftime('%Y-%m-%d-%H%M%S')}"
-
-# Phase 1 — Specification
-mcp__forgeplan__forgeplan_claim(id=ARTIFACT_ID, agent="sparc-specification/v1", note="Step 5 — Specification phase")
-# spawn `specification` agent for requirements and acceptance criteria
-mcp__forgeplan__forgeplan_release(id=ARTIFACT_ID, agent="sparc-specification/v1")
-
-# Phase 2 — Pseudocode
-mcp__forgeplan__forgeplan_claim(id=ARTIFACT_ID, agent="sparc-pseudocode/v1", note="Step 5 — Pseudocode phase")
-# spawn `pseudocode` agent for algorithm design
-mcp__forgeplan__forgeplan_release(id=ARTIFACT_ID, agent="sparc-pseudocode/v1")
-
-# Phase 3 — Architecture
-mcp__forgeplan__forgeplan_claim(id=ARTIFACT_ID, agent="sparc-architecture/v1", note="Step 5 — Architecture phase")
-# spawn `architecture` agent
-mcp__forgeplan__forgeplan_release(id=ARTIFACT_ID, agent="sparc-architecture/v1")
-
-# Phase 4 — Refinement
-mcp__forgeplan__forgeplan_claim(id=ARTIFACT_ID, agent="sparc-refinement/v1", note="Step 5 — Refinement phase")
-# spawn `refinement` agent for TDD + implementation
-mcp__forgeplan__forgeplan_release(id=ARTIFACT_ID, agent="sparc-refinement/v1")
-
-# Phase 5 — Completion: integration and docs (no separate claim)
-```
-
-**Shell fallback**:
-```bash
-ARTIFACT_ID="${PRD_ID:-SESSION-$(date -u +%Y-%m-%d-%H%M%S)}"
-
-forgeplan claim "$ARTIFACT_ID" --agent sparc-specification/v1 --note "Step 5 — Specification phase"
-# spawn `specification` agent
-forgeplan release "$ARTIFACT_ID" --agent sparc-specification/v1
-
-# (repeat pattern for pseudocode, architecture, refinement)
-```
-
-Use `sparc-orchestrator` to coordinate phases. Fall back to direct implementation if agents-sparc is not installed — but **still claim the artifact** before direct work and release after.
-
-**For Standard/Tactical tasks**, implement directly with claim wrapping (MCP-first; shell fallback otherwise):
-
-```python
-# MCP-first
-ARTIFACT_ID = PRD_ID or f"SESSION-{datetime.utcnow().strftime('%Y-%m-%d-%H%M%S')}"
-mcp__forgeplan__forgeplan_claim(id=ARTIFACT_ID, agent="forge-cycle/v1", note="Step 5 — direct implementation")
-# Write clean, well-structured code following project conventions.
-# Add or update tests to cover the new functionality.
-# Run the project's test suite and ensure all tests pass.
-mcp__forgeplan__forgeplan_release(id=ARTIFACT_ID, agent="forge-cycle/v1")
-```
+**Source checkout**: the shared `coder` does not select or create a worktree. Give each source worker the authorized checkout and, separately, `WORKSPACE_ROOT` for permitted artifact reads. In enforced TDD GREEN, use the checkout already bound to the TDD cycle with the frozen tests and gate state. Do not request another isolation layer or create a new checkout. If the runtime cannot target that checkout, stop GREEN. For independent generic source work that genuinely needs isolation, request it explicitly at dispatch (e.g. Claude Code `Agent` with `isolation: "worktree"` where supported) and restrict source operations to the returned checkout. If the runtime cannot provide required isolation, defer that work rather than silently using the shared checkout.
 
 ### Step 5.5: Parallel build dispatch (Deep+ depth, multi-artifact work)
 
@@ -648,32 +506,17 @@ plan = mcp__forgeplan__forgeplan_dispatch(
     agents=3,           # N subagents
     status="draft",
     kind="rfc",
-    agent_skills=[      # optional: per-bucket skills
-        ["backend"],
-        ["frontend"],
-        ["tests"],
-    ]
+    workspace=WORKSPACE_ROOT,
 )
 # Returns: { buckets, serial_queue, reasoning }
 
-# 2. Pre-claim on behalf of subagents (orchestrator-on-behalf-of pattern)
-for i, bucket in enumerate(plan.buckets):
-    task_id = f"phase6-build-{SESSION_ID}-{i}"
-    mcp__forgeplan__forgeplan_claim(
-        id=bucket.artifact_id,
-        agent=f"claude-code/2.1/{task_id}",
-        note=f"Phase 6 Build bucket {i}",
-        ttl_minutes=60
-    )
+# 2. Read the returned buckets; each is a queue, not one artifact.
+# For each ready artifact in a queue, take its claim before starting it.
+# One worker per bucket; do not start its next item until the prior one ends.
+# Use the owner/identity and checkout rules in Step 5.
+# 3. Dispatch the independent buckets in parallel.
+# 4. Release each orchestrator-owned claim after its worker stops; then reconsider the serial queue.
 
-# 3. Spawn N parallel subagents in SINGLE message
-# (Multiple Task tool calls в одном response для параллели)
-# Each Task() goes to subagent_type matching bucket skills
-# Examples: agents-core:coder, agents-domain:typescript-pro, agents-core:tester
-
-# 4. On subagent completion — orchestrator или subagent releases claim
-# Force-release escape hatch if subagent crashes:
-# mcp__forgeplan__forgeplan_release(id=..., agent=..., force=true)
 ```
 
 Reference: RFC-003 Section 1.2 (Subagent spawn pattern), PRD-025 FR-017.
@@ -889,10 +732,9 @@ an actual failure, e.g. a Workflow `StructuredOutput` retry-cap exceeded),
 the orchestrator does two things, not one: (1) **self-verify** — re-run the
 relevant checks itself (tests/lint/diff read) rather than proceeding to
 Step 7 on an unverified claim, recording the substitute verification in the
-EVID body; (2) **sweep the claim** — if the crashed reviewer held a
-`forgeplan_claim`, `forgeplan_release --force` it before continuing; don't
-wait for TTL. See `AGENT-AUTHORING-GUIDE.md` "Claim hygiene" for the
+EVID body; (2) **sweep the claim** — release any orchestrator-owned claim using its original identity and `WORKSPACE_ROOT`. For a crashed worker-owned claim, force-release only after confirming the worker stopped and the matching live claim still belongs to it; an expired claim does not block dispatch. See `AGENT-AUTHORING-GUIDE.md` "Claim hygiene" for the
 agent-side + orchestrator-side halves of this discipline.
+The orchestrator's checks are not independent review evidence; re-dispatch the missing reviewer before any gate that requires that verdict.
 
 ## Step 7: Create Evidence
 
@@ -996,72 +838,19 @@ is not permission to skip it.
 
 ## Step 7.5: Parse NEEDS_ACTIVATION sentinel (Sprint D — PRD-032)
 
-After subagents (especially Profile B reviewers) complete in Steps 6.5–7, scan their
-return values for the `<<NEEDS_ACTIVATION:` sentinel at the start of a line. Pattern:
+Read each completed reviewer handoff for whole lines in the form `<<NEEDS_ACTIVATION: <artifact ID>>>`. Treat the sentinel as a readiness signal only. This step publishes independent review EVID records; it never activates the artifact those records review.
 
-```python
-# Pseudo-code — runs after each subagent return in Steps 6.5 and 7
-import re
+1. Re-read the signalled ID with `forgeplan_get(id=ID, workspace=WORKSPACE_ROOT)`. Require the actual draft EVID from the assigned reviewer and confirm its body, verdict and `informs` link to the current target. Ignore unrelated IDs or other kinds.
+2. Verify its validation and score from the same root. If validation fails or the score is missing or nonpositive, report the failure; do not infer its cause from the score alone.
+3. If the user approves, the orchestrator calls `forgeplan_activate(id=ID, workspace=WORKSPACE_ROOT)` without `force`. Re-read typed status before reporting activation. The applicable independent guardian gate on the target still runs in Step 8.
 
-def parse_needs_activation(return_text):
-    match = re.search(r'^<<NEEDS_ACTIVATION:\s*(EVID-\d+)>>', return_text, re.MULTILINE)
-    if match:
-        return match.group(1)
-    return None
+### Optional Hindsight ingest after activation (Sprint S PRD-045)
 
-artifact_id = parse_needs_activation(subagent_return)
-if artifact_id:
-    # Re-verify R_eff before activating (false-positive guard)
-    score = mcp__forgeplan__forgeplan_score(id=artifact_id)
-    if score.r_eff > 0:
-        # Interactive mode (/forge-cycle): confirm with user before activating
-        confirm = AskUserQuestion(
-            f"Reviewer signalled {artifact_id} is complete (R_eff={score.r_eff}). Activate now?",
-            options=["yes", "no — I'll review first"]
-        )
-        if confirm == "yes":
-            mcp__forgeplan__forgeplan_activate(id=artifact_id)
-            # Phase 6.5.1: Auto-ingest activated artifact into Hindsight bank
-            # (Sprint S — PRD-045 / Sprint R HIGH gap closure)
-            # Activated artifacts become semantic-searchable for future sub-agents.
-            try:
-                artifact = mcp__forgeplan__forgeplan_get(id=artifact_id)
-                kind = artifact.kind  # prd / rfc / adr / evid / spec / epic / note
-                projection_path = f".forgeplan/{kind}s/{artifact_id}-*.md"
-                mcp__plugin_fpl-hsmem_hindsight__document_ingest_file(
-                    path=projection_path,
-                    tags=[kind, "active", "auto-ingest"]
-                )
-            except Exception as e:
-                # Non-fatal — log and continue. Activation succeeded; ingest is bonus persistence.
-                print(f"Hindsight ingest skipped (non-fatal): {e}")
-    else:
-        # R_eff=0 means drift — surface to user for investigation
-        AskUserQuestion(
-            f"{artifact_id} claimed complete but R_eff=0 — possible drift. Investigate?",
-            options=["yes — show details", "skip for now"]
-        )
-```
+If the user has authorized document ingestion into this project's confirmed Hindsight bank, use the following procedure after Step 7.5 or Step 8b activates an artifact:
 
-This closes Anomaly #7 from the Sprint A+B+C anomaly log: EVIDs stuck in draft because
-Profile B agents are physically denied `forgeplan_activate` per `disallowedTools`.
-The sentinel lets reviewers SIGNAL completion; the orchestrator performs the activate.
-
-### Phase 6.5.1 — Auto-ingest activated artifact (Sprint S PRD-045)
-
-Immediately after `forgeplan_activate` succeeds, the orchestrator calls
-`document_ingest_file` to ingest the artifact projection (`.forgeplan/<kind>s/<ID>-*.md`)
-into the Hindsight bank with tags `[<kind>, "active", "auto-ingest"]`. This closes the
-HIGH-priority gap identified in `docs/HINDSIGHT-OPTIMIZATION-SPRINT-R.md`:
-
-- Pre-Sprint S: 70+ activated PRDs in workspace, 79 documents in bank → most active PRDs
-  NOT ingested → future sub-agents cannot semantic-search over PRD bodies via Hindsight
-- Post-Sprint S: every newly-activated artifact auto-ingests. Backlog catch-up requires
-  one-time bootstrap (`/fpl-hsmem:bootstrap`).
-
-Failure mode is **non-fatal** — activation already succeeded; ingest is persistence-layer
-bonus. A `try/except` around the ingest call ensures forge-cycle doesn't fail because
-Hindsight server is unavailable.
+1. Re-read the artifact with `forgeplan_get(id=ACTIVATED_ID, workspace=WORKSPACE_ROOT)` and check its typed `status` equals `"active"`. A sentinel, a successful MCP transport call or prose in the body is not proof of activation. Use the actual returned artifact ID and kind.
+2. Locate the exact projection in the same root. Use a tool-returned projection path when available and verify its identity against the artifact. Otherwise enumerate candidate Markdown files in the kind directory and match their canonical metadata to the returned artifact; verify identity, including for slug-based filenames. Evidence lives in `.forgeplan/evidence/`, not `.forgeplan/evids/` or `.forgeplan/evidences/`. Never guess a filename or pass a wildcard to the ingestion tool. If the match is missing, ambiguous or does not resolve inside the intended Hindsight project, skip ingestion.
+3. Use `memory_get_current_bank()` to verify the Hindsight `project_root`, selected bank and tool availability. Call `document_ingest_file(path=EXACT_PATH, bank=BANK_ID, tags=[KIND, "active", "auto-ingest"])` using the mounted tool's namespace; it does not accept a ForgePlan `workspace` override. Report accepted ingestion separately from searchable memory. A tool error, refusal, missing permission or unavailable server is non-fatal to the already confirmed activation; report it without claiming the document was ingested.
 
 Cross-reference: `AGENT-AUTHORING-GUIDE.md` Profile B Step 9b (sentinel convention),
 `<<NEED_USER_INPUT>>` precedent from Sprint A (PRD-029), `/autorun` NEEDS_ACTIVATION
@@ -1095,6 +884,10 @@ Cross-reference: `docs/SPRINT-A-E-RETROSPECTIVE.md` "Patterns that worked" secti
 
 ## Step 8: Review and Activate
 
+### Spec ↔ as-built reconciliation gate (marketplace#169)
+
+If Step 5 omitted something the PRD/RFC mandated because it conflicted with a red line, leave the artifact draft. Record the as-built behavior and why the forbidden mandate was not implemented, then re-run the affected independent review on the updated artifact before asking guardian to gate it. Do not activate a stale artifact or bypass the red line.
+
 ### 8a — Guardian gate (Standard+; the dispatch the matrix always promised)
 
 The matrix names `agents-pro:guardian` as `activate.primary`, and until marketplace#233's
@@ -1103,7 +896,7 @@ reviewer before activation existed as a sentence (EVID-231). Dispatch it:
 
 ```python
 Task(subagent_type="agents-pro:guardian",
-     prompt=f"Pre-activation gate on {ARTIFACT_ID}. Read the artifact and its FULL EVIDENCE "
+     prompt=f"Pre-activation gate on {ARTIFACT_ID} in {WORKSPACE_ROOT}. Read the artifact and its FULL EVIDENCE "
             f"chain (every linked reviewer EVID). Render PASS / CONCERNS / BLOCKER as an "
             f"EVIDENCE artifact linked informs. You do not activate — the orchestrator does.")
 ```
@@ -1125,7 +918,7 @@ anything, so its gate record lands in draft too (Sprint A-E anomaly #1 / `mm-dra
 reappearing at every new Profile B call site). A gate verdict sitting in draft weighs nothing in
 the chain the next gate reads.
 
-Then run the review process:
+Then run the review process from the confirmed `WORKSPACE_ROOT`:
 ```bash
 forgeplan review PRD-XXX
 ```
@@ -1135,26 +928,18 @@ If the review passes, activate the artifact:
 forgeplan activate PRD-XXX
 ```
 
-### Spec ↔ as-built reconciliation gate (marketplace#169)
-
-If Step 5 correctly omitted something the PRD/RFC mandated because it
-conflicted with a red line (per Step 4.6), do NOT activate yet. Append an
-"As-Built Reconciliation" section to the artifact body (`forgeplan_update`)
-marking the forbidden mandate superseded-by-build + the reason, THEN run
-`forgeplan review` / `forgeplan activate`. An artifact whose invariants
-still claim the forbidden surface while the shipped code correctly doesn't
-is a silent lie in the graph; re-adding the forbidden surface to satisfy
-the stale spec is the wrong fix.
+Re-read the typed artifact status and apply the optional Hindsight intake procedure from Step 7.5.
 
 ### Phase marker → `done`
 
-After `forgeplan activate` succeeds, close the cycle on the artifact. Non-fatal:
+After the rooted artifact read confirms typed `status == "active"`, close the cycle on the artifact. Phase marking is non-fatal:
 
 ```python
 try:
     mcp__forgeplan__forgeplan_phase_advance(
         id=PRD_ID, to="done",
-        reason="/forge-cycle Step 8 — reviewed and activated"
+        reason="/forge-cycle Step 8 — reviewed and activated",
+        workspace=WORKSPACE_ROOT
     )
 except Exception as e:
     print(f"phase marker not advanced to done (non-fatal): {e}")
@@ -1167,7 +952,7 @@ forgeplan phase-advance PRD-XXX --to done --reason "Step 8 — reviewed and acti
 
 If this step did not actually activate — review failed, or the reconciliation gate above is holding — leave the marker where it is. `done` means activated.
 
-**This is the last phase-touching call of the cycle.** Steps 9 / 9.5 commit and open the PR; they must not re-run `forgeplan validate` on the artifact, because forgeplan#330 resets `done` to `validate`. If something downstream re-validates anyway, re-issue this advance immediately after it.
+Keep `done` as the last manual phase advance of this cycle; do not replay markers merely because Steps 9 / 9.5 are retried.
 
 ## Step 9: Commit
 

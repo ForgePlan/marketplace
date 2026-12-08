@@ -406,16 +406,15 @@ git commit -m "chore(forgeplan): initialise workspace with canonical .gitignore"
 > (`mcp__forgeplan__forgeplan_*` or the `forgeplan` CLI). Never use
 > `Edit` / `Write` / `sed` directly on
 > `.forgeplan/{prds,adrs,specs,rfcs,evidence,notes,memory,solutions,problems,refresh}/*.md`
-> or `state/*.yaml`. Direct edits desync the LanceDB index, the state
-> machine, and the canonical body. Recovery:
-> `forgeplan_update id=<ID> body=<full new body>` (idempotent) or
-> `forgeplan scan-import` rebuilds LanceDB from markdown.
+> or `state/*.yaml`. Markdown is canonical and the index is derived. Use the
+> `full` profile or the CLI in the intended workspace to apply changes.
+> `scan-import` imports documents as artifacts; it is not index repair.
 
 ---
 
 ## Why this contract exists
 
-- **Source of truth**: markdown is human-readable, diff-friendly, survives forgeplan version changes. The vector index (`lance/`) is rebuilt from it on every `forgeplan scan-import`.
+- **Source of truth**: Markdown is human-readable, diff-friendly and canonical. On 0.39.1 ordinary reads reconcile applicable indexes; `index` is explicit Constellation maintenance and can change the index layout. Don't initialize, import or migrate a shared workspace just to refresh it.
 - **12-factor secrets**: separating *what env var holds the key* (in tracked config) from *the key itself* (in untracked env) lets the same config work across dev/staging/prod without code changes, and prevents accidental commits. There is no separate `secrets.yaml` — that would be redundant; `api_key_env` solves it cleanly.
 - **`notes/` ARE artifacts**: forgeplan treats them like PRDs and ADRs — typed, scored, lifecycle-managed. They aren't "user notes" to be hidden in `.gitignore`.
 - **`memory/` ARE artifacts**: project-level shared knowledge with categories. Different from per-agent caches; different from Hindsight MCP. **Tracked.**

@@ -203,7 +203,9 @@ if (gaps > 0) {
   if (!FIX) console.log('Run with --fix to create the missing links.');
   console.log('\nNot handled here on purpose:');
   console.log('  - MCP server wiring — that config can be user-scoped or shared.');
-  console.log('    Run: forgeplan mcp install --client <claude-code|cursor|codex>');
+  console.log('    Claude Code: forgeplan mcp install --client claude');
+  console.log('    For Cursor or Windsurf, use --client cursor or --client windsurf.');
+  console.log('    Other clients: configure forgeplan serve as a stdio server. Keep optional Constellation reads on a separate connection.');
   console.log('  - "BLOCKED" entries — a real directory where a link belongs may contain');
   console.log('    edits that were never in the source. Deleting it would lose them.');
 } else {

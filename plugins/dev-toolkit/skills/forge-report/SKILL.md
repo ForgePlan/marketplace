@@ -27,23 +27,27 @@ For smaller tasks → use plain prose. Don't over-report.
 
 ## How to use this skill (agentic RAG)
 
+Resolve the links below from the directory containing this installed `SKILL.md`, not from the project directory.
+
 ### Step 1 — Pick the right template
 
 | Task type | Template file |
 |---|---|
-| Built/created something new | `01-templates/build-summary.md` |
-| Reviewed/audited code | `01-templates/audit-summary.md` |
-| Made a product/architecture decision | `01-templates/decision-summary.md` |
-| Debugged / resolved incident | `01-templates/incident-summary.md` |
-| Refactored / migrated something | `01-templates/migration-summary.md` |
+| Built/created something new | [Build](sections/01-templates/build-summary.md) |
+| Reviewed/audited code | [Audit](sections/01-templates/audit-summary.md) |
+| Made a product/architecture decision | [Decision](sections/01-templates/decision-summary.md) |
+| Debugged / resolved incident | [Incident](sections/01-templates/incident-summary.md) |
+| Refactored / migrated something | [Migration](sections/01-templates/migration-summary.md) |
 
 ### Step 2 — Read anchor conventions (once per session)
 
-- `00-anchors/status-icons.md` — section icons only (✅ 📈 ⚪ 🔄 ⚠️ ➡️ 💰), not row decorations
-- `00-anchors/tldr-format.md` — TL;DR as a plain sentence-or-paragraph in italics, not a code block
-- `00-anchors/confidence-levels.md` — when to mark High/Medium/Assumed (used inline, sparingly)
+- [Status icons](sections/00-anchors/status-icons.md) — section icons only (✅ 📈 ⚪ 🔄 ⚠️ ➡️ 💰), not row decorations
+- [TL;DR format](sections/00-anchors/tldr-format.md) — TL;DR as a plain sentence-or-paragraph in italics, not a code block
+- [Confidence levels](sections/00-anchors/confidence-levels.md) — when to mark High/Medium/Assumed (used inline, sparingly)
 
 ### Step 3 — Required sections (always present)
+
+See the [required-section guides](sections/02-required-sections/_index.md) for what belongs in each section.
 
 | Section | Heading | Why |
 |---|---|---|
@@ -75,13 +79,13 @@ Cards are separated by a thin horizontal line:
 
 ### Step 5 — Avoid anti-patterns
 
-Before sending, scan against `03-anti-patterns/`:
+Before sending, scan against:
 
-- `wall-of-text.md` — break prose into cards
-- `over-reporting.md` — small tasks don't need full reports
-- `duplicate-info.md` — say it once
-- `ascii-frames.md` — no `═══ Section ═══` rectangles, use clean `##` headings + thin lines
-- `label-less-data.md` — never columns of numbers without explicit labels
+- [Wall of text](sections/03-anti-patterns/wall-of-text.md) — break prose into cards
+- [Over-reporting](sections/03-anti-patterns/over-reporting.md) — small tasks don't need full reports
+- [Duplicate info](sections/03-anti-patterns/duplicate-info.md) — say it once
+- [ASCII frames](sections/03-anti-patterns/ascii-frames.md) — no `═══ Section ═══` rectangles, use clean `##` headings + thin lines
+- [Label-less data](sections/03-anti-patterns/label-less-data.md) — never columns of numbers without explicit labels
 
 ## Quick template skeleton
 

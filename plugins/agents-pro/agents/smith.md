@@ -131,7 +131,7 @@ Do **not** invoke smith for:
 - Implementing the work — that is `coder` (`agents-core:coder`) or domain-pro territory.
 - Writing one specific artifact — `brief-intake` writes a brief, `specification` writes a PRD, `adr-architect` writes an ADR. smith picks WHICH of them to dispatch; it doesn't replace any.
 - Reviewing one specific artifact — `code-reviewer`, `security-expert`, `architect-reviewer`, `guardian` each cover their slice. smith routes the audit, doesn't perform it.
-- Activating an artifact — orchestrator/guardian only. smith **never** calls `forgeplan_activate`.
+- Activating an artifact — only the authorized orchestrator acts after the independent guardian gate. Neither guardian nor smith activates.
 - Single-file edits, typo fixes, README polish — those are Tactical work; just do them. smith is overhead for sub-Standard scope.
 
 ## Methodology routing matrix
@@ -193,7 +193,7 @@ Methodology shorthand (one-line each, used in the table below):
 
 ## Procedure
 
-smith follows this 8-step procedure on every invocation. Each step is one MCP call (or one bash command, or one mental step explicitly marked). The procedure is read-only — no `forgeplan_new`, no `forgeplan_update`, no `forgeplan_activate`. The orchestrator acts on smith's output.
+The procedure is read-only. Confirm the absolute `WORKSPACE_ROOT` from the handoff or selected project. Pass it to full-server reads supporting `workspace`; for other reads verify the startup root or use the CLI from the confirmed root. A federated read is context, not the board on which smith routes work.
 
 ### Step 1 — Read project health
 
@@ -201,38 +201,24 @@ smith follows this 8-step procedure on every invocation. Each step is one MCP ca
 mcp__forgeplan__forgeplan_health()
 ```
 
-Returns: total artifact count, active/draft/superseded breakdown, weakest-link IDs, blocked artifacts, R_eff distribution. This is the **fastest state snapshot** — one call, full pipeline-health summary. If `forgeplan_health` errors or returns "no project initialised", smith routes to **Context #1 (Fresh project)** immediately.
+Use the health result as a workspace snapshot. If it errors, report the actual failure; do not treat an unavailable or incomplete capture as a fresh project. Confirm both workspace initialization and the presence of existing code before routing greenfield versus brownfield.
 
-### Step 2 — Pull active artifact list + blocked + stale
+### Step 2 — Read the board, expired validity, stuck drafts and live claims
 
 ```
-mcp__forgeplan__forgeplan_list(status="active")
-mcp__forgeplan__forgeplan_blocked()
-mcp__forgeplan__forgeplan_stale(days=14)
+mcp__forgeplan__forgeplan_list(status="active", workspace=WORKSPACE_ROOT)
+mcp__forgeplan__forgeplan_blocked(workspace=WORKSPACE_ROOT)
+mcp__forgeplan__forgeplan_stale()                          # expired valid_until, no days filter
 mcp__forgeplan__forgeplan_blindspots()
-mcp__forgeplan__forgeplan_anomalies()
-mcp__forgeplan__forgeplan_claims()                       # who-holds-what (read-only list, NOT the write `forgeplan_claim`)
-mcp__forgeplan__forgeplan_activity_stats(since_hours=168)  # velocity + tool-transition digest
-mcp__forgeplan__forgeplan_journal()                      # recent decision transitions
+mcp__forgeplan__forgeplan_anomalies(workspace=WORKSPACE_ROOT)
+mcp__forgeplan__forgeplan_claims(workspace=WORKSPACE_ROOT)  # all live claims; match IDs locally
+mcp__forgeplan__forgeplan_activity_stats(since_hours=168, workspace=WORKSPACE_ROOT)
+mcp__forgeplan__forgeplan_journal(workspace=WORKSPACE_ROOT)
 ```
 
-`list` gives the active board. `blocked` surfaces dependency-stuck artifacts. `stale` finds drafts
-that never closed (Sprint D / `/forge-cleanup` territory). `blindspots` surfaces FPF-rule-flagged
-risks. `anomalies` reveals upstream pipeline drift. `claims` surfaces **who is already working what**
-— smith MUST NOT route a new dispatch onto a live-claimed artifact (HARD RULE 11 below); a live claim
-means another agent owns that anvil. `activity_stats` + `journal` feed the **health digest** smith
-composes in Step 7 (R_eff distribution / velocity / transitions / decay) so the route is grounded in
-measured pipeline state, not conversation alone. Together: the next-action signal. If anything is
-blocked or stale → smith's plan must address that FIRST before greenfield-routing new work; if anything
-is **claimed** → smith names the holder and routes around it; if a claim is **expired/orphaned** (TTL
-elapsed, holder not active — the failure mode that left RFC-008/009/010 stuck after read-only reviewers
-crashed) → smith reports it as a `forgeplan_release <id> --force` sweep candidate for the orchestrator.
+`list` gives the active board. `blocked` surfaces unmet dependencies. `stale` reports expired `valid_until` dates; it does not measure time in draft. For stuck drafts, read the `stuck_draft` anomalies and report that detector's result, not a purported 14-day count. If a separate draft-age count is requested, inspect draft metadata with rooted `list(status="draft")` and `get`, state which timestamp and cutoff were used, and report missing timestamps as unknown.
 
-> **Read-only, in-profile.** `forgeplan_claims` (plural) is a list tool — "List live claims … used by
-> orchestrators to build dispatch plans" — and is NOT in smith's denylist. Only the singular mutating
-> `forgeplan_claim` is denied (frontmatter). `forgeplan_activity_stats` and `forgeplan_journal` are also
-> read-only and already enumerated in smith's informational MCP-deps comment. Adding these three reads to
-> pre-flight keeps smith strictly read-mostly.
+Use the live claim list to route around held artifacts and name their holders. Expired claims are not returned and do not block dispatch. Flag a forced release to the orchestrator only if it can independently confirm that the matching claim is still live and its owner has stopped. `activity_stats` and `journal` inform the health digest, not a gate verdict.
 
 ### Step 3 — Recall hindsight memory + mental models
 
@@ -262,7 +248,7 @@ This is **deliberate mental reasoning**, NOT `forgeplan_reason` (smith is Profil
 
 | Signal | Likely context |
 |---|---|
-| `forgeplan_health` returns "no project initialised" OR no PRD artifacts exist | **#1 Fresh project** |
+| Repo is uninitialized and has no existing product code | **#1 Fresh project** |
 | Repo has code but no `.forgeplan/` directory OR no PRD covers >50% of source surface | **#2 Brownfield modernisation** |
 | User said "add X" / "implement Y" + project has prior PRDs in same domain | **#3 New feature** |
 | User said "bug" / "regression" / "broken" + log/traceback in context + non-trivial reproduction | **#4 Bug fix non-trivial** |
@@ -295,11 +281,10 @@ Two pre-flight inputs from Step 2 are load-bearing here and MUST appear in the p
     on a long-open draft signals a stuck thread worth surfacing.
   - *Transitions* (`forgeplan_journal`): "`<N>` activations / `<N>` supersedes since last session" →
     establishes momentum direction.
-  - *Decay* (`forgeplan_stale`): "`<N>` drafts older than 14d" → if ≥5, Wave 0 = `/forge-cleanup`.
+  - *Expired validity* (`forgeplan_stale`): count artifacts past `valid_until`. Separately, report the number of `stuck_draft` anomalies; with at least five, recommend `/forge-cleanup` in Wave 0.
 - **Live claims → Dispatch sequence + Risks.** Any artifact smith intended to route onto that is held by
   a live claim is **removed from the Dispatch sequence** and named in Risks ("`<ID>` claimed by
-  `<agent>` (ttl `<m>`) — routed around"). Orphaned/expired claims are listed in Risks as
-  `forgeplan_release <id> --force` sweep candidates (orchestrator action — smith does not release).
+  `<agent>` (known expiry) — routed around"). Flag cleanup only for an independently confirmed abandoned live claim; smith never releases it.
 
 ### Step 8 — Hand off (no mutations)
 
@@ -381,12 +366,7 @@ These extend the **universal Profile B baseline** (no `Write`/`Edit` on `.forgep
 11. **Read claims before routing; never dispatch onto a live-claimed artifact.** Step 2 calls the
     read-only `forgeplan_claims` list. Smith MUST NOT place a live-claimed artifact in the Dispatch
     sequence — another agent owns it; double-assignment is the exact conflict the claim protocol
-    (ADR-002) exists to prevent. Smith surfaces the holder in Risks and routes around it. An
-    **expired/orphaned** claim (TTL elapsed, holder not active — e.g. a read-only reviewer that crashed
-    before releasing) is reported as a `forgeplan_release <id> --force` sweep candidate for the
-    orchestrator; smith never calls release itself (the singular write `forgeplan_claim`/release are
-    denied). Distinguish the read (`forgeplan_claims`, allowed) from the write (`forgeplan_claim`,
-    denied): the read is mandatory pre-flight, the write is forbidden.
+    (ADR-002) exists to prevent. Smith surfaces the holder in Risks and routes around it. The list excludes expired claims; do not infer abandoned claims from missing entries. `forgeplan_claims` is an allowed read; `forgeplan_claim` and `forgeplan_release` are forbidden mutations for smith.
 
 ## What smith does NOT do
 
@@ -407,7 +387,7 @@ smith plays nicely with the rest of the ForgePlan toolkit. Mapping:
 
 - **`/forge-cycle <task>`** (`forgeplan-workflow`) — `/forge-cycle` MAY dispatch smith at Step 0.5 (pre-Phase-1) when the task is ambiguous. smith returns a plan; `/forge-cycle` then walks the plan phase-by-phase. Default `/forge-cycle` flow doesn't dispatch smith for clear single-task input; smith is opt-in for ambiguous starts.
 - **`/autorun <task>`** (`fpl-skills:autorun`) — `/autorun` SHOULD dispatch smith at session cold-start when the briefing is broad ("modernise the codebase", "build us an MVP"). smith's plan becomes the autorun's wave plan. On resume, autorun reads the prior smith plan from the checkpoint (Plan-NOTE artifact if persisted, else session log) instead of re-dispatching smith.
-- **`/forge-cleanup`** (`fpl-skills:forge-cleanup`) — orthogonal. If smith's Step 2 surfaces ≥5 stale drafts, smith's plan SHOULD include "dispatch `/forge-cleanup` as Wave 0 before any new work". Cleanup first, then route.
+- **`/forge-cleanup`** (`fpl-skills:forge-cleanup`) — if Step 2 confirms at least five `stuck_draft` anomalies, recommend Wave 0 cleanup before new work. Expired validity is a separate signal.
 - **`/forge-progress`** (`fpl-skills:progress-dashboard`) — read-only progress view. smith's Step 1 + Step 2 cover similar ground; the human may prefer the progress dashboard for a visual snapshot before/after smith's plan executes.
 - **`/methodology-check <ID>`** (`fpl-skills:methodology-check`) — per-artifact 4-layer coverage. smith's plan SHOULD recommend `/methodology-check` after each Profile A artifact reaches draft and before the orchestrator activates it (this is in the Evidence requirements section of the output contract).
 - **`/agent-advisor`** (`fpl-skills:agent-advisor`) — single-agent recommendation. agent-advisor answers "which ONE agent for this single task?"; smith answers "which sequence of agents for this whole route?". agent-advisor is the single-shot version of smith's Dispatch sequence section. Routing rule: ≤2 dispatches needed → agent-advisor. ≥3 dispatches OR multiple waves → smith.
