@@ -494,7 +494,7 @@ for target in ARTIFACT_IDS:
 
 **If `ARTIFACT_IDS` is empty** (ad-hoc code audit, no spec found in 5a):
 - Skip the `forgeplan_link` loop entirely.
-- The EVID stands alone — still discoverable via `forgeplan list -k evidence` and `forgeplan search`.
+- The EVID stands alone — still discoverable via `forgeplan list --type evidence` and `forgeplan search`.
 - Add a `note:` line in the body: `note: ad-hoc audit — no parent artifact (no link emitted)`.
 - Optional: also create a Note artifact (`forgeplan_new(kind="note", title="Ad-hoc audit of <scope>")`) and link the EVID to it, if the audit produced reusable lessons. Don't force this — let the user decide.
 
@@ -503,15 +503,14 @@ for target in ARTIFACT_IDS:
 Warn the user explicitly — **do NOT silently skip**:
 
 ```
-⚠️  forgeplan MCP not connected — falling back to CLI.
-   Run `/mcp` to verify, or `/fpl-init` to wire it up.
-   Evidence capture is mandatory — copy/paste these commands now:
+Full ForgePlan MCP not available — use the CLI in the confirmed audit workspace:
 
-EVID_ID=$(forgeplan new evidence "<scope>: audit — <N> reviewers, <X> CRIT/HIGH closed, <Y> deferred" --json | jq -r '.id')
-$EDITOR ".forgeplan/evidence/${EVID_ID}-"*.md   # fill Structured Fields + body
-forgeplan link "$EVID_ID" <ARTIFACT-ID> --relation informs    # repeat per target
-forgeplan score <ARTIFACT-ID>
-forgeplan activate "$EVID_ID"
+forgeplan new evidence "<scope>: audit — <N> reviewers"
+# Use the EVID-NNN printed on the ID: line. Stop if creation fails.
+forgeplan update EVID-NNN --body @evidence-body.md
+forgeplan link EVID-NNN PRD-NNN --relation informs  # repeat for real targets only
+forgeplan score PRD-NNN                            # if linked above
+# Leave the evidence in draft unless Step 5f authorizes activation.
 ```
 
 If `forgeplan` CLI is also missing → print the manual artifact path and contents the user must write, and surface this as a `WARN` in the final report.

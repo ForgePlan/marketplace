@@ -29,7 +29,7 @@ $ forgeplan init
 $ forgeplan health
 ✅ .forgeplan/ found
 ✅ config.yaml valid
-✅ MCP server reachable (if claude-code session active)
+   Workspace information (CLI health does not test the attached MCP connection)
    Artifacts: 0
 
 $ forgeplan list
@@ -48,20 +48,21 @@ $ forgeplan list
 
 Add to `.gitignore` if you do NOT want to commit forgeplan state:
 ```
-# forgeplan local state (optional — most teams commit it)
+# Only for personal or scratch workspaces:
 # .forgeplan/
 ```
 
-Most teams **commit** `.forgeplan/` so all contributors share the same artifact graph.
-Add to `.gitignore` only if the workspace is personal / scratch.
+In a shared project, track canonical artifacts and team configuration according to project policy.
+Keep derived indexes, runtime state and secrets out of Git. A Constellation Git snapshot sees
+only committed artifacts; registering a directory doesn't commit its contents.
 
 ## Common errors
 
 | Error | Fix |
 |-------|-----|
-| `forgeplan health` shows "config.yaml invalid" | Re-run `forgeplan init` — it overwrites config safely |
+| `forgeplan health` reports invalid config | Inspect the named config file and fix the error. Don't reinitialize the workspace to clear it. |
 | `permission denied` writing `.forgeplan/` | Confirm write access: `ls -la .` |
-| `forgeplan list` hangs | MCP server timeout; restart Claude Code session |
+| `forgeplan list` fails | Read the CLI error; CLI calls do not depend on the chat's MCP connection. |
 | Running in wrong directory | Always `cd` to repo root before `forgeplan` commands |
 
 ## Refs

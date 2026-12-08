@@ -36,13 +36,12 @@ Computes R_eff (effective reliability) for a decision artifact based on linked E
 
 ```python
 forgeplan_score(id="PRD-001")
-# → {"r_eff": 0.0, "confidence": "insufficient (2 evidence)",
-#    "weakest_link": "NOTE-001", "evidence_breakdown": [...]}
+# Inspect r_eff, weakest_link and evidence[]; check the actual response.
 ```
 
 **Owner**: Profile B (canonical) or orchestrator. Profile A creates artifacts; Profile B measures them.
 
-**Known limitation**: leaf EVIDs sometimes score 0 even with structured body (forgeplan#325 — pre-existing upstream issue). Not in scope of safety section 14.
+On 0.39.1, `evidence[].score` is the effective per-pack score, `score_raw` is before the evidence-type deduction, and `type_modifier` is that deduction. Ignore rows marked `excluded` when deciding what contributes; do not choose a weakest pack by congruence alone.
 
 **CLI**: `forgeplan score <ID>` for one artifact, `forgeplan score --all` for the whole graph (NOT `forgeplan score-all` — see [`14.2`](14-mcp-safety-warnings.md)).
 

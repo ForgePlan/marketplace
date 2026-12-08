@@ -125,35 +125,48 @@ Halting up-front is cheaper than a re-run after /methodology-check flags the gap
 
 ### Step 0b — forgeplan MCP auto-wire (active)
 
-Probe `.mcp.json` for `mcpServers.forgeplan` with `args: ["serve"]`. If absent / stale / missing-block — **actively wire** using forgeplan's native command (not Python merge):
+Inspect `mcpServers.forgeplan` without changing it. Install only if the entry is missing or uses the known legacy `["mcp"]` launch.
 
 ```bash
 # Probe current state
 STATE=$(python3 - <<'PY' 2>/dev/null
-import json, pathlib
-p = pathlib.Path(".mcp.json")
-if not p.exists():
-    print("ABSENT"); raise SystemExit
+import json
+from pathlib import Path
+
+path = Path(".mcp.json")
 try:
-    d = json.loads(p.read_text())
-except Exception as e:
-    print(f"INVALID:{e}"); raise SystemExit
-fp = d.get("mcpServers", {}).get("forgeplan")
-if not fp:
+    config = json.loads(path.read_text(encoding="utf-8"))
+except FileNotFoundError:
+    print("ABSENT")
+    raise SystemExit
+except (OSError, ValueError):
+    print("INVALID: unreadable or malformed .mcp.json")
+    raise SystemExit
+
+servers = config.get("mcpServers", {}) if isinstance(config, dict) else None
+if not isinstance(servers, dict):
+    print("INVALID: expected a configuration object with an MCP server map")
+elif "forgeplan" not in servers:
     print("MISSING-FORGEPLAN-BLOCK")
-elif fp.get("args") == ["mcp"]:
+elif not isinstance(servers["forgeplan"], dict):
+    print("INVALID: expected a ForgePlan server object")
+elif servers["forgeplan"].get("args") == ["mcp"]:
     print("STALE-ARGS")
-elif fp.get("args") == ["serve"]:
+elif servers["forgeplan"].get("args") == ["serve"]:
     print("OK")
 else:
-    print(f"UNEXPECTED-ARGS:{fp.get('args')}")
+    print("CUSTOM-LAUNCH")
 PY
 )
 ```
 
-**If `STATE` is `OK`** — print `✓ Step 0b: forgeplan MCP already wired` and continue to Step 0c.
+**If `STATE` is `OK`** — keep the existing launch and continue to Step 0c.
 
-**If `STATE` is anything else** — verify `forgeplan` CLI is on PATH, then run the native install:
+**If `STATE` is `CUSTOM-LAUNCH`** — leave it untouched. Verify that it serves the intended workspace on `full` in Step 0e. If it instead serves `constellation-read`, stop and explain that the user needs a separate `forgeplan-constellation` connection; do not replace either launch automatically.
+
+**If `STATE` starts with `INVALID:`** — stop and report the configuration error without dumping entry values.
+
+**If `STATE` is `ABSENT`, `MISSING-FORGEPLAN-BLOCK`, or `STALE-ARGS`** — verify `forgeplan` CLI is on PATH, then run the native install:
 
 ```bash
 # Verify forgeplan CLI reachable first
@@ -177,9 +190,9 @@ forgeplan mcp install --client claude --scope project
 Why the native command, not Python merge:
 
 - `forgeplan mcp install` is owned by forgeplan and stays correct across CLI versions.
-- It is idempotent and smart-merge (preserves existing `hindsight`, `orch`, and any other MCP server entries).
-- It writes the canonical `command: forgeplan / args: ["serve"] / transport: stdio` form (`["mcp"]` is the historic buggy shape that does not start the server).
-- Centralising on this command eliminates the Python-merge in `/fpl-init` (planned migration, separate PR) and avoids drift between the two skills.
+- It preserves other MCP server entries; it may replace arguments on the `forgeplan` entry, so use it only in the cases above.
+- The default Claude entry uses the detected binary and `args: ["serve"]` (`["mcp"]` is the historic buggy shape).
+- `/fpl-init` uses the same native command. Keep any existing `forgeplan-constellation` entry separate; this bootstrap does not register sources, change groups or add index maintenance.
 
 Print `✓ Step 0b: forgeplan MCP wired via `forgeplan mcp install` (smart-merge preserved N existing entries)`.
 
@@ -296,10 +309,10 @@ After reload, this skill verifies via ToolSearch:
   • mcp__plugin_fpl-hsmem_hindsight__*    — Should appear if Hindsight is wired (Step 0c)
 ```
 
-After reload, the skill verifies using ToolSearch queries — `select:mcp__forgeplan__forgeplan_health` and `select:mcp__plugin_fpl-hsmem_hindsight__memory_status`. If neither tool surface is reachable post-reload, halt with a diagnostic dump (`.mcp.json` contents + plugin enablement list). Otherwise:
+After reload, discover `forgeplan_health` on the intended **full** connection and call it in the target project. A read-profile tool or Hindsight alone is not proof of full ForgePlan access. Report a missing tool, wrong workspace or actual health refusal; do not dump configuration values. Hindsight remains optional and is verified separately using `memory_status`.
 
 ```
-✓ Step 0e: MCP layer verified. forgeplan tools: 47 available. Hindsight tools: 13 available (or "Hindsight skipped per Step 0c").
+✓ Step 0e: full ForgePlan connection verified for this workspace. Hindsight: verified or skipped in Step 0c.
 ```
 
 Acceptance for Step 0 overall: every sub-step printed a `✓` or `[~]` line (warning-but-continue), no `✗` halt occurred.
@@ -692,10 +705,10 @@ Verify:
 Bootstrap is complete when ALL the following hold:
 
 - [ ] Step 0a passed (5 MUST plugins enabled — fpl-skills, agents-pro, agents-sparc, agents-core, forgeplan-workflow)
-- [ ] Step 0b succeeded (`.mcp.json` has `mcpServers.forgeplan` with `args: ["serve"]` — either pre-existed or wired by `forgeplan mcp install`)
+- Step 0b preserved a valid full launch or installed the standard `forgeplan serve` entry.
 - [ ] Step 0c reached a defined state (fully wired / waiting on user action / Hindsight skipped — but not silently broken)
 - [ ] Step 0d either copied the hooks bundle or user declined
-- [ ] Step 0e verification via ToolSearch confirms `mcp__forgeplan__*` reachable
+- Step 0e confirms the `full` connection reaches the intended workspace.
 - [ ] `forgeplan health` returns "healthy" (exit 0)
 - [ ] Step 1b LLM provider check printed ✓ or informational [~] (not a hard gate, but visible to the user)
 - [ ] `CLAUDE.md` present at repo root, ≥40 lines, first line is `# <Project Name> — Claude Code Configuration`, and carries a `## Task discipline` section (owner / re-verify / nothing-lost rules + forgeplan layer table)
@@ -739,10 +752,10 @@ Do NOT auto-dispatch `/smith` or `/forge-cycle` from inside this skill. Bootstra
 |---|---|
 | Step 0a halt (MUST plugins missing) | Print the install block, exit cleanly without writing files. User runs the `/plugin install` commands, then re-invokes `/smith-bootstrap`. Do not silent-fallback to non-MUST agents. |
 | Step 0b halt (`forgeplan` CLI not on PATH) | Print the install instructions (brew / cargo), exit cleanly. After CLI install, user re-invokes `/smith-bootstrap`. Do not attempt a Python merge fallback — `forgeplan mcp install` is the canonical path. |
-| Step 0b fail (`forgeplan mcp install` non-zero exit) | Surface the stderr verbatim. Common causes: file permissions, malformed pre-existing `.mcp.json`. If `.mcp.json` is unparseable, recommend backup + re-init: `mv .mcp.json .mcp.json.bak && forgeplan mcp install --client claude --scope project`. |
+| Step 0b input or install error | Report the error without full configuration values. Keep the existing file; ask the user to repair invalid JSON or resolve the custom launch, then re-probe. |
 | Step 0c env-var mismatch case | Print the rename / dual-set / `.mcp.json` env-block guidance. Do not modify shell rc files automatically. Continue to Step 0d if user wants to skip Hindsight; Hindsight is SHOULD, not MUST. |
 | Step 0d hooks templates absent | Older fpl-skills (<1.34) doesn't ship hooks templates. Print one-line warning and continue. Do not block bootstrap. |
-| Step 0e ToolSearch verify fails post-reload | Halt with diagnostic dump: cat `.mcp.json`, list `enabledPlugins` from `~/.claude/settings.json`, last 10 lines of any forgeplan log. Most common cause: user forgot to actually run `/reload-plugins`. |
+| Step 0e verification fails after reload | Halt. Report the missing tool, unreachable server, workspace mismatch or health error. Verify that the client loaded the intended profile; do not print `.mcp.json` or credentials. |
 | Step 1b `LLM_CONFIGURED=no` | Print the 3-provider config block from Step 1b (Anthropic / Gemini / OpenAI). Do NOT halt bootstrap — Steps 2-6 don't need the LLM. User can configure before the first `/forge-cycle` invocation. If user explicitly says "skip LLM, I'll configure later" — proceed silently. |
 | `/forge-cycle` Step 4.5 halts with "LLM not configured" later | This is the downstream consequence of Step 1b being skipped. Tell the user: edit `.forgeplan/config.yaml` per Step 1b guidance, then re-run `/forge-cycle`. Do not work around by skipping FPF ADI — that violates Sprint Z7 / PRD-059 discipline. |
 | `forgeplan init` fails with "command not found" | Should be caught at Step 0b. If reached here anyway, instruct user to install forgeplan CLI first (per forgeplan README). Do not proceed without it. |

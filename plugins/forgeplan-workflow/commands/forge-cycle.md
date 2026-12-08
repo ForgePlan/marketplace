@@ -70,6 +70,10 @@ Advance the marker at four points:
 
 ---
 
+## Workspace boundary
+
+Resolve the intended ForgePlan workspace before the first artifact call, store its absolute path as `WORKSPACE_ROOT`, and carry it into worker handoffs. Use the `full` server and supply `workspace` to each tool that accepts it. Otherwise verify its startup workspace or use the CLI rooted to the confirmed workspace. The caller's cwd is not the server's cwd. An optional federated read can inform design; it does not select the target of writes, count as linked evidence, or alter the project's gates.
+
 ## Step 0: Memory Bootstrap (optional — Hindsight v2)
 
 If `mcp__hindsight__memory_status` is available, probe the project memory bank for context:
@@ -648,11 +652,7 @@ plan = mcp__forgeplan__forgeplan_dispatch(
     agents=3,           # N subagents
     status="draft",
     kind="rfc",
-    agent_skills=[      # optional: per-bucket skills
-        ["backend"],
-        ["frontend"],
-        ["tests"],
-    ]
+    workspace=WORKSPACE_ROOT,
 )
 # Returns: { buckets, serial_queue, reasoning }
 

@@ -17,42 +17,26 @@ All three must be correct simultaneously. Fixing two out of three still leaves R
 
 ## Команда
 
-### PRIMARY: 2-step (v0.32.1+ — `parent_id` auto-link)
+### MCP: add the parent when creating evidence
 
-> v0.32.1 added `parent_id` to `forgeplan new evidence`. The `informs` link is created
-> in the same call, reducing Anomaly #15/#16 direction-footgun risk (explicit link can
-> be set backwards silently). Ref: forgeplan#295 (closed), PRD-046 Sprint T Wave D.
+On `full`, call `forgeplan_new(kind="evidence", title="Feature X verification", parent_id="PRD-NNN")`.
+Use the returned ID, confirm the `informs` link, and write the real verification body with
+`forgeplan_update`. If the link is absent or additional parents are required, link explicitly.
+Activation is an orchestrator decision after the applicable gates; `forgeplan_score` reports the score.
 
-```bash
-# 1. Create evidence with auto-link (informs link created in same call)
-forgeplan new evidence "Feature X verification" --parent PRD-NNN
-# Response includes: auto_linked: "PRD-NNN" — verify before skipping step 3
-
-# 2. Write body with bold-pattern fields + all AC verification findings
-#    (forgeplan update EVID-NNN via MCP or CLI)
-
-# 3. NO explicit link needed — auto_linked handles it
-
-# 4. Activate (Profile B denied activate — orchestrator does this)
-forgeplan activate EVID-NNN
-
-# 5. Score the parent PRD
-forgeplan score PRD-NNN
-# Expected: R_eff ≥ 0.9, grade A
-```
-
-### FALLBACK: 3-step (pre-v0.32.1, parent unknown at creation, or multi-parent)
+### CLI: create, fill, and link explicitly
 
 ```bash
 # 1. Create evidence
 forgeplan new evidence "Feature X verification"
 
 # 2. Write body with bold-pattern fields + all AC verification findings
+forgeplan update EVID-NNN --body @evidence-body.md
 
 # 3. Link correctly (source → target: EVID informs PRD)
 forgeplan link EVID-NNN PRD-NNN --relation informs
 
-# 4. Activate (Profile B denied activate — orchestrator does this)
+# 4. Activate only after the orchestrator verifies the gates
 forgeplan activate EVID-NNN
 
 # 5. Score the parent PRD
@@ -94,7 +78,7 @@ weakest_link: none
 | R_eff = 0 after activate | Anomaly #17 — CL in YAML not body; see `bold-pattern-body.md` |
 | R_eff ≈ 0.6 despite CL=3 | Check relation: likely based_on; switch to informs |
 | Grade A but R_eff = 0.9 not 1.0 | Usually an unrelated weak link in dep chain — `forgeplan score` shows weakest_link |
-| EVID stays draft, score not computed | Activate EVID first: `forgeplan activate EVID-NNN` |
+| Evidence is missing or excluded in `score` | Verify its link, status and body before deciding on any lifecycle transition. |
 
 ## Refs
 

@@ -141,7 +141,7 @@ Record the validation result (PASS / WARN / FAIL + any rule IDs) into your worki
 
 ### Step 4.5 — Ground-truth verification of the claimed mutation (never trust the worker's claim)
 
-If your dispatch claims an artifact was **created or updated**, that is a claim, not proof — a known footgun is the silent-update class (writer reported success but LanceDB never changed). Verify against state you read yourself:
+If your dispatch claims an artifact was **created or updated**, verify the canonical state independently. A claim or index-publication message is not proof of the requested content.
 1. `forgeplan_get(id=<target_id>)` and confirm the claimed section/field is **actually present** in the returned body (grep the returned text for the claimed token). Absent → **BLOCKER** `claim-vs-reality gap: update reported but not present in stored artifact`.
 2. If the artifact projects to a file under `.forgeplan/` AND a git change was claimed, additionally run the clean-shell `git diff --quiet` probe; EMPTY diff on a claimed file change → **BLOCKER**.
 3. Record the `forgeplan_get` excerpt (and git probe output, if run) verbatim in the EVID `## Ground-truth verification` section. Schema-valid + R_eff>0 are necessary-but-not-sufficient; presence of the claimed content is the precondition for PASS.
@@ -156,7 +156,7 @@ This step is **deliberate mental reasoning**, *not* a call to `mcp__forgeplan__f
 | **Section coherence** | Do the sections relate logically? Does AC map to FR? Does the decision in an ADR map to the context? Are there contradictions between sections? |
 | **Link graph health** | Is the parent artifact linked (`depends_on` or `informs`)? Are expected children (EVIDs, child RFCs) present? Are any links pointing to deleted, superseded, or deprecated artifacts (stale refs)? |
 | **Freshness / decay** | Does the artifact reference any superseded/deprecated artifacts as if they were active? Is the artifact's own `updated_at` consistent with the pipeline phase it is in? |
-| **R_eff trust** | What is the R_eff score? Which EVID in the chain has the lowest `congruence_level`? Is `congruence_level` a numeric integer (not prose like "full" or "high")? |
+| **R_eff trust** | What limits the reported effective reliability? Use the score report's chain and contributing packs, not the lowest congruence level alone. Also check that declared `congruence_level` is numeric. |
 
 Two of those MUST sections have no schema rule behind them, so the check is yours or it happens nowhere:
 
@@ -180,10 +180,10 @@ Severity scale:
 mcp__forgeplan__forgeplan_score(id = <target_id>)
 ```
 
-Record the R_eff value. Identify the weakest EVID in the trust chain (lowest `congruence_level`). If `congruence_level` in any linked EVID is not a numeric integer, flag it as CRITICAL — the parser treats non-numeric values as 0, collapsing R_eff.
+Record `r_eff` and the reported `weakest_link`, if present. For direct evidence, inspect the effective `evidence[].score` of contributing rows, not `score_raw` or `congruence_level` alone. Exclude rows marked `excluded` from the explanation and distinguish decay from evidence-type deductions. Flag a malformed congruence field separately.
 
 R_eff guidance:
-- R_eff = 1.0 — all linked EVIDs have CL=3; artifact is fully supported
+- R_eff = 1.0 — full support under the scoring rules for the contributing chain, not proof that every listed pack contributes.
 - R_eff ≥ 0.7 — acceptable; activation typically safe
 - R_eff 0.4–0.7 — CONCERNS range; weakest EVID should be noted
 - R_eff < 0.4 — BLOCKER for activation; evidence chain is too weak

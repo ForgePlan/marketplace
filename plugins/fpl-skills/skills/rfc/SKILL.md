@@ -325,10 +325,10 @@ forgeplan link RFC-NNN PRD-MMM --relation based_on
 
 # Read
 forgeplan get RFC-NNN
-forgeplan list --kind rfc
+forgeplan list --type rfc
 
-# Update (idempotent; keeps LanceDB in sync — never Edit/Write the file directly)
-forgeplan update RFC-NNN body="<full new body>"
+# Update canonical Markdown through the CLI; check any index publication warning.
+forgeplan update RFC-NNN --body "<full new body>"
 
 # Lifecycle
 forgeplan activate RFC-NNN

@@ -11,6 +11,15 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 >
 > **Backfill (marketplace#250)**: entries v1.133.0 through v1.139.0 were written after the fact, each from the commit that carried its catalog bump. Where a change merged between two bumps and shipped without a version of its own, it is recorded under the release that first delivered it — the plugin cache is keyed on version, so an unbumped change reaches no user until the next bump.
 
+## [1.190.0] - 2026-12-08
+
+### Added
+- `fpl-skills 2.1.0` and `agents-pro 1.32.0`: `/research` and the research analyst can read an explicitly approved Constellation. MCP setup keeps the full workspace server and adds a separate read connection only on request.
+
+### Fixed
+- `fp-cookbook 1.3.0` and `fpl-skills 2.1.0`: corrected ForgePlan CLI/MCP examples for authoring, restoring and finding evidence. Checks distinguish current linked evidence from retired packs and text references.
+- `forgeplan-workflow 1.24.0` and `forgeplan-map-pack 0.26.0`: clarified the selected workspace for local calls and repaired the audit CLI fallback. Federated results do not set a write target or replace the local map's graph.
+
 ## [1.189.1] - 2026-11-01
 
 ### Fixed

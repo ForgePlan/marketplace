@@ -1,6 +1,6 @@
-# Flat tool index — all 66 MCP tools + 82 CLI subcommands
+# Flat tool index
 
-Alphabetical, with one-line description + section reference. Use this when you know the tool name and need to find which cookbook section covers it. For use-case-driven lookup, use the main `SKILL.md` Quick router.
+Alphabetical navigation for the workspace-scoped recipes, not a census of a running server. For the nine tools on the separate `constellation-read` profile and their CLI counterparts, see [15 — Constellation](15-constellation.md). The familiar `forgeplan_constellation_get/search/status` tools on `full` still select one workspace.
 
 ## A
 

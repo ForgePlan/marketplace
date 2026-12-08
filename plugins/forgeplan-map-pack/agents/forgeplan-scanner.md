@@ -83,17 +83,19 @@ You are one of three concurrent Task dispatches at the **SCAN** stage. You run i
 
 ## Procedure
 
+Use the absolute `repoRoot` from your dispatch as the `workspace` argument for **all three calls**. The server may have started in another checkout even when the caller's working directory matches `repoRoot`. If you cannot direct the read to the assigned workspace, stop and report it, rather than using the server's default or the federated profile.
+
 ### Step 1 -- Artifact inventory via `forgeplan_list`
 
-Call `forgeplan_list()` with no `kind`/`status` filter to get the whole graph's `{id, kind, status, title}` baseline in one call. This is your primary artifact source -- do not call `forgeplan_get` on every single artifact just to build the inventory; `forgeplan_list`'s summary fields are sufficient for most nodes.
+Call `forgeplan_list(workspace=repoRoot)` with no `kind`/`status` filter to get the graph's `{id, kind, status, title}` inventory. It is the primary artifact source; do not call `forgeplan_get` on every artifact.
 
 ### Step 2 -- Selective enrichment via `forgeplan_get`
 
-For a bounded subset of artifacts likely to become zone nodes -- active PRD/RFC/ADR/EPIC/SPEC kinds are the strongest candidates, mirroring the `z.decisions`-style zone in `fixtures/checkpoint-map.json` -- call `forgeplan_get(id)` individually to pull a short **`summary`** (the field `zone-extractor` turns into the artifact node's `description_ru`, CM-17) and `updated` (its B5 content signature). The response body also carries `r_eff_score` and `status`; record them if handy, but note NO downstream stage currently surfaces `r_eff`/`status` on a node -- `summary`/`updated`/`created`/`title` are the consumed fields, so do not treat pulling `r_eff` as the reason for the call. Treat this as selective enrichment, not an exhaustive per-artifact pass -- on a graph of 100+ artifacts, calling `forgeplan_get` on every one wastes turns and adds nothing gate G1 needs.
+For a bounded subset likely to become zone nodes, call `forgeplan_get(id=local_id, workspace=repoRoot)`. Use the artifact body to summarize the decision or requirement and the returned timestamps for B5. Do not fetch every artifact just to copy `r_eff_score` or `status`.
 
 ### Step 3 -- Edges via `forgeplan_graph`
 
-Call `forgeplan_graph()` (no `brownfield_only` filter -- map-pack wants the full graph, not the brownfield-kinds-only subset) to get a Mermaid-syntax dependency graph: nodes plus relationship-labeled edges, including `parent_epic` `belongs_to` edges. Parse edge lines of the form `SOURCE -->|relation| TARGET` (or the tool's actual rendered syntax) into structured `{from, to, relation}` triples. Only record an edge you can confidently parse -- an ambiguous or malformed mermaid line is not a fact; skip it rather than guess.
+Call `forgeplan_graph(workspace=repoRoot)` without the `brownfield_only` filter. Parse typed edges from its Mermaid output (`SOURCE -->|relation| TARGET`) as `{from, to, relation}`. Preserve the returned endpoints; do not invent edges from ambiguous or malformed lines.
 
 The 11 `VALID_RELATIONS` a `typed-link` edge's `relation` may take (SPEC-003 SS D2, mirrored in `scripts/map-guardian.mjs`'s `VALID_RELATIONS` set) are:
 

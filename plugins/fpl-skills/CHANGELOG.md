@@ -2,6 +2,15 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.1.0] — 2026-12-08
+
+### Added
+- `/research` can read an approved ForgePlan Constellation, keep source-qualified citations and report incomplete results. The cookbook documents the 0.39.1 CLI and optional read-only MCP path.
+
+### Fixed
+- Bootstrap preserves customized full servers and does not confuse the Constellation read endpoint with a workspace writer.
+- Authoring examples use the supported CLI flags; evidence checks use actual links and exclude retired packs. Setup instructions distinguish canonical Markdown from the derived index.
+
 ## [2.0.1] — 2026-11-01
 
 ### Fixed
