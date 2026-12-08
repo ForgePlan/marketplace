@@ -38,7 +38,7 @@ Agent({
 # Dispatch a Profile C-coder to implement files
 Agent({
   subagent_type: "coder",
-  prompt: "Implement files per RFC-NNN. Write sections/getting-started/*.md only."
+  prompt: "Implement active RFC-NNN (workspace /path/to/workspace). The orchestrator owns the RFC claim. Edit only sections/getting-started/*.md in /path/to/checkout."
 })
 ```
 

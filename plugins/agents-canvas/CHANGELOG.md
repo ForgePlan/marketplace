@@ -2,6 +2,11 @@
 
 All notable changes to `agents-canvas` are documented here.
 
+## [1.7.0] — 2026-12-08
+
+### Fixed
+- Clarify checkout selection for the optional multi-target path and the evidence boundary for design validation.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

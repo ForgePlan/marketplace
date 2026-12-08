@@ -1,6 +1,6 @@
 {
   "name": "slopocop",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Slopocop communication layer for clear development replies, plus targeted RU/EN prose editing across agents. Three skills: slopocop for concise, technically precise replies, questions and progress; humanizer-ru for Russian text; slop-humanizer for English text or requested prose. Use when improving agent communication, humanizing text or auditing prose. Adds to existing instructions through Claude Code hooks, trusted Codex hooks, an OMP extension or a host-neutral startup-instruction installer. Editorial commands and the slop-cop reviewer remain Claude-native. No per-reply editor, evaluator or runtime network downloads.",
   "author": {
     "name": "ForgePlan"

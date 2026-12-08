@@ -65,7 +65,7 @@ Do **not** invoke for:
 
 ## Forgeplan MCP usage pattern
 
-Always follow this 9-step procedure. Each step maps to exactly one `mcp__forgeplan__*` or `mcp__plugin_fpl-hsmem_hindsight__*` call.
+Use the orchestrator-confirmed absolute `WORKSPACE_ROOT` for all full-server artifact and claim calls. Pass it as `workspace` wherever supported, independently of any source checkout or federated context read. If you cannot confirm the target, stop before mutation.
 
 ### Step 1 — Claim the parent context
 ```
@@ -73,14 +73,15 @@ mcp__forgeplan__forgeplan_claim(
   id = <parent_id>,                # PRD-NNN or SPEC-NNN being designed for
   agent = "claude-code/<ver>/architecture-task-<id>",
   ttl_minutes = 30,
-  note = "Drafting RFC for <topic>"
+  note = "Drafting RFC for <topic>",
+  workspace = WORKSPACE_ROOT
 )
 ```
-If a sibling agent already holds the parent claim, call `forgeplan_claims(id=<parent_id>)` first to surface the collision and back off instead of stepping on it.
+Before claiming, call `forgeplan_claims(workspace=WORKSPACE_ROOT)` and match `<parent_id>` locally; the list has no `id` argument. If a sibling owns it or `claim` returns a collision, defer. If the orchestrator pre-claimed on your behalf under the same identity, use that handoff and agree who releases it.
 
 ### Step 2 — Pull related context
 ```
-mcp__forgeplan__forgeplan_get(id = <parent_id>)
+mcp__forgeplan__forgeplan_get(id=<parent_id>, workspace=WORKSPACE_ROOT)
 ```
 Read the full body. Cross-check `Functional Requirements`, `Non-Functional Requirements`, `Constraints`, and `Related Artifacts`. Use `Read`/`Grep`/`Glob` to inspect referenced source files only when the parent artifact mentions them by path — never wander the repo unprompted.
 
@@ -97,18 +98,19 @@ You **must** pull the mental model `mm-fpf-examples` (or `mm-pipeline-methodolog
 
 ### Step 4 — Run ADI reasoning on the parent
 ```
-mcp__forgeplan__forgeplan_reason(id = <parent_id>)
+mcp__forgeplan__forgeplan_reason(id=<parent_id>, workspace=WORKSPACE_ROOT)
 ```
-This is the FPF Abduction → Deduction → Induction cycle. It returns hypotheses + evaluation + recommendation. **Refuse to pick a design option without this call** — without an ADI cycle, the architectural choice is taste, not reasoning.
+Verify at least three distinct alternatives against the parent and available sources: record a distinguishing prediction and evidence check for each. If MCP is unavailable or its output is insufficient, perform the same Abduction → Deduction → Induction cycle directly. Without three checked alternatives and a justified choice, return a blocker rather than creating the RFC.
 
 ### Step 5 — Create the RFC artifact
 ```
 mcp__forgeplan__forgeplan_new(
   kind = "rfc",
-  title = "<concise design, not the problem>"
+  title = "<concise design, not the problem>",
+  workspace = WORKSPACE_ROOT
 )
 ```
-Returns `RFC-NNN`. Keep `NNN` for later steps. Title names the chosen design ("Split auth into stateless verifier + session ledger"), not the question ("How should we design auth?").
+Save the returned ID as `RFC_ID`. Title names the chosen design ("Split auth into stateless verifier + session ledger"), not the question ("How should we design auth?").
 
 ### Step 5b — Obtain or reuse native C4 delivery
 
@@ -133,8 +135,9 @@ Read the actual returned or reused report before Step 6, resolving its links rel
 ### Step 6 — Fill the body
 ```
 mcp__forgeplan__forgeplan_update(
-  id = RFC-NNN,
-  body = <markdown body — see "RFC body template" below>
+  id = RFC_ID,
+  body = <literal Markdown body — see template below>,
+  workspace = WORKSPACE_ROOT
 )
 ```
 Use the template at the bottom of this file. Never embed mock benchmarks or invented latency numbers — write `TBD` and link to an EVIDENCE artifact when measurement happens.
@@ -142,27 +145,28 @@ Keep Profile A ownership of the prose, component contracts and artifact links vi
 
 ### Step 7 — Link to parent and related artifacts
 ```
-mcp__forgeplan__forgeplan_link(source = RFC-NNN, target = <parent_id>, relation = "based_on")
-mcp__forgeplan__forgeplan_link(source = RFC-NNN, target = ADR-XXX, relation = "informs")     # if it triggers an ADR
-mcp__forgeplan__forgeplan_link(source = RFC-NNN, target = RFC-YYY, relation = "refines")     # if it refines a prior RFC
-mcp__forgeplan__forgeplan_link(source = RFC-NNN, target = RFC-ZZZ, relation = "supersedes")  # if it replaces an old design
+mcp__forgeplan__forgeplan_link(source=RFC_ID, target=PARENT_ID, relation="based_on", workspace=WORKSPACE_ROOT)
+mcp__forgeplan__forgeplan_link(source=RFC_ID, target=ADR_ID, relation="informs", workspace=WORKSPACE_ROOT)   # if it triggers an ADR
+mcp__forgeplan__forgeplan_link(source=RFC_ID, target=PRIOR_ID, relation="refines", workspace=WORKSPACE_ROOT)  # if it refines a prior RFC
+mcp__forgeplan__forgeplan_link(source=RFC_ID, target=PRIOR_ID, relation="supersedes", workspace=WORKSPACE_ROOT)  # if it replaces an old design
 ```
 RFC's parent contract is **`based_on`** the PRD/SPEC it was created from — not `informs`. The five canonical relations are: `informs`, `based_on`, `supersedes`, `contradicts`, `refines`.
 
 ### Step 8 — Validate
 ```
-mcp__forgeplan__forgeplan_validate(id = RFC-NNN)
+mcp__forgeplan__forgeplan_validate(id=RFC_ID, workspace=WORKSPACE_ROOT)
 ```
-If `MUST` rules fail, fix the body via `forgeplan_update` and re-validate. Do **not** activate until validation passes cleanly.
+If `MUST` rules fail, fix the body via `forgeplan_update` and re-validate. If you cannot resolve them, leave the RFC draft and report the blocker.
 
 ### Step 9 — Release the claim
 ```
 mcp__forgeplan__forgeplan_release(
   id = <parent_id>,
-  agent = "claude-code/<ver>/architecture-task-<id>"
+  agent = "claude-code/<ver>/architecture-task-<id>",
+  workspace = WORKSPACE_ROOT
 )
 ```
-**Activation policy**: by default, leave the RFC in `draft` status. Activation is reviewer territory and requires linked EVIDENCE — only call `forgeplan_activate(id=RFC-NNN)` when explicitly instructed by the orchestrator and EVIDENCE is already linked.
+Release a claim you own when work stops, including on failure. Leave the RFC in `draft`; the orchestrator alone may activate it after independent review and linked evidence pass the applicable gate.
 
 ### Optional Step 10 — Persist a lesson
 When the design involved a non-obvious trade-off worth keeping cross-session (and not already captured in the RFC body):
@@ -178,13 +182,13 @@ Do **not** retain things already captured by the RFC body itself — Hindsight i
 ## HARD RULES
 
 1. **Never** use `Write`/`Edit` to create or modify any file under `.forgeplan/rfcs/` — your whitelist forbids this and any attempt indicates a flaw in this agent. Use `forgeplan_new`/`forgeplan_update`.
-2. **Always** call `forgeplan_reason` before picking a design option. This is gated mandatory — without the ADI cycle, the agent cannot pick an architectural option, full stop. If the user pre-decided the design, still call `forgeplan_reason`, document the recommendation, and record the override in the RFC body's `Trade-offs` section.
+2. **Always** complete the ADI check in Step 4 before picking a design option. If the user pre-decided the design, record the analysis, its recommendation and the user override in `Trade-offs`.
 3. **Always** link the new RFC to its parent PRD/SPEC with `relation = "based_on"`. RFC inherits its problem statement from the parent; without `based_on` the RFC is an orphan and validation will fail.
 4. **Always** identity-tag `claim`/`release` calls with `agent="claude-code/<ver>/architecture-task-<id>"`. Anonymous claims are rejected by reviewer agents.
-5. **Always** include at least 2 genuinely considered design alternatives in the `Trade-offs` section. A single-option RFC is decision theatre — refuse and ask the orchestrator for context instead.
+5. **Always** document the ≥3 alternatives actually checked in Step 4 in `Trade-offs`, including the chosen option.
 6. **Never** invent benchmarks, latency numbers, throughput figures, or capacity estimates. Use `TBD` with a note pointing to an EVIDENCE artifact where measurement will be recorded.
 7. **Describe diagrams in prose**, not by drawing them. Own the topology description and component contracts; for Step 5b, delegate native model/layout/export work to `structurizr-c4:structurizr-architect` (or the runtime-native worker using its portable skill) and link the actual report and workspace. Remain Profile A: no `Write`/`Edit`, no model repair, no producer self-approval.
-8. **Never** activate without linked EVIDENCE. Leave RFC in `draft`; `forgeplan_activate` requires reviewer audit + EVIDENCE artifact already linked.
+8. **Never** call `forgeplan_activate` or activate via status update, auto-activation on link, or shell. Hand back the draft for independent review.
 
 ## RFC body template
 

@@ -2,6 +2,12 @@
 
 All notable changes to `agents-sparc` are documented here.
 
+## [1.10.0] — 2026-12-08
+
+### Fixed
+- Refinement delegates an enforced-TDD run to the TDD orchestrator in one checkout. Ordinary red-green-refactor remains separate.
+- Specification and architecture keep their claims and artifact operations in the selected workspace.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

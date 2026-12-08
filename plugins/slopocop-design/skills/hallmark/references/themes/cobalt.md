@@ -2,7 +2,7 @@
 
 Modern-minimal, dev-tool register. The page for an **API, an SDK, a CLI, a docs home, a developer platform** — the GitBook / Firecrawl / Vercel school, executed in **cool cobalt-on-light, not orange**. A calm cool-white ground, ruler-drawn hairlines, exactly ONE electric cobalt signal accent, and **code as the hero**. It reads like good infrastructure: calm, precise, fast.
 
-Loaded eagerly by SKILL.md Step 3 whenever the catalog pick is `cobalt`. The OKLCH palette + font stack live in [`site/css/tokens.css`](../../../../site/css/tokens.css) under `[data-theme="cobalt"]`. Canonical build: [`site/examples/cobalt-01/`](../../../../site/examples/cobalt-01/) (an API product landing with a request/response hero).
+Loaded eagerly by SKILL.md Step 3 whenever the catalog pick is `cobalt`. The OKLCH palette and font stack live in the [bundled theme tokens](tokens.css) under `[data-theme="cobalt"]`. The [upstream Distil source](https://github.com/Nutlope/hallmark/blob/7a890a365dfe6fa02517cd087a2951be8f3ee3c8/site/examples/cobalt-01/index.html) shows an API product landing page with request and response cards in the hero. It's an optional human reference, not a bundled template.
 
 > **Why not orange.** GitBook and Firecrawl both converged on orange-as-signal — but that lane is now crowded, and Hallmark's warm slots are already taken (Lumen brass, Bloom terracotta, Coral coral). Cobalt keeps their *discipline* (cool ground + one signal + code-as-hero + hairlines) and aims the signal at the open electric-blue lane instead. The blue is the differentiator, not a copy.
 
@@ -143,4 +143,4 @@ border-radius: 6px; }
 }
 ```
 
-Plus the Space Grotesk + Inter + JetBrains Mono link and the small reveal/type-in script. The canonical build to mirror is [`site/examples/cobalt-01/`](../../../../site/examples/cobalt-01/).
+Plus the Space Grotesk + Inter + JetBrains Mono link and the small reveal/type-in script. Build from the local guidance above without fetching the upstream example.

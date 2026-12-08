@@ -344,7 +344,7 @@ description.
 | **brief-intake** | `agents-pro` | A | Interviews user, produces structured Brief NOTE; canonical first step for greenfield + features. |
 | **code-analyzer** | `agents-pro` | C† | Read-only static analysis (complexity, coupling, dead code); precedes refactor decisions. |
 | **code-reviewer** | `agents-core` | B | Line-level adversarial code review; mandatory Profile B EVID for any code-touching artifact. |
-| **coder** | `agents-core` | C-coder | General product-source writer; declares `isolation: worktree` for parallel safety. Specialized writers do not inherit its product-source permissions. |
+| **coder** | `agents-core` | C-coder | General product-source writer; uses the checkout chosen by the orchestrator. Specialized writers do not inherit its product-source permissions. |
 | **ddd-domain-expert** | `agents-pro` | A† | Surfaces bounded contexts + ubiquitous language; primary for brownfield + complex-domain greenfield. |
 | **debugger** | `agents-core` | C† | Read-only debugger; pairs with `error-detective` on production bugs. |
 | **platform-engineer** | `agents-pro` | C† | Read-only infra investigator for live incidents; reads logs/metrics/deploy events, never mutates. (No `devops-troubleshooter` agent exists in marketplace — that role lives in `cicd-automation` / `incident-response` skill packs, not as a subagent.) |
@@ -383,7 +383,7 @@ marketplace#218.)
 Notes:
 
 - All Profile A/B/D agents enforce LR-8 lint (Sprint W): they must deny `Write`, `Edit`, `NotebookEdit` plus `forgeplan_activate` (and Profile B additionally denies `forgeplan_reason` and `memory_retain`). The claim-tool split runs the OTHER way than an earlier revision of this line stated — measured against every agent frontmatter on disk (marketplace EVID-231): **Profile B denies the plural read `forgeplan_claims`** (exploration is Profile A/orchestrator territory, AGENT-AUTHORING-GUIDE §claim-hygiene) **and keeps the singular `forgeplan_claim`/`release`** — a reviewer must claim its artifact (Step 1) and release it in the finally-clause (Step 10). Smith (B-orchestrator) is the mirror image: denies `claim`/`release`, keeps plural `claims` for its pre-flight sweep. Read-only agents (research-analyst, coder-tdd) deny the singular claim because they never own work items.
-- `coder` remains the general product-source `C-coder`; specialized `structurizr-architect` is restricted to assigned architecture model/report/layout/export files, not product source or infrastructure. Writers sharing one workspace run sequentially. Worktree isolation is a general multi-agent guarantee, not coder-only: verify isolation rather than assuming it took effect.
+- `coder` remains the general product-source `C-coder`; specialized `structurizr-architect` is restricted to assigned architecture model/report/layout/export files, not product source or infrastructure. The authorized orchestrator owns C-coder artifact claims. Writers sharing a checkout run sequentially.
 - Skills (e.g. `structurizr-c4`, `methodology-check`, `decision`, `supersede`) are invoked by agents but are not themselves agents; use the real `structurizr-c4:structurizr-architect` worker for Claude dispatch.
 - CANVAS's 7 role agents (`canvas-coordinator` master + `canvas-designer`, `canvas-guardian`, `canvas-tester`, `canvas-porter-storybook`, `canvas-coder`, `canvas-porter-framework`, `canvas-storybook-validator`) ship in the `agents-canvas` plugin — named inline in Row 14 and specified in RFC-021; they are not re-listed in the table above. `canvas-porter-framework` is dispatched only on the OPTIONAL, out-of-default multi-framework Spread path (future ADR-016) — the default pipeline (native single-framework, 5 phases) never dispatches it.
 
@@ -416,7 +416,8 @@ Parallel fan-out is safe **only where the work is file-disjoint**. Each agent ow
 
 ### Isolation differs by writer kind
 
-- **Concurrent CODE writers run in their own git worktree.** Each writer agent gets an isolated worktree so source edits never collide on the working tree. Worktree isolation is a general multi-agent guarantee — standalone subagents, Workflow runs, AND AgentTeams teammates all receive isolated worktrees; only the `isolation: worktree` *frontmatter declaration* is coder-specific (`agents-core:coder`). **Verify, never assume:** confirm `git worktree list` differs from `main` rather than trust that isolation took effect (assume-without-verify is the same failure class as trusting a self-report). For CANVAS's optional out-of-default Spread path, the master also seeds each worktree's per-branch CANVAS state so the branch-keyed gate stays correctly active-and-unlocked there (FR-6).
+- **Concurrent code writers need separate, verified Git worktrees.** Select isolation explicitly at dispatch when the runtime supports it; otherwise launch workers from separately prepared worktrees. Verify the actual checkout and base before any writes. If isolation is unavailable, run serially. For the optional CANVAS Spread path, seed each worktree's own CANVAS state before its writer runs (FR-6).
+- **Stateful stage chains stay in one checkout.** For enforced TDD, start the hook-enabled session from the chosen physical root and keep it through RED, verification and GREEN. Separate contexts do not imply separate working trees.
 - **Doc / markdown / agent / skill writers run WITHOUT a worktree — on-branch (off-branch-leak rule).** A documentation or config writer dispatched into an isolated worktree writes its file off the working branch, and the change silently fails to land where the orchestrator expects (the "off-branch leak"). So markdown/agent/skill authors write **on the current branch**, staying race-free via **strict per-file ownership** (each owns distinct files) + **no git operations inside the writer** (the writer only edits; the orchestrator stages and commits). This is the inverse of the CODE-writer rule and is project canon for plugin-build doc work.
 
 ### Each agent in its own context
@@ -426,9 +427,9 @@ Every dispatch — generator or verifier — runs in a **fresh isolated context*
 ### Cited canon (already in the repo)
 
 - **Sprint/wave file-ownership** — each wave is independent parallel work under strict per-file ownership; dependent tasks go in the next wave (the `/sprint` + `/wave` discipline).
-- **`agents-core:coder` `isolation: worktree`** — the canonical worktree-isolation declaration (`AGENT-AUTHORING-GUIDE.md` § frontmatter `isolation` field + the Agent index note above on the general runtime guarantee).
+- **Explicit checkout binding** — the `isolation` field in `AGENT-AUTHORING-GUIDE.md` is optional, not a promise made by `agents-core:coder`.
 - **`AGENT-AUTHORING-GUIDE.md` § "Profile A Step 11 — Declare `affected_files` for parallel dispatch"** — declaring `affected_files` is the input that lets `forgeplan_dispatch` bucket work into file-disjoint parallel siblings (no overlap → safe siblings; overlap → serial queue).
-- **Ground-truth worktree-verify rule** — `git worktree list ≠ main`, verified not assumed; run git probes under `bash --noprofile --norc`; check the side-effect against the git object store, never a self-report (PROB-002 / RFC-011 / ADR-009; the `## Ground-truth verification (generator ≠ verifier)` card above).
+- **Ground-truth checkout verification** — verify the worker's physical Git top-level and intended base; check the resulting diff in that checkout, not a self-report (PROB-002 / RFC-011 / ADR-009).
 
 ---
 

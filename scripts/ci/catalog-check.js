@@ -207,6 +207,7 @@ function buildCatalog(root = ROOT) {
     )).length;
 
     plugins[name] = {
+      version: JSON.parse(fs.readFileSync(path.join(base, '.claude-plugin', 'plugin.json'), 'utf8')).version,
       agents: agentFiles.length,
       commands: commandFiles.length,
       skills: skillDirs.length,
@@ -556,6 +557,20 @@ function evaluateMarketplace(content, catalog) {
     ok: namesMatch,
     detail,
   });
+
+  for (const plugin of plugins) {
+    const manifest = catalog.plugins[plugin?.name];
+    if (!manifest) continue; // Missing plugins are reported by the name check above.
+    checks.push({
+      label: `${plugin.name} version`,
+      mode: 'exact',
+      source: '.claude-plugin/marketplace.json plugins[].version',
+      expected: manifest.version,
+      actual: plugin.version,
+      ok: typeof manifest.version === 'string' && manifest.version.length > 0 &&
+        plugin.version === manifest.version,
+    });
+  }
 
   return checks;
 }

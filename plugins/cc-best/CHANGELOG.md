@@ -2,6 +2,11 @@
 
 All notable changes to `cc-best` are documented here.
 
+## [1.1.7] — 2026-12-08
+
+### Fixed
+- Examples use supported Claude Code manifest fields and hook payloads, and reflect the coder's explicit checkout and claim ownership.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

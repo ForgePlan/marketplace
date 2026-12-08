@@ -71,7 +71,7 @@ def _human(rep):
 def main() -> int:
     ap = argparse.ArgumentParser(description="Deterministic AI-code-slop scanner")
     ap.add_argument("source", help="file, directory, or '-' for stdin")
-    ap.add_argument("--lang", help="language for stdin (python|js|ts|go|rust)")
+    ap.add_argument("--lang", help="language for stdin (%s)" % "|".join(_LANG_EXT))
     ap.add_argument("--threshold", type=int, default=60, help="fail below this score")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     args = ap.parse_args()

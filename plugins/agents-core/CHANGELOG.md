@@ -2,6 +2,12 @@
 
 All notable changes to `agents-core` are documented here.
 
+## [2.0.0] — 2026-12-08
+
+### Changed
+- **Breaking:** `coder` uses the caller's checkout instead of starting a new worktree. Assign and verify worktrees explicitly for concurrent writers. Do not fork a new checkout during enforced TDD.
+- The dispatch specifies the artifact workspace and checkout. The authorized orchestrator holds and releases the RFC claim; the coder does not call either claim tool.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

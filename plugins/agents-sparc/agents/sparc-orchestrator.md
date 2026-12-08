@@ -210,14 +210,14 @@ Task(subagent_type="agents-pro:architect-reviewer",   # add agents-pro:system-de
 
 Only after the Architecture RFC is `active`.
 
-- **Test-immutability matters (the feature is test-critical)** → DELEGATE to the TDD hook-gate so the failing tests are independently frozen before GREEN (instance #1 nested inside instance #3):
+- **Test-immutability matters (the feature is test-critical)** → delegate to enforced TDD. The hook-enabled session must have started in the chosen physical checkout; merely entering another worktree changes the tool cwd but does not rebind the session's project root. Confirm the active PRD and scenario-bearing SPEC before dispatching:
 ```
 Task(subagent_type="agents-tdd:tdd-orchestrator",
-     prompt="task-id: <id>. SPARC Refinement → delegated enforced-TDD (RFC-016 C5 / RFC-012). Drive RFC-NNN through RED→verify→GREEN. The active SPEC's #### Scenario blocks are the oracle.")
+     prompt="task-id: <id>. SPARC Refinement → enforced TDD (RFC-016 C5 / RFC-012). Use PRD-NNN, SPEC-NNN and implementation RFC-NNN in ForgePlan workspace <workspace>. Bind every phase to checkout <checkout-root>, including RED and GREEN. Do not create a new worktree for a phase.")
 ```
 - **Otherwise** → the standard SPARC red-green-refactor:
 ```
-Task(subagent_type="agents-sparc:refinement", prompt="task-id: <id>. SPARC Refinement (RFC-016). Implement RFC-NNN red-green-refactor. (refinement already delegates RED→agents-tdd:coder-tdd + GREEN→agents-core:coder per RFC-012; refactor after green.)")
+Task(subagent_type="agents-sparc:refinement", prompt="task-id: <id>. SPARC Refinement (RFC-016). Implement active RFC-NNN in <checkout-root> using the standard red-green-refactor loop. This is not the enforced-TDD sub-cycle.")
 ```
 **C4 Refine (blocking, different context):** `tester` THEN `code-reviewer` (suite before diff review), a different context from the producer:
 ```

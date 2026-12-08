@@ -10,15 +10,16 @@ Two production agents from the marketplace, dissected. `coder` is a Profile C-co
 model: sonnet                        # mechanical work, not judgement
 color: "#00897B"
 disallowedTools: mcp__forgeplan__forgeplan_new, ...update, ...link, ...activate, ...
-isolation: worktree                  # isolated git worktree — parallel-safe
 maxTurns: 50                         # longest budget; it writes code
 ```
 
 The denylist is **inverted** from a creator's: `Write`/`Edit`/`Bash` are NOT denied (coder writes real files), only the artifact-store mutations are. That inversion is how you recognise C-coder.
 
-The body is a 6-step procedure, each step one tool call: claim the parent RFC → read the contract → implement → verify locally (`tsc`/`cargo build`/`go build` — compile/lint only, **not** the full test suite) → hand off to a reviewer → release the claim. The discipline that makes it composable:
+The coder reads the contract in the selected ForgePlan workspace, edits the assigned
+checkout, verifies locally, and hands off to a reviewer. The authorized orchestrator
+holds the parent RFC claim. Code writers in a parallel batch need distinct worktrees;
+RED and GREEN in an enforced-TDD cycle share one checkout.
 
-- It claims the **RFC**, not the source files. Two coder dispatches can't race on the same spec; source changes are tracked through git, not a file claim.
 - It **hands off** rather than self-reviews. "Here is the change-set, here is who should review it next (`code-reviewer` / `tester` / `security-expert`)." It physically cannot record the EVIDENCE — `forgeplan_new` is denied.
 - On RFC ambiguity it **stops and hands back** to `architect`. It never silently expands scope to "make it work" — that hides a bad design behind extra code.
 

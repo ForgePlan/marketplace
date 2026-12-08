@@ -2,6 +2,11 @@
 
 All notable changes to `agents-bmad` are documented here.
 
+## [0.7.0] — 2026-12-08
+
+### Fixed
+- Dev and QA use the same unlocked checkout; ForgePlan workspace selection is explicit. The outer orchestrator, not the coder, owns the story claim.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

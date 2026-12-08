@@ -11,6 +11,21 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 >
 > **Backfill (marketplace#250)**: entries v1.133.0 through v1.139.0 were written after the fact, each from the commit that carried its catalog bump. Where a change merged between two bumps and shipped without a version of its own, it is recorded under the release that first delivered it — the plugin cache is keyed on version, so an unbumped change reaches no user until the next bump.
 
+## [1.191.0] - 2026-12-08
+
+### Security
+- `fpl-hsmem 3.8.0` pins MCP SDK `1.32.0`, outside the six reported affected ranges. The distributed bundles are rebuilt from that dependency.
+- `dev-toolkit 1.10.0`, `forgeplan-workflow 1.25.0` and `fpl-skills 2.2.0` use the supported Claude Code hook payload for command policy checks; `laws-of-ux 1.7.0`, `slopocop 2.1.0` and `forgeplan-orchestra 3.7.0` restore hints on the same payload.
+
+### Changed
+- **Breaking in `agents-core 2.0.0`:** `coder` no longer creates a worktree by default. The orchestrator supplies the checkout and owns the RFC claim. Launch concurrent code writers in verified separate worktrees.
+- `agents-tdd 0.7.0` keeps RED, independent verification and GREEN in one hook-enabled checkout. GREEN source writes require a readable SPEC that matches the frozen hash. `agents-bmad 0.7.0`, `agents-sparc 1.10.0` and the dispatch guides use the corresponding checkout contracts.
+
+### Fixed
+- `forgeplan-workflow 1.25.0`, `forgeplan-brownfield-pack 1.9.0`, `agents-pro 1.33.0` and `agents-canvas 1.7.0` align artifact and review instructions with ForgePlan 0.39.1 signatures and workspace selection.
+- Report templates load from the installed skills. `slopocop-design 1.2.0` includes Hallmark's theme CSS, including Lumen Day, for offline use. `fp-cookbook 1.3.1` and `cc-best 1.1.7` document the current dispatch and packaging contracts.
+- Validation checks catalog-to-manifest versions, exact interop alias targets and audited package resources. `slopocop-code 1.5.0` documents Java and PHP scanning and runs the packaged scanner tests in local validation and CI.
+
 ## [1.190.0] - 2026-12-08
 
 ### Added

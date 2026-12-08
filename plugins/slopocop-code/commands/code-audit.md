@@ -19,9 +19,10 @@ it that way). If nothing is given, ask what to audit and stop.
 
 ## Step 2 — Detect the language
 
-By file extension: `.js/.jsx/.ts/.tsx` → JS/TS, `.py` → Python, `.go` → Go, `.rs` → Rust. A mixed
-directory is fine — the scanner and the catalog are per-language. Anything outside the v1 set (JS/TS,
-Python, Go, Rust) — say so and skip it rather than guess.
+By file extension: `.js/.jsx/.ts/.tsx` → JS/TS, `.py` → Python, `.go` → Go, `.rs` → Rust,
+`.java` → Java, `.php` → PHP. A mixed directory is fine — the scanner and the catalog are
+per-language. For other extensions, disclose the scanner's generic C-like profile and missing
+language-specific idiom exemptions; do not present that result as a supported-language audit.
 
 ## Step 3 — Run the machine half (the scanner is the base)
 
@@ -79,7 +80,7 @@ Over-flagging is itself a failure.
 # Code Audit
 
 **Target**: [file / dir / diff]
-**Language**: [JS/TS | Python | Go | Rust | mixed]
+**Language**: [JS/TS | Python | Go | Rust | Java | PHP | mixed | generic C-like (no idiom exemptions)]
 **Human-code score**: [N]/100 — [clean >=85 / spot-fix 60-84 / rewrite <60]
 **Scanner**: [ran (exit N) / estimated: reason]
 

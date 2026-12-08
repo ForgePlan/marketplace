@@ -217,7 +217,7 @@ Route → Shape → Build → Audit → Evidence → Commit → PR → Activate
 - Wave-based file isolation needed
 
 **Canonical sub-agent types**:
-- `agents-core:coder` — Profile C-coder, only writer of source files, has `isolation: worktree`
+- `agents-core:coder` — Profile C-coder, writes source in the checkout assigned by the orchestrator; does not create its own worktree by default.
 - `agents-core:code-reviewer` — Profile B reviewer
 - `agents-pro:research-analyst` — Profile C read-only synthesis
 - `agents-pro:adr-architect` — Profile A creator для ADR

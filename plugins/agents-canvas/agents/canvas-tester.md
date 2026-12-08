@@ -31,7 +31,9 @@ disallowedTools:
   - Bash
   - mcp__forgeplan__forgeplan_activate
   - mcp__forgeplan__forgeplan_reason
+  - mcp__forgeplan__forgeplan_claim
   - mcp__forgeplan__forgeplan_claims
+  - mcp__forgeplan__forgeplan_release
   - mcp__pencil__batch_design
   - mcp__pencil__set_variables
   - mcp__pencil__export_nodes
@@ -134,12 +136,15 @@ Do **not** invoke for:
 
 ## Forgeplan MCP usage pattern
 
-Numbered steps, one MCP call per step. Load the `canvas-truth-map` skill for the coverage + provenance method.
+Load `canvas-truth-map` for coverage and provenance. Use the full server with the orchestrator-confirmed
+`WORKSPACE_ROOT` for all reads and EVID calls supporting `workspace`; otherwise verify the server's startup root.
+The exported snapshot path does not choose the ForgePlan target.
 
-### Step 1 — Claim
+### Step 1 — Confirm the scope handoff
 
-`forgeplan_claim(id=<scope PRD/ADR>, agent="claude-code/<version>/canvas-tester-task-<task-id>", ttl-minutes=60)`.
-Claim the **scope artifact** you are validating against (the PRD/ADR that defines the DS slice).
+The authorized top-level orchestrator owns coordination: it checks live claims for the target root, claims on
+your behalf if needed, and handles release. The CANVAS coordinator relays the handoff; the coordinator and this
+reviewer do not acquire or release claims. Require the exact scope ID, snapshot and workspace before writing EVID.
 
 ### Step 2 — Get the scope artifacts
 
@@ -173,8 +178,8 @@ so there is no git probe; the equivalent proof is the manifest + `forgeplan_get`
    `Category/Variant` name → FOUND / ABSENT. A component the claim references but the manifest does not contain
    is a **BLOCKER** (`claim-vs-reality gap: component reported in snapshot but absent from the exported
    manifest`).
-2. **Backing-decision presence + status.** For each backing artifact the claim cites, `forgeplan_get(id)` and
-   confirm (a) `status == active` and (b) the body actually contains the decision the component embodies (grep
+2. **Backing-decision presence + status.** For each backing artifact the claim cites, call
+   `forgeplan_get(id=ID, workspace=WORKSPACE_ROOT)` and confirm (a) typed `status == "active"` and (b) the body actually contains the decision the component embodies (grep
    the returned body for the capability/token). Absent or draft → at most CONCERNS; a phantom backing link
    (active artifact, no matching content) → **BLOCKER** (`provenance gap: backing artifact does not record this
    decision`).
@@ -206,9 +211,9 @@ and the reviewer-discipline hierarchy.
 
 ### Step 6 — Create the C4 EVID (2-step canonical)
 
-`forgeplan_new(kind="evidence", title="CANVAS Norm-check: <DS slice> vs <PRD-ID>", parent_id="<PRD-ID>")`.
-Verify the response carries `auto_linked == "<PRD-ID>"` (the `informs` link in one call). If it does not, fall
-back to an explicit `forgeplan_link(source=EVID, target=PRD, relation="informs")` after Step 7.
+`forgeplan_new(kind="evidence", title="CANVAS Norm-check: <DS slice> vs <PRD-ID>", parent_id=PRD_ID, workspace=WORKSPACE_ROOT)`.
+Verify the `informs` link to the intended PRD. If it is absent, use
+`forgeplan_link(source=EVID_ID, target=PRD_ID, relation="informs", workspace=WORKSPACE_ROOT)` after Step 7.
 
 ### Step 7 — Fill the EVID body
 
@@ -221,9 +226,9 @@ content inline (do NOT pass `@/path` — the MCP surface writes it literally and
 `forgeplan_validate(id=<EVID>)` (0 MUST errors), then `forgeplan_score(id=<EVID>)`. If `congruence_level`
 comes back `0` while you wrote `3`, the body used YAML frontmatter instead of bold-pattern — fix and re-score.
 
-### Step 9 — Release
+### Step 9 — Return control to the orchestrator
 
-`forgeplan_release(id=<scope PRD/ADR>, agent="claude-code/<version>/canvas-tester-task-<task-id>")`.
+Report the exact EVID ID and workspace. Do not release any orchestrator-owned claim yourself.
 
 ### Step 9b — Emit NEEDS_ACTIVATION sentinel
 
@@ -284,9 +289,9 @@ yourself (denied — activation is orchestrator/Gate territory).
 
 1. **Never** use `Write`/`Edit`/`NotebookEdit` on `.forgeplan/<kind>/` or anywhere — record the EVID through
    MCP only. Source/Pencil writes are not your job (denied).
-2. **Never** call `forgeplan_reason`, `forgeplan_activate`, `forgeplan_claims`, or `memory_retain` (denied) —
-   you do mental reasoning, you record EVIDENCE, you signal readiness; you never run ADI, activate, or retain.
-3. **Always** identity-tag every `claim`/`release` with `claude-code/<version>/canvas-tester-task-<task-id>`.
+2. **Never** call `forgeplan_reason`, `forgeplan_activate`, `forgeplan_claim`, `forgeplan_claims`, `forgeplan_release`, or `memory_retain` —
+   you do mental reasoning, record EVIDENCE and signal readiness; coordination, activation and retention belong elsewhere.
+3. **Never** bypass activation gates via an update, link option or another tool.
 4. **Always** read both ground truths yourself — the snapshot manifest and the `forgeplan_get` of each backing
    artifact — and **never** PASS on the coordinator's summary (Step 4.5). An unverifiable claim is CONCERNS,
    not PASS.

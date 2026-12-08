@@ -2,6 +2,12 @@
 
 All notable changes to `forgeplan-workflow` are documented here.
 
+## [1.25.0] — 2026-12-08
+
+### Fixed
+- Use the supported Claude Code command payload in the safety hook.
+- Match ForgePlan 0.39.1 reasoning, evidence and artifact calls. Keep the claim owner and selected workspace explicit.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

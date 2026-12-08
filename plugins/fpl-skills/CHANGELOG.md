@@ -2,6 +2,11 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.2.0] — 2026-12-08
+
+### Fixed
+- Repair report template paths and command hook payload checks. Dispatch guidance makes checkout and claim ownership explicit and keeps enforced TDD in one checkout.
+
 ## [2.1.0] — 2026-12-08
 
 ### Added

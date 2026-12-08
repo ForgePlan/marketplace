@@ -75,12 +75,33 @@ fi
 . "$TDD_LIB"
 
 # ---------------------------------------------------------------------------
-# 4. Locate state file — if absent, TDD not active on this branch → allow
+# 4. Resolve the session checkout and locate its optional cycle binding
 # ---------------------------------------------------------------------------
-REPO_ROOT="$(repo_root 2>/dev/null)" || exit 0   # not in a git repo → allow
-SLUG="$(branch_slug 2>/dev/null)" || exit 0       # detached HEAD → allow
+# The session checkout owns the state. A worker's cwd must not select a second
+# worktree with no state and turn an active cycle into "TDD inactive".
+HOOK_CWD="$(printf '%s' "$STDIN_JSON" | jq -er '.cwd // empty' 2>/dev/null)" || HOOK_CWD="$PWD"
+PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$HOOK_CWD}"
+if ! REPO_ROOT="$(git -C "$PROJECT_DIR" --no-optional-locks rev-parse --show-toplevel 2>/dev/null)"; then
+  # Ordinary non-Git sessions are unmanaged; a lost managed checkout is an error.
+  [ -e "$PROJECT_DIR/$FORGEPLAN_TDD_DIR/active.json" ] && exit 2
+  exit 0
+fi
+REPO_ROOT="$(cd "$REPO_ROOT" && pwd -P)" || exit 2
+ACTIVE_FILE="${REPO_ROOT}/${FORGEPLAN_TDD_DIR}/active.json"
+if ! SLUG="$(cd "$REPO_ROOT" && branch_slug 2>/dev/null)"; then
+  # A detached HEAD has no branch state unless the checkout is already bound.
+  [ -e "$ACTIVE_FILE" ] && exit 2
+  exit 0
+fi
 
 STATE_FILE="${REPO_ROOT}/${FORGEPLAN_TDD_DIR}/state-${SLUG}.json"
+if [ -e "$ACTIVE_FILE" ]; then
+  # This binding survives a missing branch-state file and detects branch changes.
+  # Only the orchestrator writes it; never infer an unmanaged cycle on errors.
+  jq -e --arg root "$REPO_ROOT" --arg state "state-${SLUG}.json" \
+    '.checkout_root == $root and .state_file == $state' "$ACTIVE_FILE" >/dev/null 2>&1 || exit 2
+  [ -f "$STATE_FILE" ] || exit 2
+fi
 
 if [ ! -f "$STATE_FILE" ]; then
   # No state file → TDD not active on this branch → allow
@@ -99,6 +120,16 @@ fi
 if [ "$PHASE" = "done" ]; then
   exit 0
 fi
+
+# An active cycle is bound to this checkout; a fresh context is not a fresh
+# filesystem. Fail closed if a runtime unexpectedly moves a phase to a worktree.
+WORKER_ROOT="$(git -C "$HOOK_CWD" --no-optional-locks rev-parse --show-toplevel 2>/dev/null)" || exit 2
+WORKER_ROOT="$(cd "$WORKER_ROOT" && pwd -P)" || exit 2
+if [ "$WORKER_ROOT" != "$REPO_ROOT" ]; then
+  echo "TDD checkout mismatch: run every phase in the session's managed checkout." >&2
+  exit 2
+fi
+HOOK_CWD="$(cd "$HOOK_CWD" && pwd -P)" || exit 2
 
 # ---------------------------------------------------------------------------
 # 6. Load patterns from stack.json and classify the target file
@@ -140,8 +171,16 @@ if [ -z "$TARGET_FILE" ]; then
   exit 0
 fi
 
-# Canonicalize before classifying (prevents path-traversal bypass)
-TARGET_CANONICAL="$(canonicalize_path "$TARGET_FILE")"
+# Resolve relative targets against the worker cwd, then classify repo-relative
+# paths so slash-bearing globs also protect absolute Write/Edit paths.
+case "$TARGET_FILE" in
+  /*) TARGET_CANONICAL="$(canonicalize_path "$TARGET_FILE")" ;;
+  *) TARGET_CANONICAL="$(canonicalize_path "${HOOK_CWD}/${TARGET_FILE}")" ;;
+esac
+case "$TARGET_CANONICAL" in
+  "$REPO_ROOT"/*) TARGET_CANONICAL="${TARGET_CANONICAL#"$REPO_ROOT"/}" ;;
+  *) echo "TDD write target is outside the managed checkout." >&2; exit 2 ;;
+esac
 FILE_KIND="$(classify_file "$TARGET_CANONICAL")"
 
 # ---------------------------------------------------------------------------
@@ -190,8 +229,10 @@ case "$PHASE" in
     fi
 
     if [ "$FILE_KIND" = "source" ] || [ "$FILE_KIND" = "other" ]; then
-      # Oracle drift check (FR-6): only when spec_hash is stamped in state.
-      FROZEN_HASH="$(jq -r '.spec_hash // ""' "$STATE_FILE" 2>/dev/null)" || exit 2
+      # GREEN requires a frozen oracle; an incomplete freeze is not permission.
+      FROZEN_HASH="$(jq -er '.spec_hash | select(type == "string" and test("^[0-9a-f]{64}$"))' "$STATE_FILE" 2>/dev/null)" || {
+        _deny "TDD tdd-green: missing or invalid frozen spec_hash. Return to the validator freeze gate before source writes."
+      }
 
       if [ -n "$FROZEN_HASH" ]; then
         SPEC_PATH="$(jq -r '.spec_path // ""' "$STATE_FILE" 2>/dev/null)" || exit 2
@@ -210,9 +251,12 @@ case "$PHASE" in
             *)  ABS_SPEC_PATH="${REPO_ROOT}/${SPEC_PATH}" ;;
           esac
 
+          if [ ! -f "$ABS_SPEC_PATH" ] || [ ! -r "$ABS_SPEC_PATH" ]; then
+            _deny "TDD tdd-green: frozen SPEC is missing or unreadable. Restore its local projection before source writes."
+          fi
           if [ -f "$ABS_SPEC_PATH" ]; then
-            LIVE_HASH="$(normalized_spec_hash "$ABS_SPEC_PATH" 2>/dev/null)"
-            HASH_RC=$?
+            HASH_RC=0
+            LIVE_HASH="$(normalized_spec_hash "$ABS_SPEC_PATH" 2>/dev/null)" || HASH_RC=$?
 
             if [ "$HASH_RC" -eq 2 ]; then
               # No SHA-256 tool — cannot verify oracle; fail-closed
@@ -228,8 +272,6 @@ case "$PHASE" in
               _deny "TDD phase tdd-green: SPEC oracle drift DETECTED. The SPEC '${SPEC_PATH}' changed after the oracle was frozen at tdd-test-validator PASS (frozen ${FROZEN_HASH:0:12}… vs live ${LIVE_HASH:0:12}…). Do NOT edit the SPEC in place — that erases requirement history. The SPEC is immutable once frozen; if it genuinely must change, SUPERSEDE it with a delta-spec (ADDED/MODIFIED/REMOVED) via /supersede (S12 OpenSpec discipline), then restart the TDD cycle so a fresh oracle is frozen. If the change was accidental, restore the SPEC to its frozen content. (RFC-012 FR-6 / ADR-010 C5)"
             fi
           fi
-          # spec_path set but file absent → allow (may be a forgeplan artifact
-          # path not on disk; do not block on an unresolvable path)
         fi
       fi
 

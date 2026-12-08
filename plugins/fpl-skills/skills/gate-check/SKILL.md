@@ -148,9 +148,9 @@ verifies nothing. Call it only when the artifact under review is brownfield-link
 report as a passed check.
 
 **`adi_evidence_required`** (Deep, Critical) — take linked EVID IDs from `score --json` → `evidence[]`.
-Skip `excluded: true` rows; retired evidence doesn't satisfy this gate. Read the eligible
-bodies and count `### Hypothesis` sections. At least one pack must have three or more
-(CLAUDE.md Sprint Z7); no eligible pack or fewer than three fails.
+Skip `excluded: true` rows; retired evidence doesn't satisfy this gate. In the linked bodies,
+verify that at least one evidence pack records an ADI cycle with at least three distinct hypotheses,
+checks against named sources and a justified choice. A title or heading count alone is not proof.
 
 **`adr_linked_required`** (Critical) — verify an incoming `informs` link from an `active` ADR.
 Read `forgeplan_get`/`get --json` in the same workspace and inspect `links.inbound`
