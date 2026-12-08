@@ -2,6 +2,11 @@
 
 All notable changes to `fp-cookbook` are documented here.
 
+## [1.3.1] — 2026-12-08
+
+### Fixed
+- Dispatch examples state the checkout, artifact workspace and claim owner. Cold-start recipes apply to an explicitly assigned fresh worktree.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

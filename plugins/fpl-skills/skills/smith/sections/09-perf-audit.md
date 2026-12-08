@@ -55,7 +55,7 @@ activates** before guardian reads the chain.
 | performance-engineer | fresh isolated dispatch; re-dispatched for 6a in a NEW context (never reuses the baseline context) | B surface; NO activate/reason/claims/memory_retain | no | `fpf-evaluate` on contested numbers — yes; ADI — no | — |
 | research-analyst / code-analyzer | fresh isolated dispatch each | read-only | no | no | — |
 | adr-architect | fresh isolated dispatch | Profile A surface | irreversible changes (schema denormalisation, data migration) → human confirms before activation | yes — ADI is its contract | `/decision`; for ≥3 modules reuse native C4 delivery or dispatch `structurizr-c4:structurizr-architect` under the canonical contract |
-| coder | fresh isolated dispatch, own worktree | none (forgeplan mutators denied) | no | no | — |
+| coder | fresh dispatch in the assigned checkout (separate verified worktree if writers run concurrently) | read-only; the orchestrator owns the claim | no | no | — |
 | tester | fresh isolated dispatch | B surface | no | no | — |
 | guardian | fresh isolated dispatch | B-gate surface | human may overrule CONCERNS | no | — |
 

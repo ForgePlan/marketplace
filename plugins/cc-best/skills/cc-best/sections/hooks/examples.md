@@ -73,7 +73,7 @@ Job: after a file write, if a new public function was added, suggest a test. It 
 
 ```bash
 INPUT=$(cat)
-FILE=$(echo "$INPUT" | jq -r '.file_path // .file // empty' 2>/dev/null || true)
+FILE=$(echo "$INPUT" | jq -r 'if has("tool_input") then .tool_input.file_path // .tool_input.file // empty else .file_path // .file // empty end | select(type == "string")' 2>/dev/null || true)
 [ -z "$FILE" ] && exit 0
 [[ "$FILE" =~ ^[a-zA-Z0-9_./@:\ -]+$ ]] || exit 0      # reject paths with shell metachars
 

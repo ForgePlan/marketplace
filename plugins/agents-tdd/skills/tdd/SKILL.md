@@ -42,8 +42,8 @@ them — forgeplan holds the reins here.
 Check before dispatching anything:
 
 ```
-forgeplan_get SPEC-NNN        # status must be "active"; body must contain "#### Scenario"
-forgeplan_get PRD-NNN         # the parent PRD must be "active"
+forgeplan_get SPEC-NNN --workspace "<workspace>" # active; body has #### Scenario
+forgeplan_get PRD-NNN --workspace "<workspace>"  # parent must be active
 ```
 
 If the SPEC is `draft`, or has no `#### Scenario` blocks, **stop** and route the user to the
@@ -60,6 +60,20 @@ in an isolated context**, enforces a blocking quality-gate between every phase, 
 itself (its denylist blocks Write/Edit + forgeplan mutations). All four contexts (A/B/C/D) are
 **separate dispatches** — this is required, not optional: it is the generator≠verifier discipline
 (ADR-009 / ADR-010) applied to tests, not just code.
+
+**Separate contexts, one checkout.** Before setup, the authorized outer orchestrator chooses an
+absolute physical `checkout_root` and starts the hook-enabled session there. Optional isolation is
+one worktree for the **whole cycle**, not a new worktree per phase. `CLAUDE_PROJECT_DIR` must remain
+bound to that checkout; `EnterWorktree` mid-session does not update it and is not supported here.
+All phase briefs carry `checkout_root`, explicit ForgePlan `workspace`, absolute `state_file` and
+absolute readable local `spec_path`. Reads use that workspace, not the MCP server's startup cwd.
+Keep RED's uncommitted tests and state in place for the independent verifier and GREEN. Do not
+request per-phase isolation or invent an override to the coder frontmatter. If the runtime cannot
+preserve this binding and run the installed hook (or a verified equivalent), refuse enforced TDD.
+
+The authorized outer orchestrator also owns coder's implementation claim after the validator
+releases its own claim. Neither coder nor the TDD master may call claim/release tools or bypass
+their denials through CLI. Return coder's release or retain/renew request to that owner.
 
 | Step | Phase | Agent (context) | In → out | Gate to advance |
 |------|-------|-----------------|----------|-----------------|
@@ -84,9 +98,24 @@ itself (its denylist blocks Write/Edit + forgeplan mutations). All four contexts
 
 ### Step 0 — precondition + initialize state
 
-After the C1 check passes, the orchestrator writes the initial state file (phase `tdd-plan`) via the
-phase/state CLI (below), recording `spec_id` and `spec_path`. `spec_hash` stays **empty** — the oracle
-is not frozen until the validator certifies the tests at step C.
+After C1 passes, check that there is no unfinished managed cycle in this checkout. Use `branch_slug`
+from the plugin lib and `locked_update_file` in one setup invocation. Write the branch state first,
+with `phase=tdd-plan`, `spec_id`, absolute `spec_path` and an empty `spec_hash`. Then publish
+`<checkout_root>/.forgeplan/tdd/active.json` with
+`{"checkout_root":"<physical absolute root>","state_file":"state-<branch-slug>.json"}`.
+Verify both files before dispatch. If setup was interrupted, reconcile existing state with the
+intended run. A binding that points to missing state fails closed; only the authorized owner can
+recover it.
+
+**Operator recovery for missing or corrupt state.** Stop all phase agents and use a trusted
+terminal outside the blocked session. Confirm the original physical checkout, branch and C1
+inputs. Preserve existing state and binding files before replacing either. Use the installed
+`scripts/tdd-lib.sh` to prepare new files; for example, initialize a new file at `$recovery_state`
+with `locked_update_file "$recovery_state" '{phase:"tdd-plan",spec_id:$id,spec_path:$path,spec_hash:""}' --arg id "$spec_id" --arg path "$spec_path"`.
+In the confirmed `.forgeplan/tdd/` directory, atomically rename that file to `state-<branch-slug>.json`.
+Keep a valid binding; if it is corrupt, prepare and publish a replacement for the same checkout
+and state basename using Step 0. Start again from planning and independent RED certification.
+Do not recover by clearing the binding or guessing a GREEN hash.
 
 ### Step A — `tdd-planner` (phase `tdd-plan`)
 
@@ -127,9 +156,10 @@ It may invoke FPF `fpf-evaluate` (Trust Calculus) on contested completeness (C7)
 **PASS / CONCERNS / BLOCKER** and emits EVIDENCE.
 
 - **FAIL (CONCERNS/BLOCKER)** → orchestrator returns to step B (`coder-tdd`) with the findings.
-- **PASS** → orchestrator **freezes the oracle**: it stamps the SPEC's **normalized full-file SHA-256**
-  into `spec_hash` in the state file, then transitions state → `tdd-green`. From this moment the gate
-  blocks any test edit and any SPEC drift during GREEN.
+- **PASS** → require the same readable local SPEC the verifier used. Compute its normalized
+  full-file SHA-256 and reject errors or an empty/malformed hash. Confirm that the authorized
+  outer orchestrator owns the implementation claim before atomically stamping `spec_hash`
+  and `phase=tdd-green`. A missing local SPEC is a blocker, even if MCP can read it.
 
 ### Step D — `coder` (phase `tdd-green`)
 
@@ -140,7 +170,14 @@ aware) and the coder's GREEN discipline. If a test is genuinely wrong, the coder
 after each change. If the SPEC's live normalized hash drifts from the frozen `spec_hash` mid-GREEN, the
 gate BLOCKS (the oracle moved under the implementation) — re-run the validator to re-certify.
 
-Gate to advance: tests pass and lint is clean. Orchestrator transitions state → `done`.
+For `TEST_BUG`, confirm that GREEN has stopped and the outer orchestrator released its
+implementation claim. Atomically return to `tdd-red` and clear `spec_hash`. Repair in RED,
+obtain a fresh independent PASS, then reacquire the implementation claim before freezing and
+dispatching GREEN again.
+
+Gate to advance: tests pass and lint is clean. Orchestrator transitions state → `done`, hands off,
+then removes `active.json` before changing branches or starting another cycle. The `done` phase
+allows cleanup; keep the per-branch state as the audit record. Never clear the binding on failure.
 
 ### Step exit — EVIDENCE-out (C6) → forgeplan Audit
 
@@ -179,10 +216,10 @@ a SPEC supersedes — a change here may force a delta in a search/migration/API 
 
 ## Phase model (micro-states inside Build)
 
-State lives per-branch in `.forgeplan/tdd/state-<branch-slug>.json` (resolved via the git repo root;
-the branch slug is the branch name with non-alphanumerics → `-`, truncated to 80 chars, plus a 6-char
-hash so `foo-bar` and `foo_bar` never collide). The orchestrator **writes** phase transitions via the
-small CLI below; the **hook only reads**.
+State lives per branch in `<checkout_root>/.forgeplan/tdd/state-<branch-slug>.json`. Its basename is
+pinned in checkout-local `active.json`; missing/malformed pointed state or a branch/checkout
+mismatch fails closed. `branch_slug` normalizes the branch name and appends a six-character hash.
+The orchestrator writes transitions through shell helpers; the hook only reads.
 
 | Phase | who works | test file | source file | transition out (gate) |
 |-------|-----------|-----------|-------------|-----------------------|
@@ -190,11 +227,12 @@ small CLI below; the **hook only reads**.
 | `tdd-red` | coder-tdd → tdd-test-validator | **allow** | deny unless `STUB:TDD` marker | valid RED confirmed **and** validator PASS |
 | `tdd-green` | coder | **deny (#1 control)** | allow (blocked on SPEC-hash drift) | tests pass + lint clean |
 | `done` | — (→ forgeplan Audit) | allow | allow | terminal — gate allows all writes |
-| (no state file) | — | allow | allow | TDD not active on this branch |
+| (no state and no managed binding) | — | allow | allow | TDD not active on this branch |
 
-The **#1 control** is blocking the GREEN actor from writing test paths (NOTE-021 B2: literal test-file
-editing is the dominant cheat, >79%). `STUB:TDD`-in-RED is #2. Bash write-redirects (`echo > test.py`,
-`sed -i`, `tee`) are caught by the same classification path, closing the Edit-gate bypass.
+The GREEN test-path control denies direct `Write`/`Edit`/`MultiEdit` targets classified by the stack
+globs. Bash inspection covers recognized write patterns and extracted targets; it is **not**
+arbitrary-shell filesystem isolation. Runtime permissions and phase-agent restrictions remain
+necessary. Other runtimes do not inherit Claude's hook enforcement from these prompts.
 
 ---
 
@@ -204,9 +242,9 @@ The PreToolUse gate is **already built** — do not re-implement it:
 
 - **Hook config**: `hooks/hooks.json` → `PreToolUse` matcher `Write|Edit|MultiEdit|Bash` →
   `bash ${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.sh` (timeout 10s). Registered when the plugin is enabled.
-- **Gate script**: `hooks/tdd-gate.sh` — fires **before** the permission check, so it is unbypassable
-  even under `bypassPermissions` (NOTE-021 A1). It is **session-global**, so it binds subagents too —
-  one hook enforces all phases.
+- **Gate script**: `hooks/tdd-gate.sh` — Claude's registered `PreToolUse` hook checks tool calls
+  in the managed session, including subagents. A prompt or another runtime loading the agent text
+  alone is not proof this hook executes.
 - **Shared bash lib**: `scripts/tdd-lib.sh` — provides `classify_file`, `canonicalize_path`,
   `_has_write_pattern`, `get_target_file`, `locked_update_state`, `sha256_hash_file`, and
   `normalized_spec_hash`. The phase/state CLI reuses `locked_update_state` + `normalized_spec_hash`.
@@ -216,10 +254,9 @@ The PreToolUse gate is **already built** — do not re-implement it:
 - **Deny**: `exit 0` + stdout JSON
   `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"<why>"}}`.
 - **Allow**: plain `exit 0` (no stdout).
-- **Fail-closed (`exit 2`)**: on any *error* condition — `jq` missing, unparseable stdin, unparseable
-  state file, missing `stack.json`, no SHA-256 tool when the oracle check is needed, or an unknown
-  phase. Unexpected input must never become allow (PAT-001 clause-5). This is error-handling *inside*
-  the deny approach, not a second gate.
+- **Fail-closed (`exit 2`)**: malformed input/state/binding, missing bound state or stack config,
+  checkout/branch mismatch, or unknown phase. Missing/invalid frozen hash, missing/unreadable local
+  SPEC and failed hashing also block GREEN writes (permission denial or exit 2), never allow.
 
 ### What the gate enforces per phase
 
@@ -228,9 +265,9 @@ applies the phase rule:
 
 - `tdd-plan` → deny source **and** test writes.
 - `tdd-red` → allow test writes; deny source writes **unless** the write content contains `STUB:TDD`.
-- `tdd-green` → **deny test writes** (#1 control); allow source writes; **but** if the SPEC's live
-  normalized hash ≠ the frozen `spec_hash` in state → **BLOCK** (oracle drift, FR-6).
-- `done` or no state file → allow all writes (TDD complete / not active on this branch).
+- `tdd-green` → deny test writes; permit classified source/other writes only with a valid frozen
+  hash and matching readable local SPEC. Missing oracle data or hash drift blocks.
+- `done` → allow cleanup and writes. No state **and no managed binding** → TDD inactive.
 
 `disallowedTools` on the agents is the **coarse, secondary** layer (tool-name-scoped, our B2 paradigm);
 the hook is the **path + phase-aware backstop** and the **sole structural control** on test-path writes
@@ -241,10 +278,10 @@ sufficient.
 
 ## Phase/state CLI (orchestrator writes, hook reads)
 
-The orchestrator drives state transitions with a small CLI built on the lib primitives. There is **no
-native state machine** (NOTE-021 A3) — the plugin persists its own state, found via the git repo root.
-The CLI never blocks; it only records the phase the orchestrator has decided to enter. The hook is the
-**only** reader of this state and the only enforcer.
+There is no standalone phase CLI or native state machine here. Source the installed plugin's
+`scripts/tdd-lib.sh`; call its `locked_update_file` / `locked_update_state` shell functions with
+absolute paths in the managed checkout. Initialization writes branch state before publishing
+`active.json`, in one invocation. Transitions update the named state; the hook reads both files.
 
 State file shape (`.forgeplan/tdd/state-<branch-slug>.json`):
 
@@ -262,15 +299,15 @@ Conceptual operations (each an atomic `locked_update_state` write under a mkdir-
 
 | Operation | When | Effect |
 |-----------|------|--------|
-| init | step 0, after C1 passes | create state with `phase=tdd-plan`, `spec_id`, `spec_path`; `spec_hash` empty |
+| init | step 0, after C1 passes | write managed binding + `phase=tdd-plan`, `spec_id`, absolute local `spec_path`; `spec_hash` empty |
 | advance → `tdd-red` | plan artifact exists | set `phase=tdd-red`, `plan_artifact`, `phase_entered_at` |
 | **freeze** → `tdd-green` | validator PASS (C4) | stamp `spec_hash = normalized_spec_hash(spec)`; set `phase=tdd-green` |
-| advance → `done` | tests pass + lint clean | set `phase=done` (terminal; gate allows all writes) |
+| advance → `done` | tests pass + lint clean | set `phase=done`; after handoff remove `active.json`, retaining branch state |
 
 Freezing uses `normalized_spec_hash` (CRLF→LF, per-line trailing-whitespace stripped, trailing blank
-lines dropped — **safe normalization only**, no semantic reordering). The hook recomputes the same
-normalized hash on every GREEN write and compares against the stamped `spec_hash`; a mismatch is a
-BLOCKER.
+lines dropped — **safe normalization only**, no semantic reordering). Before permitting a classified
+GREEN write, the hook compares the live SPEC to the frozen `spec_hash`. A mismatch is a blocker.
+This is not a filesystem sandbox or a substitute for the artifact-write policy.
 
 ---
 

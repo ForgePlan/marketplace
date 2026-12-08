@@ -1,9 +1,9 @@
 ---
 name: forgeplan-cookbook
 description: |
-  Live reference for the 66 mcp__forgeplan__* MCP tools and the 82 forgeplan CLI subcommands shipped in forgeplan 0.32.1. Agents and humans consult this skill when they know what they want to do (create an artifact, score a graph, dispatch sub-agents, detect anomalies) but don't yet know which tool name to call. Organised by use-case (lifecycle / discovery / quality / health / AI-driven / multi-agent / brownfield / activity / FPF / playbooks / plugins / release / safety) rather than alphabetically. Each section maps tools to canonical use-cases + which Profile A / B / C / D agent or which skill should call them. Includes known safety warnings (forgeplan#350 MCP body literal-string-only, forgeplan#348 score-all hint typo, forgeplan#351 plugins doctor install syntax).
+  ForgePlan CLI and MCP tool reference for artifact lifecycle, search, scoring, pipeline health, agent dispatch and Constellation multi-project reads. Route by intent to the right interface, owner profile and example. Includes safety guidance for MCP body parameters and incomplete federated results.
 
-  Triggers: "forgeplan tool reference", "which forgeplan command", "forgeplan-cookbook", "/forgeplan-cookbook", "what mcp tool", "how do I create artifact via mcp", "forgeplan cli vs mcp", "forgeplan capabilities"
+  Triggers: "forgeplan tool reference", "which forgeplan command", "forgeplan-cookbook", "/forgeplan-cookbook", "forgeplan cli vs mcp", "constellation", "federated artifact search", "федерации ForgePlan"
 origin: forgeplan
 ---
 
@@ -13,14 +13,14 @@ A working agent often knows **what** it wants to do (create a PRD, score the gra
 
 ## What is and isn't here
 
-- **Is**: every `mcp__forgeplan__*` MCP tool + every `forgeplan` CLI subcommand in forgeplan 0.32.1. Mapped to use-case, owner profile, and canonical example.
-- **Is not**: detailed schema for each tool. Schema lives in the MCP tool description itself (via `ToolSearch` for deferred MCP tools, or `forgeplan <cmd> --help` for CLI). This cookbook tells you which tool to call; the tool itself tells you the exact arguments.
+- **Is**: a task-oriented index of ForgePlan CLI and MCP operations. Some older recipes were written against 0.32.1; the Constellation workflow was verified with 0.39.1.
+- **Is not**: an exhaustive tool census or a schema reference. Discover tools and their parameter schemas in the active MCP client, or run `forgeplan <cmd> --help`.
 
 ## Surface picker — MCP vs CLI
 
-For artifact lifecycle work — **prefer MCP** (`mcp__forgeplan__*`). MCP returns typed dicts with `_next_action` hints, is observed by the activity log automatically, and integrates with agent-frontmatter `disallowedTools` denylists.
+For artifact lifecycle work in one workspace, prefer the `full` MCP server and its `forgeplan_*` tools. Use the CLI for scripting or when that profile is unavailable. CLI and MCP parameters and response shapes can differ; check [`14-mcp-safety`](sections/14-mcp-safety-warnings.md) before writes.
 
-For shell scripting, CI, or human exploration — **CLI is fine**. Behaviour is symmetric except where noted in section [`14-mcp-safety`](sections/14-mcp-safety-warnings.md).
+For explicitly scoped reads across projects, use the separate `constellation-read` MCP profile or the `forgeplan constellation` CLI. Neither changes the target of an ordinary lifecycle operation.
 
 If neither is available (no MCP wiring, no `forgeplan` on `$PATH`) — escalate to the user. Do not invent intermediate state.
 
@@ -42,6 +42,7 @@ If neither is available (no MCP wiring, no `forgeplan` on `$PATH`) — escalate 
 | [`12-plugins-registry`](sections/12-plugins-registry.md) | Installed plugin detection + doctor health-check + info | 3 |
 | [`13-release-notes`](sections/13-release-notes.md) | Generate Keep-a-Changelog notes from git refs | 1 |
 | [`14-mcp-safety-warnings`](sections/14-mcp-safety-warnings.md) | Known bugs + safe patterns + filed upstream issues | n/a |
+| [`15-constellation`](sections/15-constellation.md) | Scoped multi-project reads, Git snapshots, graph, impact and ContextPack | 9 read-profile tools |
 
 ## Quick router — by intent
 
@@ -49,6 +50,7 @@ If neither is available (no MCP wiring, no `forgeplan` on `$PATH`) — escalate 
 |---|---|
 | Create a new PRD / RFC / ADR / EVID / NOTE | [`01-lifecycle`](sections/01-lifecycle.md) + [`06-ai-driven`](sections/06-ai-driven-commands.md) (for `generate` shortcut) |
 | Find an existing artifact by topic | [`02-discovery-and-search`](sections/02-discovery-and-search.md) |
+| Find artifacts across approved projects or pin a reproducible snapshot | [`15-constellation`](sections/15-constellation.md) |
 | Check if a PRD is ready to activate | [`03-quality-gates`](sections/03-quality-gates.md) `validate` + `review` + [`14-mcp-safety`](sections/14-mcp-safety-warnings.md) before mutating body |
 | Score the project graph | [`03-quality-gates`](sections/03-quality-gates.md) `score` |
 | Diagnose project health | [`04-pipeline-health`](sections/04-pipeline-health.md) `health` + `anomalies` + `blindspots` |
@@ -65,7 +67,7 @@ If neither is available (no MCP wiring, no `forgeplan` on `$PATH`) — escalate 
 
 ## Ownership matrix — who calls what
 
-The CRUD-R-A profile system (see `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md`) constrains which agent profile is allowed to call which mutation. The cookbook respects that. When a section maps a tool to "owner: Profile A", it means Profile B / C / D agents physically cannot call it because their `disallowedTools` denies it.
+The CRUD-R-A profiles (see `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md`) define which operations agents may perform. Client tool permissions help enforce those rules; a mounted tool is not authorization.
 
 | Operation | Owner profile | Tool examples |
 |---|---|---|
@@ -81,8 +83,8 @@ The CRUD-R-A profile system (see `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md`) 
 
 ## Reference docs
 
-- `forgeplan --help` — canonical CLI subcommand list (82 in 0.32.1).
-- `ToolSearch query="mcp__forgeplan"` — canonical MCP tool surface (66 in 0.32.1).
+- `forgeplan --help` and `forgeplan constellation --help` — authoritative CLI commands for the installed binary.
+- Discover the named MCP server and tools actually exposed by the client; do not infer availability from a fixed count or tool prefix.
 - `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md` — Profile A / B / C / D / D-orchestrator definitions + `disallowedTools` patterns.
 - `AGENTS.md` `## Cross-CLI compatibility` — MCP registration + canonical wiring command.
 - `forgeplan reason --help` — explicit list of which commands need LLM (only `reason`, `generate`, `decompose`, `capture`, `route` LLM-mode).
@@ -102,4 +104,4 @@ The CRUD-R-A profile system (see `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md`) 
 
 ---
 
-**Last verified**: forgeplan 0.32.1, marketplace catalog 1.78.1, fpl-skills 1.37.1 (2026-05-27).
+**Verification scope**: 0.39.1 smoke-tested for Constellation and its MCP profiles. Historical examples retain their original scope; verify their parameters against the running server or CLI.

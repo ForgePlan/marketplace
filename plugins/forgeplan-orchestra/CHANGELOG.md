@@ -2,6 +2,11 @@
 
 All notable changes to `forgeplan-orchestra` are documented here.
 
+## [3.7.0] — 2026-12-08
+
+### Fixed
+- Activation hints read the supported Claude Code Bash event. Workflow instructions use the selected workspace and current ForgePlan commands.
+
 ## Release notes migrated from the plugin manifest — 2026-09-10
 
 Until this file existed, every release appended its notes to the `description` field in

@@ -133,7 +133,7 @@ forgeplan blindspots
 Read them, and report only what names the artifact under review or its direct links. A workspace
 total belongs in the report as context, never in the verdict.
 
-**Advisory — duplicates** (marketplace#263, `forgeplan_contradictions` via MCP; no CLI subcommand):
+**Advisory — duplicates** (marketplace#263, `forgeplan_contradictions`; CLI: `forgeplan contradictions --json` on 0.39.1):
 report any pair naming the artifact under review. Honest label required: **v1 detects only
 title-similarity duplicates** (Jaccard ≥ 0.6) — the three real contradiction classes
 (invariant conflicts, glossary divergence, scenario-vs-invariant) are deferred upstream to an LLM
@@ -147,16 +147,15 @@ verifies nothing. Call it only when the artifact under review is brownfield-link
 `forgeplan_discover_*` product or a hypothesis chain); otherwise skip it and do not list it in the
 report as a passed check.
 
-**`adi_evidence_required`** (Deep, Critical) — take the EVID ids from `score --json` → `evidence[]`
-(neither `get --json` nor `forgeplan_get` returns a links field; the projection frontmatter lists
-outgoing edges only, so informing EVIDs are invisible there). Read each body and count
-`### Hypothesis` sections: ≥3 in at least one linked EVID (CLAUDE.md Sprint Z7). Fewer, or no linked
-EVID at all, fails.
+**`adi_evidence_required`** (Deep, Critical) — take linked EVID IDs from `score --json` → `evidence[]`.
+Skip `excluded: true` rows; retired evidence doesn't satisfy this gate. In the linked bodies,
+verify that at least one evidence pack records an ADI cycle with at least three distinct hypotheses,
+checks against named sources and a justified choice. A title or heading count alone is not proof.
 
-**`adr_linked_required`** (Critical) — an ADR linked `informs`, status `active`. Incoming edges are
-not in `get --json` either; `forgeplan_graph` is the only source. That is a whole-workspace read for
-one edge — the one check here that costs more than it looks like. If it is being skipped in
-practice, drop it rather than leave a MUST nobody runs.
+**`adr_linked_required`** (Critical) — verify an incoming `informs` link from an `active` ADR.
+Read `forgeplan_get`/`get --json` in the same workspace and inspect `links.inbound`
+where returned. If the response lacks typed links, verify the edge in `forgeplan_graph`.
+Fetch the source ADR to check kind and status. A mention in body text is not a link.
 
 **`evidence_grew`** (post-build) — compare the evidence count to the pre-build run. If no pre-build
 figure is available, say so and treat the check as unproven rather than passed: a build that

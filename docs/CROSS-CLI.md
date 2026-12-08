@@ -21,15 +21,16 @@ Three things travel across CLIs, and they cross at different maturity levels:
 
 ## (a) MCP - connect the forgeplan MCP server
 
-Any CLI with an MCP client can connect to the forgeplan MCP server. The server
-is launched as a stdio process: command `forgeplan`, args `serve`.
+The server is launched over stdio with `forgeplan serve`. This is the `full`
+profile for ordinary operations in one chosen workspace. The optional profile
+for reading multiple projects is configured separately below.
 
 ### Canonical wiring command (preferred)
 
-`forgeplan mcp install` is the supported, idempotent, smart-merge way to
-register the forgeplan MCP server. Smart-merge preserves existing entries
-(`hindsight`, `orch`, any other MCP servers); re-running is safe - already-correct
-configs are no-ops. Prefer this over editing config files by hand.
+`forgeplan mcp install` wires the standard `full` entry. It preserves other
+MCP server entries and the existing `forgeplan` entry's `env`, but replaces
+that entry's command and arguments. Keep an existing customized launch if it
+already serves the intended full workspace.
 
 ```bash
 # Claude Code (project-scope - wiring travels with the repo)
@@ -46,11 +47,9 @@ forgeplan mcp install --client windsurf --scope project
 forgeplan mcp install --client claude --scope project --dry-run
 ```
 
-Verify the command's current sub-commands with `forgeplan mcp --help` - as of
-forgeplan 0.32.1 the available sub-commands are `serve` and `install` only.
-Per-client `forgeplan mcp install` is the **terminal supported path** — one run
-per client target. `forgeplan mcp-manifest` (a one-call generator) is an upstream
-convenience this marketplace makes no commitment to (ADR-025).
+On ForgePlan 0.39.1, the native installer supports `claude`, `cursor` and
+`windsurf`. Use each other client's stdio configuration below rather than
+passing an unsupported client name to the installer.
 
 ### Per-client config (what the command writes, or write by hand)
 
@@ -95,10 +94,46 @@ layout.
 > shape (`forgeplan serve`, stdio); map it into each client's documented MCP
 > config key.
 
-After wiring, every CLI gets the same forgeplan tool surface (`forgeplan_health`,
-`forgeplan_list`, `forgeplan_new`, `forgeplan_reason`, etc.). ForgePlan declares
-its tool surface once and reaches Claude Code, Cursor, Windsurf, Gemini, Codex,
-OpenCode, and Goose.
+These examples connect `full`. Verify the exposed tools after reloading the
+client (`forgeplan_health`, `forgeplan_get`, `forgeplan_new` as applicable).
+Tool discovery and its prefixes are client-specific.
+
+The client session's working directory does not set the server's target. Pin
+the intended workspace in the `full` server's environment, or supply `workspace`
+to calls that support it. For tools without that parameter, use the correctly
+rooted server or CLI. A request override does not retarget background index
+maintenance.
+
+### Optional: read multiple projects with Constellation
+
+Keep the `forgeplan` entry above. If you have an approved Constellation registry
+and ForgePlan 0.39.1 or later, add a separate `forgeplan-constellation` entry to
+the MCP client you want to use. For Claude Code, merge this entry into your
+trusted configuration, rather than replacing `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "forgeplan-constellation": {
+      "command": "forgeplan",
+      "args": ["serve", "--profile", "constellation-read"]
+    }
+  }
+}
+```
+
+Use the actual binary path if the client's environment lacks `forgeplan` on
+`PATH`. Use the intended server process's `HOME`: the registry is
+`~/.forgeplan/constellations.yaml`, not a list published with this plugin.
+Only register sources the MCP client is authorized to read. The separate
+entry requires top-level `forgeplan serve`; `forgeplan mcp serve` and
+`forgeplan mcp install` do not select this profile on 0.39.1.
+
+After reloading, check that the new connection exposes `constellation_open`
+and the handle-based reads, but no `forgeplan_update` or other artifact
+mutators. Check that the existing `full` entry still reaches the intended
+workspace. Federated results do not configure a write target. For procedures,
+see the [Constellation cookbook](../plugins/fpl-skills/skills/forgeplan-cookbook/sections/15-constellation.md).
 
 ### MCP vs CLI parameter safety (load-bearing)
 

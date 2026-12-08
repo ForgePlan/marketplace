@@ -1,6 +1,6 @@
 # Section 02 — Discovery and search
 
-**5 tools** for finding artifacts. All read-only — any profile may call.
+Five operations for finding artifacts in one workspace. For source-qualified search, snapshots or a dependency view across approved workspaces, see [15 — Constellation](15-constellation.md).
 
 ## 02.1 forgeplan_list — filter by kind / status
 

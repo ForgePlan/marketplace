@@ -23,10 +23,9 @@ creates it. Run it **once per project** (re-run to update after a stack change).
 
 ## Why this is required
 
-The gate is dormant with no `stack.json` (it cannot classify files, so it allows everything — no
-enforcement). `stack.json` is the per-project binding that turns the generic, language-neutral
-methodology into a concrete enforced cycle. It is the derived cache the hook reads on every write —
-fast, no MCP call (hooks cannot call MCP).
+The gate is dormant only when no cycle state or managed binding exists. Once a cycle starts,
+missing `stack.json` blocks writes rather than disabling enforcement. The file binds the generic
+methodology to the project's test/source paths and commands; the hook reads it locally without MCP.
 
 ## Procedure
 

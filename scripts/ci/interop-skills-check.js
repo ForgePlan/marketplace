@@ -24,8 +24,7 @@
  *   1. Every plugin with a skills/ directory has .agents/skills/
  *   2. Every skill in skills/ has an entry in .agents/skills/
  *   3. Every entry is a SYMLINK (a copied directory silently forks on the next edit)
- *   4. Every symlink RESOLVES (a dangling link is worse than a missing one — it reads as
- *      present to a human and as absent to the loader)
+ *   4. Every symlink RESOLVES to the matching canonical skills/<name> directory
  *   5. No stale entries pointing at skills that no longer exist
  *
  * Read-only. The fixer is scripts/gen-interop-skills.js.
@@ -89,6 +88,11 @@ for (const plugin of fs.readdirSync(PLUGINS, { withFileTypes: true })) {
         `${plugin.name}: .agents/skills/${skill} is a DANGLING symlink -> ` +
         `${fs.readlinkSync(link)} (reads as present, resolves to nothing)`
       );
+    } else if (fs.realpathSync(link) !== fs.realpathSync(path.join(skillsDir, skill))) {
+      problems.push(
+        `${plugin.name}: .agents/skills/${skill} targets ${fs.readlinkSync(link)}, ` +
+        `not the canonical skills/${skill}`
+      );
     }
   }
 
@@ -111,5 +115,5 @@ if (problems.length > 0) {
 
 console.log(
   `Interop skills OK: ${pluginsChecked} plugins with skills, ${linksChecked} aliases — ` +
-  `all present, all symlinks, all resolving, none stale.`
+  `all present, all symlinks, all targeting their canonical skills, none stale.`
 );

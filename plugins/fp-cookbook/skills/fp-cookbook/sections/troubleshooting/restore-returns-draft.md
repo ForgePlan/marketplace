@@ -1,38 +1,14 @@
-# forgeplan_restore Returns Artifact to Draft, Not Prior Status (Anomaly #13)
+# Restore an artifact from a receipt
 
-## Симптом
-
-You call `forgeplan_restore(id="NOTE-NNN")` on a deprecated or deleted artifact.
-The artifact reappears but with `status=draft` — not `deprecated` or `active` as expected.
-A subsequent attempt to transition directly to the prior status fails with FSM error.
-
-## Root cause
-
-`forgeplan_restore` hard-codes the return status to `draft`. The FSM forbids
-`draft → deprecated` as a direct transition (no path in state machine). To return
-the artifact to `deprecated`, you must activate it first, then deprecate again.
-
-## Fix
+On ForgePlan 0.39.1, restore uses the most recent unconsumed receipt and restores its prior status by default. It handles soft delete and status changes recorded for deprecate or supersede. Verify the returned status; do not activate or deprecate a second time just to reproduce the receipt.
 
 ```bash
-# Step 1 — restore (returns to draft)
-forgeplan_restore(id="NOTE-NNN")
-# status: draft
-
-# Step 2 — activate (required intermediate step)
-forgeplan activate NOTE-NNN
-# status: active
-
-# Step 3 — re-deprecate (if that was the prior status)
-forgeplan deprecate NOTE-NNN
-# status: deprecated
-
-# For deleted → active:
-forgeplan_restore(id="NOTE-NNN")
-forgeplan activate NOTE-NNN      # done
+forgeplan restore NOTE-007 --json
 ```
 
-## Пример (Sprint J+K K2 roundtrip)
+On `full` MCP, use `forgeplan_restore(id="NOTE-007")`. If an explicitly authorized recovery calls for another status, the MCP tool accepts `target_status`; the 0.39.1 CLI does not have that flag. If the receipt is missing, consumed, expired or conflicts with another artifact, report the refusal rather than creating a replacement.
+
+## Historical example (Sprint J+K K2, before receipt-based restore)
 
 ```
 $ forgeplan deprecate NOTE-007
@@ -48,18 +24,16 @@ $ forgeplan deprecate NOTE-007
 NOTE-007 status: active → deprecated ✅
 ```
 
-## Upstream status
-
-Filed as forgeplan#291 (2026-05-20). Expected fix in v0.32.0: restore should
-optionally accept a `target_status` parameter. Until then, use the 2-3 step workaround.
+The transcript above illustrates Anomaly #13, not the current procedure. See
+[the upstream issue](https://github.com/ForgePlan/forgeplan/issues/291) for context.
 
 ## Common errors
 
 | Error | Fix |
 |-------|-----|
-| `FSM error: draft → deprecated not allowed` | Activate first, then deprecate |
-| `forgeplan_restore` not found | Requires CLI v0.31.0+ or MCP server update |
-| Artifact not found by restore | Check id: restored artifacts need their original ID |
+| Recovered status differs from expectations | Inspect the receipt and returned status. Do not replay lifecycle mutations automatically. |
+| `forgeplan_restore` not found | Check the selected server profile and binary. The read-only profile cannot restore. |
+| Restore refuses the ID | Check the original ID, the receipt and whether a conflicting artifact already exists. |
 
 ## Refs
 

@@ -16,6 +16,8 @@ Forgeplan manages the methodology layer. It knows about artifact types (PRD, RFC
 
 Key commands: `forgeplan health`, `forgeplan route`, `forgeplan new`, `forgeplan validate`, `forgeplan score`, `forgeplan activate`, `forgeplan list`, `forgeplan blocked`.
 
+Bind each artifact reference to its ForgePlan workspace before using it. Constellation can return the same display ID from multiple sources; use its source-qualified result for a federated read. Before a mutation, confirm the local project root and artifact identity independently. Use the full MCP server with `workspace` set to that root where the tool supports it; otherwise verify the server's startup root or run the CLI from the confirmed project. Neither an Orchestra project name nor a federated match authorizes a ForgePlan write.
+
 ### Orchestra — Who + When (Task Tracking)
 
 **Owns**: Tasks, statuses, assignees, due dates, checklists, messages, projects, sprints.
@@ -42,7 +44,7 @@ These data items have a single source of truth. Never copy them into Orchestra:
 
 | Data | Lives in | Why not duplicate |
 |------|----------|-------------------|
-| Artifact content (body, sections) | Forgeplan (LanceDB + .md files) | Orchestra is not a document store |
+| Artifact content (body, sections) | Canonical ForgePlan Markdown in the owning workspace | Orchestra stores a reference, not a document copy |
 | R_eff score | Forgeplan (computed) | Stales instantly — always query live |
 | Validation results | Forgeplan | Dynamic, changes with each validate |
 | Evidence chain | Forgeplan (link graph) | Dependency graph belongs in Forgeplan |
@@ -112,13 +114,13 @@ The systems connect at these explicit hand-off points:
 
 1. **Artifact created in Forgeplan** -> Task created in Orchestra (with Artifact field)
 2. **Phase changes in Forgeplan** -> Status updated in Orchestra (and vice versa)
-3. **Artifact activated in Forgeplan** -> Task marked Done in Orchestra
+3. **Artifact activated in Forgeplan** -> Re-read the typed lifecycle status in its owning workspace; mark the Orchestra task Done only if its work and completion checks are also done
 4. **Session starts in Claude Code** -> Context restored from both Forgeplan and Orchestra
 5. **Sprint planned** -> Tasks created/moved in Orchestra, artifacts routed in Forgeplan
 
 ## Sync Direction
 
-When Phase and Status conflict, **Status wins**. Orchestra is the source of truth for execution state. The AI agent updates both whenever either changes.
+When Phase and Status conflict in Orchestra, **Status wins for the execution-state mapping**. That does not change ForgePlan lifecycle status or waive independent review, validation, or authorization. Apply each update only in the system that owns it.
 
 Mapping:
 - Backlog <-> Shape

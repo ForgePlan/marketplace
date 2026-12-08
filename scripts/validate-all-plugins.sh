@@ -436,6 +436,8 @@ else
     run_gate "validate-install-manifests" node "$CI_DIR/validate-install-manifests.js"
     run_gate "omp-catalog-check"         node "$CI_DIR/omp-catalog-check.js"
     run_gate "interop-skills-check"      node "$CI_DIR/interop-skills-check.js"
+    run_gate "package-contract-check"    node "$CI_DIR/package-contract-check.js"
+    run_gate "package-integrity selftest" bash "$CI_DIR/package-integrity.selftest.sh"
     run_gate "frontmatter-check"         node "$CI_DIR/frontmatter-check.js"
     run_gate "phase-canon-check"         node "$CI_DIR/phase-canon-check.js"
     run_gate "verdict-axis-check"        node "$CI_DIR/verdict-axis-check.js"

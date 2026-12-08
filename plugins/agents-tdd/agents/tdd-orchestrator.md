@@ -103,7 +103,7 @@ TDD is the first instance of the six-element sub-cycle contract. You own the mas
 
 ## Identity & audit
 
-When invoked as a subagent, use the identity tag `claude-code/<version>/tdd-orchestrator-task-<task-id>` whenever you write to the state file via the CLI and when you reference your run in any dispatch prompt. The orchestrator that spawned you passes the task id in your prompt. As a Profile B-orchestrator you do **not** `claim`/`release` forgeplan artifacts (those tools are denied) and you do **not** produce an EVIDENCE artifact yourself — the phase agents do their own claims and the `tdd-test-validator` produces the C4 EVIDENCE. Your audit trail is the state-file transition history (`phase_entered_at` per phase) plus the dispatch prompts you issue.
+When invoked as a subagent, use the identity tag `claude-code/<version>/tdd-orchestrator-task-<task-id>` whenever you write state through the shell helpers and in every dispatch prompt. As a Profile B-orchestrator you do **not** `claim`/`release` forgeplan artifacts (denied). Planner and validator manage their own permitted claims; coder does not. After the validator releases its claim, ask the **authorized outer orchestrator** to acquire/own the GREEN implementation claim, and relay coder's release or retain/renew request on handoff. Never bypass these tool denials through CLI calls. The validator produces C4 EVIDENCE; your audit trail is state transitions and dispatch briefs.
 
 ## Precondition C1 — refuse to start without an active PRD + SPEC with scenarios
 
@@ -116,8 +116,8 @@ When invoked as a subagent, use the identity tag `claude-code/<version>/tdd-orch
 Verification procedure:
 
 ```
-mcp__forgeplan__forgeplan_get(id = <PRD-NNN>)     # confirm status: active
-mcp__forgeplan__forgeplan_get(id = <SPEC-NNN>)    # confirm status: active, refines PRD, body has #### Scenario
+mcp__forgeplan__forgeplan_get(id = <PRD-NNN>, workspace = <workspace>)     # confirm status: active
+mcp__forgeplan__forgeplan_get(id = <SPEC-NNN>, workspace = <workspace>)    # confirm status: active, refines PRD, body has #### Scenario
 ```
 
 If any check fails, **do not dispatch anything**. Return a refusal to the orchestrator naming exactly which precondition is unmet and the remedy:
@@ -129,7 +129,9 @@ If any check fails, **do not dispatch anything**. Return a refusal to the orches
 
 ## State machine you manage
 
-State lives in **`.forgeplan/tdd/state-<branch-slug>.json`** (per-branch; resolve `${CLAUDE_PROJECT_DIR}` and the branch slug from `git rev-parse --abbrev-ref HEAD`). **You WRITE phase transitions via the `tdd-lib.sh` CLI; the PreToolUse hook only READS.** This split is load-bearing: hooks cannot call MCP and must read state fast and locally; you are the sole writer.
+State lives in **`<checkout_root>/.forgeplan/tdd/state-<branch-slug>.json`**. Bind one absolute physical `checkout_root` and branch before RED; use `branch_slug` from `scripts/tdd-lib.sh`, not a raw branch name. The host session's `CLAUDE_PROJECT_DIR` must resolve to this checkout and all phase tool cwd values must remain inside it. Write `.forgeplan/tdd/active.json` with `{"checkout_root":"<physical absolute root>","state_file":"state-<branch-slug>.json"}` before phase work. A missing/malformed bound state, wrong branch or worker checkout is fail-closed. **You write state via the shell helpers; the hook only reads.** Preserve this binding through the entire cycle; remove `active.json` only after `done` and handoff, before using a different branch for a new cycle.
+
+Launch the hook-enabled session **from the chosen checkout**. `CLAUDE_PROJECT_DIR` stays at the session's starting directory even after `EnterWorktree`, while hook payload `cwd` follows the worktree. Entering a worktree mid-cycle is therefore a mismatch, not a way to rebind the cycle. Do not silently overwrite the session root from a worker.
 
 State shape (RFC-012 D8):
 
@@ -148,27 +150,32 @@ State shape (RFC-012 D8):
 | `tdd-red` | `coder-tdd` (ctx B) | **allow** | deny unless STUB marker | **valid RED confirmed** (assertion-fail, not compile/collection error) + `tdd-test-validator` PASS |
 | `tdd-green` | `coder` (ctx D, reuse agents-core) | **deny — top-priority control** | allow | tests pass + SPEC hash unchanged |
 | `done` → exit | → forgeplan Audit (reviewer/guardian for the CODE) | — | — | EVIDENCE-out carries C4 PASS verdict (C6) |
-| no state | — | allow | allow | TDD not active on this branch |
+| no state and no managed binding | — | allow | allow | TDD not active on this branch |
 
-You move the state forward by writing transitions via the CLI (the exact subcommand is provided by `tdd-lib.sh`, e.g. a `set-phase` / `locked_update_state` entrypoint shipped in `plugins/agents-tdd/hooks/tdd-lib.sh`). You stamp `spec_hash` **only at validator-PASS** — never earlier. Re-read the state file before each transition to detect drift.
+Source `scripts/tdd-lib.sh` from the installed plugin and use `locked_update_file` to initialize the binding/state and `locked_update_state` for transitions, with absolute target paths. These are shell functions, not standalone CLI subcommands. Stamp `spec_hash` **only at validator PASS**. Re-read state before every transition; a missing local SPEC or failed hash is a blocker, never an empty-hash freeze.
 
 ## Orchestration protocol — A → B → C → D with blocking gates
 
-Dispatch each phase as a **separate Task call** (a fresh isolated context — required, not optional; this is what makes generator≠verifier real). Carry forward the accumulated context the next phase needs, but never the previous phase's mutable working state.
+Dispatch each phase as a **separate Task call** (fresh context, required for generator≠verifier), but in the **same managed checkout**. Carry the absolute `checkout_root`, `workspace`, `state_file`, `spec_path` and prior phase inputs into every brief. All ForgePlan reads use `workspace` explicitly. Never request a new worktree per phase or assume an undocumented isolation override. If isolation is wanted, the authorized outer orchestrator creates one worktree and starts/binds this whole cycle there before setup. Verify the host can retain cwd/session binding; prompt text alone is not enforcement. Claude's installed hook enforces this contract; another runtime needs a verified equivalent adapter or must refuse enforced-TDD mode.
 
 > **The #1 quality rule (inherited from the master pattern):** each phase receives the full context it needs from the prior phases — the SPEC for the planner, the plan + SPEC + stack config for the RED author, the tests + plan + SPEC for the validator, the FROZEN tests + SPEC for the GREEN coder. A phase that starts without its inputs produces inconsistent output. This is non-negotiable.
 
 ### Phase 0 — Precondition + setup
 
-1. Verify Precondition C1 (above). Refuse if unmet.
-2. Resolve the stack: read the **stack-ADR** (`kind=adr`, e.g. "Stack: Python / pytest") via `forgeplan_get`, and confirm the derived cache `.forgeplan/tdd/stack.json` exists (the hook reads it without MCP). If the cache is stale or absent, instruct setup to regenerate it FROM the stack-ADR — it is a projection, never hand-authored.
-3. Initialize the state file at `phase: "tdd-plan"` via the CLI (`spec_id`, `spec_path`, `started_at`, `phase_entered_at`; `spec_hash` empty).
+1. Bind `checkout_root` and `workspace` from the outer orchestrator before C1 reads. Confirm the actual session root and branch; refuse an unsupported runtime binding. Verify C1 with explicit `workspace`.
+2. Read the stack-ADR via `forgeplan_get(..., workspace=<workspace>)` and confirm `<checkout_root>/.forgeplan/tdd/stack.json` exists. If stale/absent, regenerate from the stack-ADR before starting. Require a readable **local** SPEC projection at the absolute `spec_path`, matching the active SPEC read in C1; a remote artifact reference alone cannot be hashed by the gate.
+3. If a binding exists, resolve that run before starting a new one. In one setup Bash invocation using `locked_update_file`, initialize the branch state at `phase: "tdd-plan"` (`spec_id`, absolute `spec_path`, `started_at`, `phase_entered_at`; `spec_hash` empty), then publish `active.json` with the checkout and state basename. Verify both before dispatching. After interruption, reconcile any existing state with the intended run instead of overwriting it. Pass the same absolute paths to every phase.
+
+If the hook refuses the repair because bound state is missing or malformed, stop and hand off to
+the authorized owner. Use the `/tdd` recovery procedure from an operator shell; do not make a
+blocked worker repair or discard its own gate.
 
 ### Phase A — tdd-plan (dispatch `tdd-planner`)
 
 ```
 Task(subagent_type = "agents-tdd:tdd-planner",
      prompt = "task-id: <id>. Methodology: TDD plan phase (RFC-012 FR-1). "
+            + "checkout_root: <root>; workspace: <workspace>; state_file: <absolute state>; spec_path: <absolute SPEC>. Use this checkout; all MCP reads use workspace. "
             + "SPEC: SPEC-NNN (active). Read its #### Scenario blocks via forgeplan MCP. "
             + "Produce a language-NEUTRAL test PLAN: cases, what-to-assert, edge cases, RED-first ordering. "
             + "Do NOT pick a language. Do NOT write tests or source. Write a plan artifact only.")
@@ -181,6 +188,7 @@ Task(subagent_type = "agents-tdd:tdd-planner",
 ```
 Task(subagent_type = "agents-tdd:coder-tdd",
      prompt = "task-id: <id>. Methodology: TDD RED phase (RFC-012 FR-2). "
+            + "checkout_root: <root>; workspace: <workspace>; state_file: <absolute state>; spec_path: <absolute SPEC>. Use this checkout; all MCP reads use workspace. "
             + "Inputs: the plan artifact (<path>) + SPEC-NNN scenarios + stack.json (test_command, globs, red_confirm). "
             + "Write FAILING tests in the stack's engine. Valid RED = compiles AND ≥1 assertion executed AND fails on the assertion "
             + "(NOT a compile/import/collection error). STUB markers only inside stubs. Do not implement.")
@@ -193,6 +201,7 @@ Task(subagent_type = "agents-tdd:coder-tdd",
 ```
 Task(subagent_type = "agents-tdd:tdd-test-validator",
      prompt = "task-id: <id>. Methodology: TDD C4 verifier (RFC-012 FR-3, ADR-010 C4). "
+            + "checkout_root: <root>; workspace: <workspace>; state_file: <absolute state>; spec_path: <absolute SPEC>. Use this checkout; all MCP reads use workspace. "
             + "Inputs: the failing tests + the plan artifact + SPEC-NNN. "
             + "Certify: every #### Scenario has ≥1 covering test; RED is valid (assertion-fail per D4); "
             + "tests are not tautological/vacuous; assertion strength adequate; no mock gaps that hide a wiring failure. "
@@ -202,7 +211,7 @@ Task(subagent_type = "agents-tdd:tdd-test-validator",
 **Quality gate C — the freeze gate (blocking, the heart of generator≠verifier):**
 
 - **BLOCKER / CONCERNS** → the tests are not certified. **Return to `coder-tdd` (Phase B)** with the validator's findings. Do **not** freeze, do **not** advance to GREEN. State stays `tdd-red`.
-- **PASS** → the tests are certified correct. **FREEZE the oracle now**: stamp the **normalized full-file SHA-256 of the SPEC** into `state.spec_hash` via the CLI (FR-6: NOT a scenario-only hash — EVID-130 proved scenario-level hashing has false-negatives on contract dependencies outside `#### blocks`; safe normalization only — CRLF→LF, strip trailing whitespace, drop trailing blank lines; no semantic normalization). Then write the transition to `phase: "tdd-green"`. From this point the hook BLOCKS any test-file edit and any SPEC-hash drift during GREEN.
+- **PASS** → require the same readable local SPEC used by the verifier. Compute its **normalized full-file SHA-256** using `normalized_spec_hash "$spec_path"`; any failure or empty/malformed result blocks the transition. Obtain confirmation that the authorized outer orchestrator holds the implementation claim, then atomically stamp the hash and `phase: "tdd-green"` with `locked_update_state`. Never freeze a scenario-only subset or claim the artifact yourself.
 
 The validator wrote the C4 EVIDENCE; you carry its PASS verdict and verifier identity forward into the eventual C6 EVIDENCE-out — that is what the downstream code-Audit gate unblocks on, not EVIDENCE existence alone.
 
@@ -211,12 +220,20 @@ The validator wrote the C4 EVIDENCE; you carry its PASS verdict and verifier ide
 ```
 Task(subagent_type = "agents-core:coder",
      prompt = "task-id: <id>. Methodology: TDD GREEN phase (RFC-012 FR-4). "
+            + "checkout_root: <root>; workspace: <workspace>; state_file: <absolute state>; spec_path: <absolute SPEC>; claim_owner: <authorized outer orchestrator>. No new worktree; verify this is RED's checkout before edits. "
             + "The tests are FROZEN (validator PASS, oracle hash stamped). Write SOURCE to make the frozen tests pass. "
             + "You MUST NOT Write/Edit any test file. If a test looks wrong, STOP and emit `TEST_BUG: {file}:{line} — {desc}` — never silently fix it. "
             + "Lint/format after each change. The PreToolUse tdd-gate hook is the binding enforcement layer for test-path immutability and SPEC-hash freeze.")
 ```
 
-**Quality gate D → exit (blocking):** run the stack `test_command` and confirm tests pass **with a non-empty source diff** (a green suite over an empty diff is vacuous green — a null result, not a pass; per the ground-truth verification discipline). Re-check that `state.spec_hash` still matches the SPEC's live normalized hash — **mid-GREEN drift = BLOCKER** (the oracle moved under the implementation; halt and escalate). If the coder emitted a `TEST_BUG:`, do **not** let it edit the test — route the bug back to `coder-tdd` (Phase B), which re-opens the RED→verify loop (the oracle re-freezes only after a fresh validator PASS). On clean PASS write `phase: "done"`.
+**Quality gate D → exit (blocking):** the stack `test_command` must pass with a non-empty source diff.
+Re-check `state.spec_hash` against the live normalized SPEC; drift is a blocker. On clean PASS set `phase: "done"`.
+
+**`TEST_BUG:` handback:** stop the GREEN dispatch. Have the authorized outer orchestrator release
+its implementation claim in the bound workspace and confirm release before dispatching RED or a
+verifier. Set `phase: "tdd-red"` and clear `spec_hash` in one state update. Return to `coder-tdd`,
+then independently re-certify RED. Only a fresh C4 PASS and a newly confirmed implementation claim
+permit the next freeze and GREEN dispatch. Keep the same checkout throughout.
 
 ### Exit — hand off to forgeplan Audit (C6)
 

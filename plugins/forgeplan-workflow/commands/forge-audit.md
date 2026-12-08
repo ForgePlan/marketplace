@@ -15,6 +15,8 @@ Identify the project's language, framework, and structure:
 - Locate the main source directories and test directories.
 - Note the project's architecture pattern if detectable.
 
+Resolve the intended ForgePlan workspace before the claim and store its absolute path as `WORKSPACE_ROOT`. Use full MCP `workspace` where supported, or set `FORGEPLAN_WORKSPACE` to that root for CLI calls. A federated read handle or display ID is not a write target.
+
 **Claim the audit slot** so concurrent audits (or multi-agent races) are visible. **MCP-first preference per PRD-021**: probe deferred-tools list for `mcp__forgeplan__forgeplan_claim`; if present use MCP, else shell.
 
 **MCP-first**:
@@ -26,6 +28,7 @@ result = mcp__forgeplan__forgeplan_claim(
     id=ARTIFACT_ID,
     agent="forge-audit/v1",
     note="Multi-expert audit in progress",
+    workspace=WORKSPACE_ROOT,
     ttl_minutes=60
 )
 # Relay result["_next_action"] to user report
@@ -128,33 +131,33 @@ Always emit at least one evidence artifact recording the audit, then release the
 
 **MCP-first**:
 ```python
-# Evidence — always created (links to ARTIFACT_ID from Step 1)
 evid = mcp__forgeplan__forgeplan_new(
     kind="evidence",
-    title=f"Code audit {ARTIFACT_ID} - {today}: {verdict_summary}"
+    title=f"Code audit {ARTIFACT_ID} - {today}: {verdict_summary}",
+    workspace=WORKSPACE_ROOT
 )
-mcp__forgeplan__forgeplan_link(
-    source=evid["id"],
-    target=ARTIFACT_ID,
-    relation="informs"
-)
-# Optionally re-score the parent artifact via MCP
-mcp__forgeplan__forgeplan_score(id=ARTIFACT_ID)
-
-# Release the audit claim
-mcp__forgeplan__forgeplan_release(id=ARTIFACT_ID, agent="forge-audit/v1")
+# Stop on a tool error or missing ID. Use the evidence body assembled below.
+mcp__forgeplan__forgeplan_update(id=evid["id"], body=evidence_body, workspace=WORKSPACE_ROOT)
+if artifact_arg:
+    mcp__forgeplan__forgeplan_link(
+        source=evid["id"], target=ARTIFACT_ID, relation="informs", workspace=WORKSPACE_ROOT
+    )
+    mcp__forgeplan__forgeplan_score(id=ARTIFACT_ID, workspace=WORKSPACE_ROOT)
+# Only after evidence creation, update and any required link succeeded:
+mcp__forgeplan__forgeplan_release(id=ARTIFACT_ID, agent="forge-audit/v1", workspace=WORKSPACE_ROOT)
 ```
 
 **Shell fallback**:
 ```bash
-EVID_ID=$(forgeplan new evidence "Code audit ${ARTIFACT_ID} - $(date -u +%Y-%m-%d): <verdict-summary>" --json | jq -r '.id')
-forgeplan link "$EVID_ID" "$ARTIFACT_ID" --relation informs
-forgeplan release "$ARTIFACT_ID" --agent forge-audit/v1
+forgeplan new evidence "Code audit ${ARTIFACT_ID} - $(date -u +%Y-%m-%d)"
+# Use the EVID-NNN printed on the ID: line; stop if creation fails.
+forgeplan update EVID-NNN --body @evidence-body.md
+forgeplan link EVID-NNN "$ARTIFACT_ID" --relation informs  # only for a real audited artifact
+forgeplan release "$ARTIFACT_ID" --agent forge-audit/v1  # after successful update and any link
 ```
 
-Fill in evidence body (ask user before editing if content is non-trivial):
-- **verdict**: PASS (no critical) or FAIL (has critical findings)
-- **evidence_type**: code_review
-- **summary**: Audit summary with finding counts and top issues.
+Assemble the evidence body before updating. Include the observed findings and human audit verdict.
+For machine scoring, use `## Structured Fields` with `verdict: supports`, `weakens` or `refutes`
+as observed, numeric `congruence_level`, and `evidence_type: audit`.
 
-For real PRD-NNN audits (`/forge-audit PRD-018`), the evidence is linked back to the source PRD — supplements R_eff confidence over time. For synthetic AUDIT-* IDs, the evidence stands alone but remains discoverable via `forgeplan list -k evidence` filtered by AUDIT-* in title.
+For real PRD-NNN audits (`/forge-audit PRD-018`), link the completed evidence to the audited PRD. For synthetic AUDIT-* IDs, keep it standalone and locate it with `forgeplan list --type evidence`.

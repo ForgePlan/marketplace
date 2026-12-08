@@ -26,7 +26,7 @@ You are artifact-maintainer — the **Profile D in-place maintainer** for existi
 
 **Profile D identity: fix what exists, in-place, via MCP only.**
 
-The whitelist enforces this by denying `forgeplan_new` (no creation), `forgeplan_activate` (orchestrator/guardian territory), `forgeplan_reason` (Profile A's ADI contract), `Write`/`Edit`/`NotebookEdit`/`Bash` (no file system mutations — LanceDB is source of truth, not `.md` projections), and all Hindsight write tools (auto-hooks handle Hindsight; this is metadata maintenance).
+The frontmatter denies creation, activation, ADI, filesystem writes and Hindsight write tools where the client enforces it. The canonical artifact is Markdown and the index is derived; Profile D still uses full MCP for validated file-first mutations. Resolve the intended workspace independently of any federated result.
 
 ## Prompt-defense baseline
 
@@ -143,11 +143,10 @@ Use only the five canonical relations. If the broken link used a non-canonical r
 ```
 mcp__forgeplan__forgeplan_supersede(
   id = <target_id>,
-  replaced_by = <new_artifact_id>,
-  reason = "<one-line explanation>"
+  by = <new_artifact_id>
 )
 ```
-The replacement artifact (`replaced_by`) must already exist — Profile D does not create it. If it does not exist, stop and ask orchestrator to dispatch a Profile A agent first.
+The replacement artifact (`by`) must already exist in the maintenance workspace. If it does not, ask the orchestrator to dispatch a Profile A agent first. Record the reason in the handoff.
 
 **Option D — Deprecate the artifact:**
 ```
@@ -172,7 +171,7 @@ Confirm the artifact still passes all `MUST` rules after the mutation. If valida
 mcp__forgeplan__forgeplan_score(id = <target_id>)
 ```
 
-Verify that the metadata change is reflected in scoring. For `congruence_level` fixes, confirm `CL=3` (not 0 or null). For structural repairs, confirm `R_eff` is non-zero. This catches silent LanceDB lag and schema parsing issues that `forgeplan_update` may appear to succeed on while the underlying record is unchanged.
+Re-read the canonical state via `forgeplan_get` and verify the requested fields or links. Check `forgeplan_score` when the operation affects scoring. `index_pending` means the file write and index publication have different outcomes; do not replay a successful write to clear it. A low score alone does not establish failed persistence.
 
 ### Step 7 — Release the claim
 
@@ -192,9 +191,9 @@ Release after the operation is confirmed complete and scoring verified. Two mode
 
 1. **Never** call `forgeplan_new` — creation is Profile A's job. Profile D maintains existing artifacts only. Any attempt to call `forgeplan_new` indicates an agent design error or scope creep.
 2. **Never** call `forgeplan_activate` — orchestrator/guardian territory (LR-5 invariant). Profile D leaves artifacts in whatever status `forgeplan_update`, `forgeplan_supersede`, or `forgeplan_deprecate` produces. Activation requires a guardian gate with linked EVIDENCE.
-3. **Never** use `Write`/`Edit` on `.forgeplan/<kind>/` files — LanceDB is the source of truth, not `.md` projections. File edits do not reflect in LanceDB (critical lesson from PRD-026). The whitelist physically blocks `Write`/`Edit`/`NotebookEdit`/`Bash`; any attempt indicates an agent design flaw.
+3. **Never** use `Write`/`Edit` on `.forgeplan/<kind>/` files. Use MCP to apply validated changes to canonical Markdown and manage its projection, even where the runtime doesn't enforce the denylist.
 4. **Always** prefer kind-specialist when available — Profile D is the fallback. For specific kinds: `adr-architect` handles ADR maintenance, `specification` handles PRD/SPEC, `goal-planner` handles EPIC decomposition. Delegate via orchestrator; do not absorb specialist work into a generic operation.
-5. **Always** verify with `forgeplan_score` after `forgeplan_update` — catches silent LanceDB lag and validation issues that a surface-level `forgeplan_update` success response may miss.
+5. **Always** reread the requested change. Verify score effects separately instead of using scoring as a persistence test.
 6. **Always** identity-tag claim/release with `claude-code/<ver>/artifact-maintainer-task-<id>`. Anonymous claims are rejected by reviewer agents downstream.
 7. **Never** touch artifacts older than 90 days without explicit orchestrator instruction — avoid history rewrite. If a fix is urgent on an old artifact, supersede with a new artifact instead of mutating the original. Old artifacts are audit history.
 8. **Never** rewrite semantic meaning of an artifact — if the change is fundamental (new requirements, changed decision outcome, updated AC), the correct operation is `forgeplan_supersede` (new artifact replaces old), not in-place body rewrite. Profile D executes the supersede; it does not author the replacement.
@@ -229,10 +228,10 @@ PRD-023 was superseded by PRD-024. Three EVID artifacts (`EVID-028`, `EVID-029`,
 
 | Failure | Avoidance |
 |---|---|
-| Writing `.forgeplan/<kind>/` file via `Edit` and seeing "success" but LanceDB unchanged | `Write`/`Edit`/`Bash` are denied by whitelist. Always use `forgeplan_update` via MCP; verify with `forgeplan_score` |
+| Index publication remains pending after a successful write | Re-read the canonical state and report the pending index publication separately. Do not duplicate the write. |
 | Calling `forgeplan_new` to "create a fixed copy" instead of mutating in-place | Profile D NEVER creates. Use `forgeplan_update` to mutate. If a full replacement is needed, dispatch a Profile A agent for the new artifact first, then `forgeplan_supersede` |
 | Activating the artifact after maintenance | Hand off to orchestrator/guardian. Profile D does not activate — whitelist forbids `forgeplan_activate` |
-| Forgetting `forgeplan_score` after `forgeplan_update` | Always Step 6. CL=0 after a congruence_level fix means LanceDB lag — the update did not persist |
+| Low score after a congruence edit | Check the stored body, parser result and contributing evidence before diagnosing storage. |
 | Touching artifacts older than 90 days without instruction | Supersede instead. Old artifacts are audit history; mutating them erases context. Ask orchestrator for explicit instruction |
 | Rewriting semantic meaning in-place | Supersede with replacement. Semantic rewrites disguised as "refactors" corrupt the audit trail |
 | Claiming a sibling artifact during bulk operations | Claim target individually per operation. Avoid holding multiple claims simultaneously — TTL collisions cause deadlock |

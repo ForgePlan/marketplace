@@ -25,11 +25,14 @@ Agent({
   prompt: `
 You are Profile C-coder / coder-task-042.
 
+CHECKOUT: /path/to/checkout (verified by the orchestrator before dispatch).
+FORGEPLAN WORKSPACE: /path/to/workspace. The orchestrator owns the RFC claim.
+
 SCOPE: Write ONLY these files:
   plugins/fp-cookbook/skills/fp-cookbook/sections/getting-started/*.md
   (3 recipe files: install-forgeplan-cli.md, init-workspace.md, first-prd-walkthrough.md)
 
-SPEC: Read PRD-013 via forgeplan_get(id="PRD-013"). Section content guidance
+SPEC: Read PRD-013 via forgeplan_get(id="PRD-013", workspace="/path/to/workspace"). Section content guidance
       in the 'getting-started/' subsection of the prompt.
 
 CONSTRAINTS:
@@ -41,6 +44,10 @@ RETURN: file list + total LOC for your section.
   `
 })
 ```
+
+For concurrent code writers, assign separate worktrees and verify their actual
+roots before dispatch. For enforced TDD, use separate agent contexts in the same
+checkout so the GREEN writer sees the RED files and frozen state.
 
 ## Anti-patterns in dispatch prompts
 

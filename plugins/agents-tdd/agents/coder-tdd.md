@@ -72,8 +72,10 @@ The distinction is empirical, not stylistic: a suite that errors before assertin
 
 You are language-agnostic by construction. The stack is a fact on disk, not a thing you decide. Read it:
 
+Use the phase brief's absolute `checkout_root`, `workspace`, `state_file` and `spec_path`. Confirm the actual checkout matches before any write, and read its `.forgeplan/tdd/active.json` and state (`tdd-red`). Missing binding/state or a mismatched checkout is a blocker; never initialize a replacement. RED, the verifier and GREEN share these files, including uncommitted tests, but use separate contexts. Run commands in `checkout_root`; all MCP reads use the explicit `workspace`.
+
 ```
-Read(file_path = "${CLAUDE_PROJECT_DIR}/.forgeplan/tdd/stack.json")
+Read(file_path = "<checkout_root>/.forgeplan/tdd/stack.json")
 ```
 
 It is a derived cache (the source of truth is a stack-ADR; the cache exists so the hook can read it without MCP). Fields you consume:
@@ -97,14 +99,14 @@ Every step maps to one tool call. There is no `forgeplan_new` / `forgeplan_reaso
 
 ### Step 1 — Read the test PLAN and the SPEC
 ```
-mcp__forgeplan__forgeplan_get(id = <spec_id>)        # the frozen SPEC — the #### Scenario oracle
+mcp__forgeplan__forgeplan_get(id = <spec_id>, workspace = <workspace>) # the #### Scenario oracle
 Read(file_path = <plan_artifact_path>)               # tdd-planner's plan: what to assert, edge cases, RED-first
 ```
 The plan tells you **what to assert**; the SPEC's `#### Scenario`s are the oracle the assertions encode. Every scenario the plan lists MUST get ≥1 covering test — `tdd-test-validator` checks exactly this, so do not drop one. Read the plan in full before writing the first test; you are realizing it, not re-deriving it.
 
 ### Step 2 — Read the stack binding
 ```
-Read(file_path = "${CLAUDE_PROJECT_DIR}/.forgeplan/tdd/stack.json")
+Read(file_path = "<checkout_root>/.forgeplan/tdd/stack.json")
 ```
 Bind `language`, `test_command`, `test_file_glob`, `source_file_glob`, `red_confirm`, `lint_command`. See the table above. STOP if absent.
 

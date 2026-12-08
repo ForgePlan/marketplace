@@ -265,14 +265,11 @@ Hooks stay dumb-but-unbypassable; judgment goes to the independent reviewer.
   narrowly: a separate dispatch with no shared mutable working state with the producer.
 - **Gate chains stay serial.** A generator and its verifier are **never** run concurrently;
   ordering is encoded as `blockedBy`, never implied by dispatch order.
-- **Worktree isolation works, and it is not coder-only** — standalone subagents, Workflow runs,
-  and AgentTeams teammates all receive isolated worktrees (verified with 14 of them in a live
-  project). Only the `isolation: worktree` frontmatter *declaration* is coder-specific.
-- **But isolation differs by writer kind.** Concurrent **code** writers each get a worktree.
-  **Doc** writers run without one, on-branch: a doc writer dispatched into an isolated worktree
-  writes off the working branch, and the change silently fails to land where the orchestrator
-  expects it. Doc writers stay race-free through strict file ownership: the writer edits, **the
-  orchestrator** stages and commits.
+- **Choose the checkout explicitly.** Concurrent code writers need separate verified worktrees;
+  start them there or request isolation at dispatch where supported. The shared `coder` does not
+  create a new worktree by default. Write stages of an enforced-TDD cycle share one checkout.
+- **Doc writers stay on the working branch.** Give each writer distinct files; the orchestrator
+  integrates the result. A writer in a different worktree would leave changes outside that branch.
 - **Strict file ownership.** Parallel fan-out is safe only where the work is file-disjoint. If two
   units would touch one file they are not siblings — sequence them with `blockedBy`.
 - **Step 9c: filesystem verification after every claim.** After every C-coder dispatch claiming

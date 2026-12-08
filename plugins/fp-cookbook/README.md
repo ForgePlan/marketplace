@@ -33,4 +33,4 @@ The skill router will load only the relevant recipe (~50 lines), not the full co
 
 ## Version
 
-1.2.1 — Implements PRD-013; the `polyglot` section (09) covers Rust+Go+TypeScript+Python monorepos.
+See [the plugin manifest](.claude-plugin/plugin.json) for the published version. The CLI/MCP quick reference distinguishes local operations from opt-in Constellation reads.

@@ -25,7 +25,7 @@ Russian acceptable in commit body and this file when it adds clarity.
 - **Destructive git** (`push --force`, `reset --hard`, branch/tag deletion, `rebase -i` on shared history) — only after explicit confirmation in the current session.
 - **No secrets in git** — `.env`, tokens, API keys, certificates. Run `git status` before `git add` and confirm no sensitive files staged. Specifically: `.forgeplan/config.yaml` is tracked but must use `api_key_env: VAR_NAME`, never literal `api_key: "sk-..."`. If a literal key landed in any commit: rewrite, **revoke the leaked key**, force-push only the fix commit (with confirmation).
 - **No bypass of branch protection** — `main` (and `dev` if used) merges only via PR. No direct push.
-- **No `forgeplan` artifact direct edits** — `.forgeplan/{prds,rfcs,adrs,specs,epics,evidence,problems,solutions,refresh,notes,memory}/*.md` and `.forgeplan/state/*.yaml` are managed by the CLI/MCP only. Direct `Edit`/`Write`/`sed` desyncs the LanceDB index, the state machine, and the canonical body. Use `forgeplan update`/`new`/`link`/`activate`/`deprecate` (or `mcp__forgeplan__forgeplan_*` MCP tools). Recovery: `forgeplan_update id=<ID> body=<full new body>` (idempotent) or `forgeplan scan-import` rebuilds LanceDB from markdown. Direct edit is OK only for non-forgeplan markdown (READMEs, this CLAUDE.md, src code).
+- **Manage ForgePlan artifacts via the CLI or full MCP** — `.forgeplan/` Markdown is canonical; indexes are derived. Use `forgeplan update`, `new`, `link` and lifecycle tools for validated changes. Don't edit artifacts or lifecycle state directly. Don't use `scan-import` to rebuild an index; that command imports documents as artifacts.
 - **No long/expensive operations** (deploy, DB migrations, mass network/LLM calls, package publish) without explicit confirmation.
 {{IF_PUBLIC_PACKAGE}}- **No `{{PUBLISH_CMD}}` without confirmation** — this is a published package; releases go through changelog/version flow. Once published, a version cannot be deleted (only deprecated).
 {{/IF_PUBLIC_PACKAGE}}
@@ -395,10 +395,7 @@ If any step fails, fix it. Don't `--no-verify` the pre-commit hook.
 ## Storage layout
 
 `.forgeplan/` mixes tracked artifacts (the source of truth) with derived /
-runtime state. Get this right or risk leaking API keys / generating merge
-conflicts on every PR. Full setup contract:
-[`guides/FORGEPLAN-SETUP.md`](../bootstrap/resources/guides/FORGEPLAN-SETUP.md)
-(in the plugin source — open via `Read` for the complete reference).
+runtime state. See the [ForgePlan setup guide](https://github.com/ForgePlan/marketplace/blob/main/plugins/fpl-skills/skills/bootstrap/resources/guides/FORGEPLAN-SETUP.md) for what to track.
 
 ```
 .forgeplan/                      ← managed by CLI/MCP, mostly tracked
@@ -417,7 +414,7 @@ conflicts on every PR. Full setup contract:
 ├── config.yaml                  ← TRACKED — project config (uses api_key_env, never literal keys)
 ├── .gitignore                   ← TRACKED — lists what NOT to track
 │
-├── lance/                       ← ❌ gitignored — LanceDB vector index (rebuild via `forgeplan scan-import`)
+├── lance/                       ← ❌ gitignored — derived index, not canonical data
 ├── .fastembed_cache/            ← ❌ gitignored — legacy model cache (see note)
 ├── logs/                        ← ❌ gitignored — local audit/ops logs
 ├── .lock                        ← ❌ gitignored — runtime mutex
@@ -477,12 +474,14 @@ Priority: env > config.yaml > built-in default.
 ```bash
 git clone <repo>
 cd <repo>
-forgeplan init -y                    # creates lance/, .fastembed_cache/, etc.
-forgeplan scan-import                # rebuilds vector index from markdown
-# load .env if you have one:
-set -a && source .env && set +a      # or `direnv allow` if direnv is configured
-forgeplan health                     # verify clean state
+forgeplan health
 ```
+
+If a new repository has no workspace, initialize it deliberately. For an existing
+workspace, keep its config and Markdown: don't reinitialize or import on clone.
+On 0.39.1 ordinary reads reconcile applicable local indexes. Use the installed
+CLI's maintenance guidance if a rebuild is needed, and keep only one index writer.
+Git-snapshot views of a Constellation can see only the artifacts committed to each source.
 
 ---
 

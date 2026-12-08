@@ -1,6 +1,6 @@
 # agents-tdd
 
-Enforced test-driven development as a first-class methodology: a master orchestrator plus RED/GREEN/verify phase agents, backed by a fail-closed PreToolUse gate that makes "tests are frozen before code, and the implementer cannot edit them" a structural guarantee — not a prompt.
+Enforced test-driven development: a master orchestrator plus RED/GREEN/verify phase agents, backed by a fail-closed Claude PreToolUse gate. Independent contexts share one explicitly bound checkout so GREEN sees the same tests and frozen SPEC the verifier certified.
 
 This pack is the **first concrete instance of the AD/AID-PDLC sub-cycle contract** (ADR-010) — the reusable shape every forgeplan methodology (BMAD / SPARC / RIPER / DDD / TDD) follows. The TDD build mandate is RFC-012.
 
@@ -26,7 +26,7 @@ For how the TDD sub-cycle sits inside the full pipeline, see the [Process Refere
 [C6 exit]  EVIDENCE-out carries the validator PASS verdict -> forgeplan Audit -> Activate
 ```
 
-The work product of each phase is produced in a **separate isolated context** (generator ≠ verifier, ADR-009): the agent that writes the tests never certifies them, and the agent that writes the code can never edit the tests.
+Each phase uses a **separate context** (generator ≠ verifier, ADR-009) in the **same managed checkout**. The test author never certifies its own tests. The GREEN coder must not edit tests; the installed hook denies classified test writes.
 
 ## Agents (4)
 
@@ -41,6 +41,8 @@ Legend: ⚙ = forgeplan-aware (B2 paradigm — see [AGENT-AUTHORING-GUIDE.md](..
 
 The GREEN phase reuses **`agents-core:coder`** (Profile C-coder) — it is not duplicated here. `agents-core:coder` carries a TDD GREEN-phase discipline section (never edit tests; emit `TEST_BUG:` instead).
 
+Choose the checkout before starting the hook-enabled session. Isolation remains optional: create one worktree for the whole cycle, then launch there. Do not use a new worktree for GREEN or call `EnterWorktree` midway; `CLAUDE_PROJECT_DIR` remains the session's original root. Every phase receives absolute `checkout_root`, `workspace`, `state_file` and local `spec_path`. Coder no longer has automatic worktree isolation. Its claim stays with the authorized outer orchestrator; no tool grants are broadened.
+
 ## Enforcement (the gate)
 
 `hooks/tdd-gate.sh` is a fail-closed PreToolUse hook (registered in `hooks/hooks.json` for `Write|Edit|MultiEdit|Bash`). It reads the per-branch phase state and enforces:
@@ -49,11 +51,11 @@ The GREEN phase reuses **`agents-core:coder`** (Profile C-coder) — it is not d
 |-------|-----------|--------------|
 | `tdd-plan` | deny | deny |
 | `tdd-red` | allow | deny unless content carries a `STUB:TDD` marker |
-| `tdd-green` | **deny** (the #1 control — the implementer cannot edit the frozen tests) | allow, **unless** the SPEC's normalized hash drifted from the frozen oracle |
+| `tdd-green` | **deny** | allow only with a valid frozen hash and readable local SPEC whose normalized hash still matches |
 
-Block mechanism: `permissionDecision: deny` (fires before the permission check — unbypassable). Any unexpected condition (missing `jq`, unparseable stdin, corrupt state, missing hash tool, contradictory state) → `exit 2`, never a silent allow. Bash write-redirects (`echo > test.x`, `sed -i`, `tee`) are caught and classified the same as a direct edit.
+Block mechanism: `permissionDecision: deny` or fail-closed `exit 2`. Missing managed state, malformed binding, checkout/branch mismatch and missing oracle data cannot silently disable the gate. Direct file targets and recognized Bash write patterns are inspected; this is **not arbitrary-shell filesystem isolation**. Other runtimes need a verified equivalent adapter before claiming enforced TDD.
 
-The frozen oracle is a **normalized full-file SHA-256 of the SPEC** (not a scenario-level hash — see RFC-012 FR-6 / EVID-130), stamped when the validator PASSes and re-checked on every GREEN write.
+The oracle is a **normalized full-file SHA-256 of the SPEC** (not a scenario-only hash), stamped at validator PASS. GREEN direct writes require that local file to remain readable and unchanged; a remote artifact reference is not a substitute.
 
 ## Skill
 
@@ -64,24 +66,27 @@ The frozen oracle is a **normalized full-file SHA-256 of the SPEC** (not a scena
 | File | Role |
 |------|------|
 | `.forgeplan/tdd/stack.json` | Per-project language binding (derived from a stack-ADR): `test_command`, `test_file_glob`, `source_file_glob`, `red_confirm`, `lint_command`. The hook reads this; one `coder-tdd` is parameterized by it rather than N per-language agents. |
-| `.forgeplan/tdd/state-<branch>.json` | Per-branch phase state. The orchestrator writes it via the `tdd-lib.sh` CLI; the hook only reads. |
+| `.forgeplan/tdd/state-<branch>.json` | Per-branch phase state. The orchestrator uses the `tdd-lib.sh` shell helpers; the hook reads it. |
+| `.forgeplan/tdd/active.json` | Managed checkout root and state basename, initialized together with state before dispatch. Missing pointed state fails closed. Remove the binding only after `done` and handoff, before changing branches; retain branch state. |
 
 ## Usage
 
+Start the hook-enabled session from the chosen checkout, then dispatch the master:
+
 ```
-Task({ subagent_type: "tdd-orchestrator", prompt: "Drive SPEC-NNN through the TDD cycle" })
-Task({ subagent_type: "tdd-planner", prompt: "Plan the tests for SPEC-NNN scenarios" })
-Task({ subagent_type: "coder-tdd", prompt: "Write the failing tests from the plan" })
-Task({ subagent_type: "tdd-test-validator", prompt: "Certify the RED tests before GREEN" })
+Task({ subagent_type: "agents-tdd:tdd-orchestrator",
+       prompt: "Drive SPEC-NNN through TDD. checkout_root: <absolute physical root>; workspace: <absolute ForgePlan workspace>; spec_path: <absolute local SPEC>. Keep all phases in this checkout; request the authorized outer orchestrator's GREEN claim after C4." })
 ```
+
+The master initializes the managed binding/state in one setup invocation and passes their absolute
+paths to each phase. See `/tdd` for the full dispatch and failure contract.
 
 Or route through `smith`: a "TDD-first feature" context (routing-map row) dispatches this sequence.
 
-## Version history
+## Versions
 
-- **v0.1.0** (current) — initial build (RFC-012). Master + 3 phase agents + `/tdd` skill + fail-closed gate + `tdd-lib.sh` + normalized full-file SPEC-hash freeze. First instance of the ADR-010 sub-cycle contract.
-
-For complete change history, see [`forgeplan-marketplace/CLAUDE.md`](../../CLAUDE.md).
+See the [plugin manifest](.claude-plugin/plugin.json) for the packaged version and the
+[changelog](CHANGELOG.md) for checkout and recovery changes.
 
 ## License
 

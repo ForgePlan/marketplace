@@ -190,7 +190,7 @@ Also a sub-profile of Profile B, but with a special role. Does not look for new 
 **What characterizes it**:
 - Denylist forbids ALL forgeplan mutations (`new`, `update`, `link`, `activate`, ...)
 - Receives an already-activated RFC via MCP as input
-- Works in `isolation: worktree` - a separate git worktree, so parallel coders do not step on each other
+- Uses the checkout assigned by the orchestrator. Concurrent code writers need separate verified worktrees; enforced TDD uses one checkout across phases. The orchestrator owns the RFC claim.
 - Limit: `maxTurns: 50`
 - When finished, writes "ALL CHECKS PASS" and **hands control back to the orchestrator**, which then dispatches a Profile B reviewer
 

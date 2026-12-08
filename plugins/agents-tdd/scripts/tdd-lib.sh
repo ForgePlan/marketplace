@@ -477,12 +477,12 @@ sha256_hash_file() {
 #
 # Usage:
 #   hash="$(normalized_spec_hash /path/to/SPEC-NNN.md)" || exit 2
-# Returns 1 if the file is missing or no SHA-256 tool is available.
+# Returns 1 if the file is missing, unreadable, or normalization fails.
 # Returns 2 if no SHA-256 tool is available (fail-closed for gate use).
 
 normalized_spec_hash() {
   local file="$1"
-  [ -f "$file" ] || return 1
+  [ -f "$file" ] && [ -r "$file" ] || return 1
 
   # Step 1: normalize (CRLF→LF, per-line rstrip, drop trailing blank lines).
   # Use awk — available on every POSIX system and bash-version-independent.
@@ -492,12 +492,7 @@ normalized_spec_hash() {
     last=NR
     while (last > 0 && lines[last] == "") last--
     for (i=1; i<=last; i++) print lines[i]
-  }' "$file" 2>/dev/null)"
-
-  if [ $? -ne 0 ] || [ -z "$normalized" ] && ! [ -s "$file" ]; then
-    # File is empty — hash the empty string
-    normalized=""
-  fi
+  }' "$file" 2>/dev/null)" || return 1
 
   # Step 2: hash the normalized content via available SHA-256 tool.
   # Pipe through the hash tool instead of hashing a temp file — no disk I/O
