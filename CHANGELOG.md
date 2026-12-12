@@ -11,6 +11,22 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 >
 > **Backfill (marketplace#250)**: entries v1.133.0 through v1.139.0 were written after the fact, each from the commit that carried its catalog bump. Where a change merged between two bumps and shipped without a version of its own, it is recorded under the release that first delivered it — the plugin cache is keyed on version, so an unbumped change reaches no user until the next bump.
 
+## [1.194.0] - 2026-12-12
+
+### Changed
+- **Marketplace v2.8.0:** `fpl-skills 2.5.0` sizes research and sprint teams by independent work and context needs. Workflows select tools for the current task without changing permissions or required reviews.
+- Updated English and Russian first-use and upgrade instructions for Claude Code and OMP.
+
+## [1.193.0] - 2026-12-12
+
+### Changed
+- **Marketplace v2.7.0:** agent handoffs are traceable when work is partial, while independent checks are preserved. Plugin releases: `fpl-skills 2.4.0`, `agents-pro 1.35.0`, `agents-sparc 1.11.0`, `agents-tdd 0.8.0`, `agents-bmad 0.9.0`, `agents-canvas 1.8.0`, and `dev-toolkit 1.11.0`.
+
+## [1.192.0] - 2026-12-12
+
+### Changed
+- **Marketplace v2.6.0:** workflow agents reuse verified context without bypassing review or activation. Plugin releases: `fpl-skills 2.3.0`, `forgeplan-workflow 1.26.0`, `agents-core 2.1.0`, `agents-pro 1.34.0`, and `agents-bmad 0.8.0`.
+
 ## [1.191.0] - 2026-12-08
 
 ### Security

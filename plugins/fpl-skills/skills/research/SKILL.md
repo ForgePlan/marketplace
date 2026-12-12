@@ -6,12 +6,10 @@ origin: forgeplan
 
 # Multi-Agent Deep Research
 
-Parallel scouting of a topic by multiple agents with non-overlapping domains.
-Each knowledge source is large and needs its own context window; splitting work
-keeps every agent under the limit while leaving room for thorough verification.
-
-Builds on [`team`](../team/SKILL.md) — all rules for Mode A/B, file ownership, and
-cleanup live there. This file holds the research recipe.
+Research question(s) by independent, non-overlapping slices chosen for this task.
+Delegate only when splitting materially improves coverage, parallelism, or independent
+verification; do simple factual lookups inline. Builds on [`team`](../team/SKILL.md)
+when coordination is warranted — all applicable team rules remain in force.
 
 ---
 
@@ -47,34 +45,37 @@ the current session.
 
 ---
 
-## Architecture: 5 agents, 5 domains
+## Architecture: task-dependent research slices
 
-| Agent | Searches | Does NOT touch |
+Choose slices from the sources and questions that actually matter; the following are
+examples, not a required roster or fixed count:
+
+| Possible slice | Searches | Does NOT touch |
 |---|---|---|
-| **code-researcher** | Source code: `src/`, `packages/`, `services/`, `apps/`, tests | Documentation, references, memory |
-| **doc-researcher** | RFCs, design docs, guides, ADRs, top-level READMEs | Source code, TODOs |
-| **status-researcher** | TODO files, project status docs, KNOWN-ISSUES, recently_completed | Source code, RFCs |
-| **reference-researcher** | `sources/`, `vendor/`, `examples/`, Context7 for external libs | Internal project code |
-| **knowledge-researcher** | Persistent memory (Hindsight/notes), `research/`, `docs/decisions/` | Source code, references |
+| **code** | Relevant implementation, tests, and behavior-affecting config | Docs, references, memory |
+| **docs** | RFCs, design docs, guides, ADRs, READMEs | Source code, TODOs |
+| **status** | TODOs, project status, known issues, recent completion notes | Source code, design docs |
+| **references** | Relevant examples, vendor/reference projects, external library docs | Internal implementation |
+| **knowledge** | Available project memory, research notes, decision records | Source code, references |
 
-If a source doesn't exist in the project (no `sources/`, no memory), skip the
-matching agent. **Don't invent** non-existent domains.
+Use only slices that have distinct useful sources and questions. Skip unavailable sources;
+do not invent domains. Merge small or overlapping slices, and add another only when it
+covers a genuinely independent question. A simple lookup or a question confined to one
+small source set is usually answered inline, without a team.
 
 ---
 
-## Lightweight mode (2–3 agents)
+## Lightweight mode and delegation
 
-For narrow or simple questions:
+For narrow questions, answer inline when the relevant source can be checked directly.
+If parallel work is useful, delegate only the independent slices needed; keep each
+assignment bounded and non-overlapping. Do not select a fixed number of agents based on
+scope labels or file-count thresholds.
 
-- Plain factual question ("where is X located?").
-- Single domain (only code OR only docs).
-- Expected scope <10 files.
-
-Use parallel `Task()` calls without `TeamCreate`. Selection rule:
-
-- **3+ agents** → MUST `TeamCreate` (Mode A).
-- **1–2 agents** → no team is fine.
-- **In doubt** → `TeamCreate` (overhead is minimal).
+Use the coordination mechanism required by [`team`](../team/SKILL.md) and the available
+runtime when coordination is warranted. An explicit user request to use a team remains
+in force even when the task seems simple; still keep the team proportional and assign
+independent slices. Preserve all required approval, verification, and review gates.
 
 ---
 
@@ -100,56 +101,46 @@ Keep source ID, returned relative path and version with each finding. Report err
 
 ### Step 1: Recall (quick memory check)
 
-If memory is available:
+If memory is available and permitted for this task, check it once for relevant context.
+Share only useful results with slices that need them.
 
-```
-memory_recall("$ARGUMENTS")
-```
+### Step 2: Classify — keywords + source slices
 
-Free, and often already holds part of the answer. Share the result with all teammates.
+Extract a few useful search terms when they help retrieval; do not force a keyword list
+for an obvious lookup. Identify which independent source slices are relevant and what
+question each will answer. Answer simple factual lookups inline; do not delegate merely
+to fill a roster.
 
-### Step 2: Classify — keywords + domain mapping
+### Step 3: Choose whether and how to delegate
 
-Extract 3–5 keywords:
-
-- "auth chain architecture" → `auth, chain, middleware, session, token`
-- "SSO SAML integration" → `sso, saml, oidc, connector, login`
-- "webhooks v2" → `webhook, event, notification, callback, realtime`
-
-Determine which of the 5 domains actually apply (no `sources/` → no reference-researcher).
-
-### Step 3: Spawn team
-
-`TeamCreate(team_name="research-{sanitized-topic}")` + up to 5 parallel `Agent(team_name=...)`
-calls in **one** message.
-
-Prompt templates are below. Each agent gets: topic, keywords, `memory_recall` result
-(if any), its scope, its output format.
+If independent slices justify delegation, assign each one a clear scope, explicit
+non-goals, relevant context, and a distinct output. Use the coordination required by
+the team contract when a team is warranted. Otherwise, research inline. Each worker
+receives only the topic, context, sources, and output format needed for its slice.
 
 ### Step 4: Synthesize
 
-When all agents return:
+When research is complete:
 
-1. Read all 5 reports.
-2. Cross-reference:
+1. Synthesize only the findings actually gathered; do not expect a fixed set of reports.
+2. Cross-reference applicable sources:
    - Source code vs TODOs (code is the source of truth).
    - RFCs vs implementation (note gaps).
-   - Our code vs reference implementations (compare patterns).
-   - Memory vs current state (update memory if stale).
+   - Internal implementation vs references, when relevant.
+   - Memory vs current state, when memory was used.
 3. Identify conflicts — where sources disagree.
-4. Synthesize into the final report.
+4. Distinguish checked facts, unavailable sources, and unresolved gaps.
+5. Synthesize the final report.
 
 ### Step 5: Deliver report
 
-Format is fixed (see below).
+Use the adaptable report outline below, including only relevant findings and sources.
 
-### Step 6: Save to memory
-
-If memory is available:
+If memory is available and permitted, retain a concise synthesis of the findings and gaps:
 
 ```
 memory_retain("# Research: {topic} — Summary (YYYY-MM-DD)
-Scope: 5-agent deep research
+Scope: {inline research or delegated independent slices}
 Key findings: ...
 Gaps: ...
 Recommendations: ...
@@ -158,13 +149,15 @@ Key files: ...")
 
 ### Step 7: Cleanup
 
-Shut down teammates → `TeamDelete()`.
+If you created a team, shut down only its teammates. Before `TeamDelete()`, ask the user
+and follow the team contract; do not delete a team inline or one you do not own. If you
+did not create a team, there is nothing to clean up.
 
 ---
 
-## Teammate prompt templates
+## Optional researcher prompt templates
 
-### Teammate 1: code-researcher (subagent_type: Explore)
+### Code-researcher (subagent_type: Explore)
 
 ```
 You are a SOURCE CODE research agent.
@@ -203,7 +196,7 @@ MEMORY CONTEXT: {$MEMORY_RECALL_RESULTS}
 | File | Lines | Relevance |
 ```
 
-### Teammate 2: doc-researcher (subagent_type: Explore)
+### Doc-researcher (subagent_type: Explore)
 
 ```
 You are a DOCS & DESIGN research agent.
@@ -240,7 +233,7 @@ TOPIC, KEYWORDS, MEMORY CONTEXT — same as above.
 - related bugs/issues with refs
 ```
 
-### Teammate 3: status-researcher (subagent_type: Explore)
+### Status-researcher (subagent_type: Explore)
 
 ```
 You are a STATUS & TODO research agent.
@@ -280,7 +273,7 @@ TODO files are often LARGE (1000+ lines). NEVER read them whole.
 - date: what was done
 ```
 
-### Teammate 4: reference-researcher (subagent_type: Explore)
+### Reference-researcher (subagent_type: Explore)
 
 ```
 You are a REFERENCE IMPLEMENTATION research agent.
@@ -323,7 +316,7 @@ For each (top 3-5):
 - Adaptations needed: ...
 ```
 
-### Teammate 5: knowledge-researcher (subagent_type: Explore)
+### Knowledge-researcher (subagent_type: Explore)
 
 ```
 You are a KNOWLEDGE BASE research agent.
@@ -373,13 +366,11 @@ TOPIC, KEYWORDS — same.
 
 ---
 
-## Final report (format)
-
 ```markdown
 # Research Report: {topic}
 
 **Date**: YYYY-MM-DD
-**Team**: 5 agents (code + docs + status + reference + knowledge)
+**Research mode**: {inline or delegated; name only the slices actually used}
 
 ---
 
@@ -387,29 +378,16 @@ TOPIC, KEYWORDS — same.
 
 2-3 sentences: what we found, what exists, what's missing.
 
-## Current State
+## Findings
 
-### Code
-{from code-researcher}
+Include only applicable sections (for example: Code, Docs, Status, References,
+Accumulated Knowledge). Clearly distinguish checked facts, unavailable sources,
+and unresolved gaps.
 
-### Docs
-{from doc-researcher}
-
-### Status (from TODOs)
-{from status-researcher}
-
-### Code vs Docs Alignment
+## Code vs Docs Alignment
 | Item | In Code? | In Docs? | Status |
 | ---- | -------- | -------- | ------ |
 | feature | Yes/No | RFC-XXX/TODO | Aligned / Gap / Stale |
-
-## How Others Do It
-
-{from reference-researcher — top 2-3 approaches}
-
-## Accumulated Knowledge
-
-{from knowledge-researcher}
 
 ## Gaps & Opportunities
 
@@ -421,20 +399,21 @@ TOPIC, KEYWORDS — same.
 
 ## Sources Consulted
 
-{flat list — every file/doc/RFC/source/memory checked, by agent}
+List every file, document, reference, or memory source actually checked, with useful
+source-qualified citations.
 ```
 
 ---
 
 ## Tips for the leader
 
-1. **Memory recall first** — free, may already hold the answer.
-2. **Good keywords matter** — every agent greps with them; precise = less noise.
-3. **Pass memory results to teammates** — otherwise they duplicate work.
-4. **Don't overlap scopes** — each agent owns an exclusive domain.
-5. **Synthesis = value** — don't just glue reports together; surface conflicts and insights.
-6. **Save findings** — the next research on a related topic will be shorter.
-7. **Verify TODO claims against code** — that's the status-researcher's main job.
+1. Check memory first only when available, permitted, and useful.
+2. Use search terms when they improve retrieval; simple lookups need none.
+3. Share relevant context only with slices that need it.
+4. Keep delegated scopes independent; combine overlapping or small questions.
+5. Synthesize across applicable sources, surfacing conflicts and uncertainty.
+6. Save findings only when permitted and useful.
+7. Verify TODO claims against code when both apply.
 
 ---
 
@@ -448,11 +427,11 @@ TOPIC, KEYWORDS — same.
 
 ## Anti-patterns
 
-- **Don't spawn 5 agents for a simple question** — that's what lightweight mode is for.
-- **Don't split scope loosely** — overlapping scopes = duplicated work.
-- **Don't trust TODOs alone** — verify in code.
-- **Don't dump raw outputs from all 5 agents** — synthesis is the value.
-- **Don't `TeamDelete` silently** — ask the user first.
+- **Don't delegate a simple lookup** unless the user explicitly requests a team.
+- **Don't split scope loosely** — overlapping slices duplicate work.
+- **Don't trust TODOs alone** — verify in code when relevant.
+- **Synthesize only applicable findings**; do not require a fixed roster of reports.
+- **Don't `TeamDelete` silently** — follow the applicable team contract and user approval.
 
 ---
 

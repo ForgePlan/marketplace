@@ -6,7 +6,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { buildCatalog, evaluateMarketplace } = require('../catalog-check.js');
+const {
+  buildCatalog,
+  buildReadmeHeaderRegex,
+  evaluateExpectations,
+  evaluateMarketplace,
+  parseReadmeHeaderExpectations,
+  syncReadmeHeader,
+} = require('../catalog-check.js');
 const { checkResources, checkManifestExamples } = require('../package-contract-check.js');
 
 function fixture(t) {
@@ -97,4 +104,49 @@ test('manifest examples reject unsupported advice but allow prohibitions in pros
   }
   assert.match(checkManifestExamples('```json\n"components": {}\n```').join('\n'), /invalid manifest JSON/);
   assert.match(checkManifestExamples('No examples.').join('\n'), /no manifest JSON examples/);
+});
+
+test('Russian README plugin count uses the correct plural form and autosyncs it', () => {
+  const regex = buildReadmeHeaderRegex('плагин(?:а|ов)?', 'всего', 'скиллов');
+  const nounByCount = new Map([
+    [0, 'плагинов'],
+    [1, 'плагин'],
+    [2, 'плагина'],
+    [3, 'плагина'],
+    [4, 'плагина'],
+    [5, 'плагинов'],
+    [11, 'плагинов'],
+    [12, 'плагинов'],
+    [13, 'плагинов'],
+    [14, 'плагинов'],
+    [21, 'плагин'],
+    [22, 'плагина'],
+    [23, 'плагина'],
+    [24, 'плагина'],
+    [25, 'плагинов'],
+    [101, 'плагин'],
+    [111, 'плагинов'],
+  ]);
+  const catalogFor = plugins => ({
+    counts: { plugins, forgeplanAware: 25, agents: 75, skills: 40 },
+  });
+  const header = (count, noun) =>
+    `**${count} ${noun}** | **25 marketplace-aware агентов (75 всего)** | **38+ скиллов**`;
+
+  for (const [count, noun] of nounByCount) {
+    const catalog = catalogFor(count);
+    const content = header(count, noun);
+    const checks = evaluateExpectations(
+      parseReadmeHeaderExpectations(content, catalog, regex, 'README-RU.md'),
+    );
+    assert.ok(checks.every(check => check.ok), `${count} must use "${noun}"`);
+  }
+
+  const mismatchedNoun = evaluateExpectations(
+    parseReadmeHeaderExpectations(header(24, 'плагинов'), catalogFor(24), regex, 'README-RU.md'),
+  );
+  assert.equal(mismatchedNoun.find(check => check.label === 'Russian plugin plural').ok, false);
+
+  const synced = syncReadmeHeader(header(7, 'плагинов'), catalogFor(24), regex, 'README-RU.md');
+  assert.match(synced, /^\*\*24 плагина\*\*/);
 });

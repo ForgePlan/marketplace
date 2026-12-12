@@ -6,13 +6,43 @@
 
 # ForgePlan Marketplace
 
-Официальный маркетплейс плагинов Claude Code от [ForgePlan](https://github.com/ForgePlan) — UX, воркфлоу, инженерные и dev-инструменты.
+Официальный маркетплейс плагинов ForgePlan для Claude Code и OMP: UX, воркфлоу, инженерные и developer-инструменты.
 
-**24 плагинов** | **45 marketplace-aware агентов (98 всего)** | **80+ скиллов** | **9+ баз знаний**
+**24 плагина** | **45 marketplace-aware агентов (98 всего)** | **80+ скиллов** | **9+ баз знаний**
 
-> **Что это — одной фразой?** Фабрика, которая умеет строить, проверять саму себя и честно записывать, где она ошиблась — [docs/FACTORY-RU.md](docs/FACTORY-RU.md).
+## Получите безопасный первый результат
 
-> **Экосистема ForgePlan**: этот маркетплейс + [CLI `forgeplan`](https://github.com/ForgePlan/forgeplan) (lifecycle артефактов) + [`@forgeplan/web`](https://github.com/ForgePlan/forgeplan-web) (браузерный viewer с time-travel + графом). Три sibling-продукта; ставь что нужно.
+Выберите безопасный пример для своего клиента. Оба читают справочные материалы плагинов, не запускают аудит и не записывают артефакты.
+
+**Claude Code** — выполните команды в Claude Code; `/laws-of-ux:ux-law` поставляется плагином `laws-of-ux`:
+
+```text
+/plugin marketplace add ForgePlan/marketplace
+/plugin install laws-of-ux@ForgePlan-marketplace
+```
+
+При запросе выберите **User**, чтобы плагин был доступен во всех проектах, или **Project**, чтобы поделиться установкой в этом репозитории. Если команда сразу недоступна, перезагрузите плагины или откройте новую сессию Claude Code перед её запуском:
+
+```text
+/laws-of-ux:ux-law fitts
+```
+
+**OMP** — используйте переносимый скилл `structurizr-c4`. Команды установки выполните в терминале:
+
+```bash
+omp plugin marketplace add ForgePlan/marketplace
+omp plugin install --scope project structurizr-c4@forgeplan-marketplace
+```
+
+Откройте новую сессию OMP, вызовите скилл и попросите объяснение без изменения файлов:
+
+```text
+/skill:structurizr-c4
+Объясни уровни C4, не записывая и не изменяя файлы.
+```
+
+Команды `/plugin` принадлежат Claude Code, `omp plugin` — CLI OMP. `/laws-of-ux:ux-law` поставляется плагином `laws-of-ux`; OMP открывает переносимый скилл `structurizr-c4` командой `/skill:structurizr-c4`.
+
 
 ## 📚 Документация
 
@@ -38,19 +68,30 @@
 
 ## Быстрый старт
 
+Пример безопасного первого запуска приведён в начале README. Подробности настройки — в [гайде по OMP и другим CLI](docs/CROSS-CLI.md).
+
+### Обновление
+
+Обновление Marketplace обновляет каталог, но **не** установленные плагины. В Claude Code выполните `/plugin marketplace update ForgePlan-marketplace`, затем нажмите **Update** напротив `laws-of-ux` в интерфейсе `/plugin`. В OMP обновите каталог и сначала проверьте обновление проекта в dry-run:
+
 ```bash
-# 1. Подключить маркетплейс ForgePlan
-/plugin marketplace add ForgePlan/marketplace
-
-# 2. Установить первый плагин (работает с любым проектом, без зависимостей)
-/plugin install dev-toolkit@ForgePlan-marketplace
-
-# 3. Перезагрузить плагины
-/reload-plugins
-
-# 4. Попробовать — запустить аудит кода
-/audit
+omp plugin marketplace update forgeplan-marketplace
+omp plugin upgrade --dry-run --scope project structurizr-c4@forgeplan-marketplace
+omp plugin upgrade --scope project structurizr-c4@forgeplan-marketplace
+omp plugin doctor
 ```
+
+Для обновления используйте тот же scope, что и при установке. Проверьте установленную версию в менеджере плагинов клиента.
+
+### Проверка
+
+Откройте новую сессию и проверьте установленную версию в менеджере клиента. Пример справки: `/laws-of-ux:ux-law fitts` в Claude Code; в OMP вызовите `/skill:structurizr-c4` и попросите: «Объясни четыре уровня C4, не изменяя файлы». Для контрибьюторов: `./scripts/validate-all-plugins.sh` и [проверки перед PR](CONTRIBUTING.md).
+
+### Миграция
+
+Пользователям `dev-toolkit`: переходите на `fpl-skills`, если у вас установлен `forgeplan`; иначе можно оставить `dev-toolkit` или выбрать отдельные плагины. В [гайде по миграции](docs/MIGRATION-DEV-TOOLKIT-TO-FPL-SKILLS-RU.md) описаны параллельная установка, замена и откат.
+
+Подробнее: [онбординг](docs/ONBOARDING-RU.md) · [каталог плагинов](#доступные-плагины) · [проверки перед PR](CONTRIBUTING.md).
 
 ## С чего начать?
 
@@ -65,7 +106,7 @@
 | Архитектор | fpl-skills + structurizr-c4 + fpf + agents-pro + agents-sparc | Мышление + SPARC + нативный C4 |
 | Многосессионная работа / команда | fpl-skills + forgeplan-orchestra | Координация + Inbox Pattern |
 | Brownfield миграция | fpl-skills + structurizr-c4 + forgeplan-brownfield-pack | Legacy-ингест + нативный C4/DDD/research analyses |
-| Всё сразу | Все 23 плагинов | Полная экосистема |
+| Всё сразу | Все 24 плагина | Полная экосистема |
 
 ## Доступные плагины
 
