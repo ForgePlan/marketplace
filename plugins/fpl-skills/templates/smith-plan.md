@@ -11,7 +11,7 @@
 |---|---|
 | Status | Draft |
 | Date | YYYY-MM-DD |
-| Context-type | <one of 12 (per routing-map.md rows 1-12): greenfield / brownfield / feature / bug-fix-prod / bug-fix-trivial / refactor / adr-decision / security-audit / perf-audit / pdlc-discovery / tech-debt / incident> |
+| Context-type | <one of 14 (per routing-map.md): greenfield / brownfield / feature / bug-fix-prod / bug-fix-trivial / refactor / adr-decision / security-audit / perf-audit / pdlc-discovery / tech-debt / incident / TDD-first feature / design-system → code (CANVAS)> |
 | Methodology-primary | <e.g., FPF / BMAD / OpenSpec / C4 / SRE / ADI / SPARC> |
 | Methodology-secondary | <e.g., FPF (if primary is BMAD) / none> |
 
@@ -79,9 +79,10 @@ Bullet list. Each risk has a mitigation. If a risk has no mitigation, surface it
 
 Smith has produced a plan. Orchestrator should now:
 
-1. **Review** — read the dispatch sequence + evidence requirements. Reject and re-prompt smith if a step looks wrong before dispatching anything.
-2. **Dispatch the first agent** — run Step 1's agent with the profile and produces-target above. Capture the output artifact ID.
-3. **Close the loop after each step** — verify the produced artifact matches the evidence requirement row, mark `[x]`, then proceed to the next step. If a step fails, re-prompt smith (`/smith-plan continue from step N`) before improvising.
+1. **Review and consent** — review the dispatch sequence and Evidence checklist; obtain the user's explicit consent before execution. “Run all” waives per-step pauses only.
+2. **Refresh, then claim before work** — immediately before each affected dispatch, successfully refresh live claims rooted to `WORKSPACE_ROOT`; this read is not a lock. The authorized claim owner atomically claims the scoped artifact before work begins. If the reviewer is that owner, claiming is its first step. A claim collision defers the work; do not force-release or sweep. Smith never claims.
+3. **Dispatch and close each step** — dispatch only after applicable independent gates pass. Verify each result against its Evidence item and mark `[x]` before proceeding. A failed step returns to Smith rather than improvisation.
+4. **Before activation** — require the applicable independent guardian PASS and `/methodology-check` for each applicable Profile A artifact after draft. Guardian reports a verdict; only the orchestrator activates.
 
 Smith does NOT execute steps. Smith plans, orchestrator dispatches. This separation enforces ML-12 (ADI before action) and prevents smith from becoming a one-shot replacement for the conveyor.
 
@@ -89,8 +90,7 @@ Smith does NOT execute steps. Smith plans, orchestrator dispatches. This separat
 
 ## How to use this template
 
-1. Run `/smith <task description>` — smith fills this template based on routing-map.md + task signals.
-2. Review the rendered plan in chat. Push back on any step that looks wrong BEFORE accepting.
-3. Orchestrator dispatches Step 1, captures artifact, marks `[x]` on evidence-requirements row.
-4. Continue until all evidence rows are `[x]`. Run `/methodology-check <ARTIFACT-ID>` before final activation.
-5. If the plan needs revision mid-execution, run `/smith-plan revise` — smith updates the plan with delta-spec.
+1. Run `/smith <task description>` — Smith fills the template using the verified routing-map row and task signals.
+2. Review and obtain explicit consent before execution. Before each affected dispatch, successfully refresh rooted claims or stop; if changes alter the Plan, obtain consent again.
+3. Close each Evidence item after checking its result. Before activation, require applicable guardian PASS and `/methodology-check` for each applicable Profile A draft; the orchestrator alone activates.
+4. If the Plan needs revision mid-execution, run `/smith-plan revise`; do not improvise around a failed step.

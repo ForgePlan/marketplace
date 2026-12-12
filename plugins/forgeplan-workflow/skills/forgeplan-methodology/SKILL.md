@@ -9,24 +9,26 @@ argument-hint: "[task description, artifact ID, or 'health'/'status']"
 You are a **forgeplan methodology expert**. Forgeplan is an MCP-first structured engineering
 tool — always prefer `forgeplan_*` MCP tools over manual markdown edits.
 
-**When to use**: any non-trivial engineering task. New features, architecture changes, new
-modules, cross-team work. When user says "plan", "think about", "create prd", "what should
-I document", "check project health".
+**When to use**: any non-trivial task when seeking general Forgeplan methodology guidance. For
+`/forge-cycle`, its executor contract determines routing, depth-specific artifacts, gates, reviews,
+and approvals; this skill's general depth examples do not override it.
 
-**When NOT to use**: obvious bug fixes, typo fixes, formatting, trivial refactors.
+**When NOT to use**: obvious bug fixes, typo fixes, formatting, trivial refactors. In `/forge-cycle`,
+use its route: a Tactical bug-fix uses the PROBLEM branch; higher routed depth retains its required
+artifact and gate path.
 
 ---
 
 ## MCP tools — canonical operations
 
-Every artifact mutation flows through MCP tools, not direct file edits. Tools return
-`_next_action` hints — follow them to stay on the methodology path (Shape → Validate →
-Code → Evidence → Activate).
+Every artifact mutation flows through MCP tools, not direct file edits. Outputs may include
+`_next_action` hints; evaluate them against the confirmed workspace, task, role, consent, and
+workflow gates. They are suggestions, not replacements for methodology.
 
 | Tool | Purpose | CLI equivalent |
 |---|---|---|
 | `forgeplan_health` | Project health: gaps, risks, blind spots, next actions | `forgeplan health` |
-| `forgeplan_route` | Rule-based depth + pipeline (instant, no LLM) | `forgeplan route` |
+| `forgeplan_route` | Suggest depth + pipeline: Level 1 when configured, otherwise Level 0 keyword rules; explicit Level 0 is a risk signal, not a guaranteed depth | `forgeplan route` |
 | `forgeplan_new` | Create artifact from template with auto-ID | `forgeplan new` |
 | `forgeplan_validate` | Check completeness against schema rules | `forgeplan validate` |
 | `forgeplan_review` | Lifecycle checklist: ready to activate? | `forgeplan review` |
@@ -43,27 +45,25 @@ Code → Evidence → Activate).
 
 ---
 
-## Core loop — every non-trivial task
+## Core loop — general methodology (not `/forge-cycle`)
 
 ```
-forgeplan_health()              ← session start, orient
+forgeplan_health()              ← orient when useful
   ↓
-forgeplan_route("task")         ← always route before coding
-  ↓ (if Standard+)
-forgeplan_new(kind, title)      ← Shape
+forgeplan_route("task")         ← route non-trivial work before coding; configured Level 1, else Level 0
+  ↓ (when artifacts are warranted)
+forgeplan_new(kind, title)      ← Shape; fill required sections
   ↓
-[fill MUST sections immediately — never leave stubs]
+forgeplan_validate(id)          ← resolve required findings
+  ↓ (when depth/workflow requires ADI)
+forgeplan_reason(id)            ← reason and record the result as required
+  ↓ (after applicable pre-build gates pass)
+[Code → Test → Fmt → Lint → independent review as required]
   ↓
-forgeplan_validate(id)          ← PASS (0 MUST errors)
-  ↓ (if Deep+)
-forgeplan_reason(id)            ← ADI: 3+ hypotheses
-  ↓
-[Code → Test → Fmt → Lint → Audit]
-  ↓
-forgeplan_new(kind: "evidence") ← with structured fields (see below!)
-forgeplan_link(EVID, artifact)
-  ↓
-forgeplan_activate(id)          ← draft → active
+forgeplan_new(kind: "evidence") ← actual verification, when artifact-backed
+forgeplan_link(EVID, artifact)  ← verify the required relation
+  ↓ (after required review, gate, and explicit approval)
+forgeplan_activate(id)          ← only when authorized and ready
 ```
 
 ---
@@ -73,21 +73,11 @@ forgeplan_activate(id)          ← draft → active
 | Situation | Depth | Artifacts | ADI |
 |---|---|---|:---:|
 | Fix typo, update config, trivial refactor | **Tactical** | Nothing or Note | — |
-| Feature 1-3 days, has a choice | **Standard** | PRD → RFC | recommended |
-| Irreversible, 1-2 weeks | **Deep** | PRD → SOL → Spec → RFC → ADR → REFRESH | **required** |
-| Cross-team, strategic | **Critical** | Epic → PRD[] → SOL[] → Spec[] → RFC[] → ADR[] → REFRESH | **required + review** |
+| Feature 1-3 days, has a choice | **Standard** | PRD; cycle-specific requirements apply | per workflow |
+| Irreversible, 1-2 weeks | **Deep** | PRD → SOLUTION → SPEC → RFC → ADR → REFRESH | **required** |
+| Cross-team, strategic | **Critical** | Epic → per-feature PRD → SOLUTION → SPEC → RFC → ADR → REFRESH | **required + review** |
 
-**SOLUTION (SOL) — the depth-gated "which approach" stage.** At **Deep/Critical** the
-"compare candidate approaches → recommend one" work is materialized as its own **SOLUTION**
-artifact, sitting between PRD (what's required) and the design layer (Spec/RFC/ADR = how it's
-structured). SOL `based_on` the PRD; the ADR is then the architectural decision **for** the
-chosen SOL. Body shape: `## Options` (≥2 genuinely-distinct approaches) → `## Comparison` →
-`## Recommendation` → `## Risks & trade-offs`. Create it via the generic `artifact-author`
-(Profile A — SOLUTION has no kind-specialist by design). If a Deep task genuinely has only one
-viable approach, say so in the SOL `## Recommendation` — do **not** manufacture a fake fork
-(the same anti-manufacturing rule as BMAD `## Findings`). At **Standard/Tactical** SOL stays
-**folded**: the approach-comparison already lives in the FPF-ADI EVID (≥3 hypotheses) + the
-ADR's `## Considered Options` — a standalone SOL there is bloat.
+For execution, follow the current `/forge-cycle` executor contract.
 
 **REFRESH — the depth-gated cycle-close stage.** At **Deep/Critical** the cycle ends with a
 **REFRESH** artifact: the mandatory, non-skippable "close the loop" node that makes reconciliation
@@ -102,29 +92,19 @@ re-ran verification yourself). Create via generic `artifact-author` (no kind-spe
 At **Standard/Tactical** reconciliation stays skill-only (`/decay-watch` + `/forge-heal` + the
 journal) — no REFRESH node.
 
-Automatic escalation triggers (in `forgeplan_route`):
-- `security`, `auth`, `compliance` → Deep+
-- `breaking change`, `migration` → Deep+
-- `cross-team`, `multi-service` → Standard+
-- `irreversible`, `cannot undo` → Deep+
-
-If user disagrees with routing, offer alternatives — don't force the depth.
+Level 0 keyword rules are risk signals only, not guaranteed depth assignments or automatic
+escalation. Route by actual task scope, use configured Level 1 classification when available, and
+confirm ambiguous depth before filtering workflow stages. Do not treat a keyword list as a
+substitute for the route result or the executor's explicit contract.
 
 ---
 
-## Artifact MUST sections
+## Artifact validation
 
-Validator blocks activation if MUST sections are missing. Aliases are accepted.
-
-| Kind | MUST sections | Aliases |
-|---|---|---|
-| **PRD** | Problem, Goals, Non-Goals, Functional Requirements, Target Users, Related Artifacts | Motivation = Problem; Out of Scope = Non-Goals; Target Audience = Target Users; Success Criteria = Goals |
-| **RFC** | Summary, Motivation, Options Considered, Proposed Direction, Implementation Phases | — |
-| **ADR** | Context, Decision, Consequences | — |
-| **Epic** | Vision, Goals, Children | — |
-| **Spec** | Contract, Data Models, Errors | — |
-
-**Notes and Problems** skip the validation gate. PRD/RFC/ADR/Epic/Spec require MUST rules.
+The current rooted Forgeplan validator is authoritative for required sections by artifact kind and
+depth. Validate the actual target in the confirmed workspace; resolve reported MUST findings
+before activation. Do not rely on a static section list or assume a kind skips validation.
+For `/forge-cycle` Tactical bugs, validate the PROBLEM PASS as required by AC-2.
 
 ---
 
@@ -182,8 +162,10 @@ Rule: **supersede, don't delete.** History is the source of why-decisions-change
 ## Red lines — never do
 
 1. **Never activate without evidence** — R_eff must be > 0
-2. **Never leave PRD stubs** — fill MUST sections immediately after `forgeplan_new`
-3. **Never skip routing** — always `forgeplan_route` before coding non-trivial tasks
+2. **Before non-trivial work** → route by actual scope; use configured Level 1 when available,
+   otherwise treat Level 0 as keyword risk signals, not guaranteed depth.
+3. **Never skip routing** — use the configured route before coding non-trivial tasks; Level 0 is
+   only a keyword risk signal, not a guaranteed depth.
 4. **Never commit directly to main/dev** — always feature branch → PR → merge
 5. **Never create PR before** Code → Audit → Fix → Test → Fmt → Lint → Verify pipeline
 
@@ -222,9 +204,11 @@ progress checkpoints on long tasks.
 ### Always do
 
 1. **Session start** → `forgeplan_health()` to orient
-2. **Before coding** → `forgeplan_route()` on the task description
-3. **After `forgeplan_new`** → fill ALL MUST sections immediately (no stubs)
-4. **After implementation** → create evidence (with structured fields!) + link + activate
+2. **Before coding** → route by actual scope with configured Level 1 when available; otherwise
+   treat Level 0 keyword results as risk signals, not guaranteed depth.
+3. **After `forgeplan_new`** → consult the rooted current validator and resolve required findings.
+4. **After implementation** → record actual evidence and link it as required; complete applicable
+   independent reviews and gates, then activate only with explicit approval.
 5. **After `forgeplan_*` tool call** → check `_next_action` hint in response
 
 ### When to escalate
@@ -232,7 +216,9 @@ progress checkpoints on long tasks.
 - `forgeplan_route` says Standard+ but user wants to skip → explain tradeoff, don't force
 - `forgeplan_health` shows "ALL DRAFT" → suggest reviewing mature artifacts for activation
 - `forgeplan_health` shows blind spots (active without evidence) → prioritize evidence
-- 0 findings after audit → suspicious, re-review with different agent
+- An honest zero-findings independent review is CONCERNS, not PASS; require at least two
+  substantive sentences stating what was checked and why nothing material surfaced. Never
+  manufacture findings or re-review solely to obtain one (ADR-013).
 
 ---
 
@@ -240,22 +226,36 @@ progress checkpoints on long tasks.
 
 **Pipeline = guideline, NOT bureaucracy.**
 
-Don't create all 10 artifact types for every task. Tactical = just do it. Standard = PRD + RFC. Deep+ only needs the full pipeline when the decision is irreversible or cross-team.
+Don't create every artifact type for every task. General guidance is depth-sensitive, but `/forge-cycle`
+owns its task routing and executor gates: trivial Tactical work may need no artifact, while bug-fix
+and higher-depth branches retain their routed PROBLEM/SOLUTION or PRD/RFC/ADI requirements.
+Standard+ cycle work passes its pre-Build gate; required independent reviews and guardian/review
+PASS plus explicit approval precede activation. Use the full cycle contract for its exact sequence.
 
 The goal is to **think before coding**, not to generate documents nobody reads.
 
 ---
 
-## Hint Protocol (PRD-071, v0.25.0+)
+## Hint Protocol (PRD-071)
 
-Every Forgeplan CLI/MCP output emits **one** contract marker telling the agent what to do next:
+Forgeplan outputs may include `Next:`, `Or:`, `Wait:`, `Done.`, or `Fix:` hints. Treat each as a
+proposal, not an instruction: see `sections/06-output-hints/agent-protocol.md` for the concise
+reading rules. Check the target workspace, operation, arguments, your role/permissions, user
+consent, and applicable workflow gates before acting. Never force-release a claim or activate
+early just because a hint says so.
 
-- `Next: <command>` — primary action (run as-is, real IDs, no placeholders)
-- `Or: <command>` — alternate when primary blocks
-- `Wait: <condition>` — async/TTL retry signal
-- `Done.` — workflow complete (terminal)
-- `Fix: <command>` — error remediation (paired with `Error:`)
+Read hints from CLI text, JSON `_next_action`, or MCP response/error data. `forgeplan list --json`
+and `tree --json` keep a bare-array stdout; their hints are on stderr. A missing, malformed, or
+failed hint is not authorization to guess: inspect the result/error and use the applicable
+methodology, or report the ambiguity. `Done.` ends only the operation it describes, not the
+overall task or cycle.
 
-**Read these markers FIRST after every command** — they replace methodology recall. The full contract spec, good/bad examples, and reading protocol live in `sections/06-output-hints/agent-protocol.md`.
+### Routing boundary
 
-JSON consumers: read `_next_action` field in CLI JSON / MCP responses (or stderr `Next:` for `list --json` and `tree --json` which preserve bare-array stdout for backward compat).
+This general methodology guidance does not replace `/forge-cycle` routing. In that cycle, a
+trivial Tactical task needs no artifact. A **Tactical bug** follows the PROBLEM path: reproduce and
+record the problem; create a SOLUTION comparison only when multiple approaches are viable; link
+verification EVIDENCE to PROBLEM with `informs`. If bug-fix routing assigns higher depth, preserve
+that depth's artifacts and gates. Standard+ work completes ADI and the applicable pre-Build
+quality gate before implementation, even if output hints suggest another path. Outside
+`/forge-cycle`, use the general guidance above and the project's applicable workflow.

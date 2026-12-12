@@ -23,36 +23,38 @@
 ```
 > /forge-cycle
 
-Step 1: Health check
-  Active: 5, Draft: 12, Blind spots: 1 (RFC-003 no evidence)
-  -> Fix blind spot first? [skip/fix]
+Шаг 1: Проверить состояние и подтвердить рабочее пространство
 
-Step 2: Task
-  > "Add PDF export for artifacts"
+Шаг 2: Уточнить задачу и маршрут
+  > «Добавить экспорт артефактов в PDF»
+  forgeplan route --level 0 → Tactical (сигнал риска по умолчанию, не оценка масштаба)
+  После подтверждения, что это задача Standard, продолжить по маршруту PRD
 
-Step 3: Route
-  forgeplan route -> Depth: Standard, Pipeline: PRD -> RFC
+Шаг 3: Сформировать план
+  Создать PRD, заполнить обязательные разделы, провести валидацию и выполнить ADI
+  Записать результат ADI в EVIDENCE и связать его с PRD через `informs`
 
-Step 4: Shape
-  forgeplan new prd "PDF Export" -> PRD-025
-  Filling: Problem, Goals, FR...
-  forgeplan validate PRD-025 -> PASS
+Шаг 4: Проверить готовность к сборке
+  Выполнить применимые проверки; устранить ошибки до начала сборки
 
-Step 5: Build
-  Implementing FR-001..FR-003...
-  Tests: 12 new, all passing
+Шаг 5: Реализовать и проверить
+  Внести изменения по PRD и выполнить подходящие тесты
 
-Step 6: Evidence
-  forgeplan new evidence "12 tests, audit clean" -> EVID-008
-  forgeplan link EVID-008 PRD-025
-  R_eff: 0.00 -> 1.00
+Шаг 6: Провести независимые проверки
+  Выполнить обязательную проверку артефакта Profile B и независимые проверки кода,
+  безопасности, архитектуры и тестов; устранить замечания до продолжения
 
-Step 7: Activate
-  forgeplan activate PRD-025 -> active
+Шаг 7: Зафиксировать результат реализации
+  Создать EVIDENCE по фактической реализации и связать его с PRD
 
-Step 8: Commit
-  feat(export): add PDF export for artifacts
-  Refs: PRD-025, FR-001..003
+Шаг 8: Пройти гейт Guardian и активировать
+  Guardian проверяет всю связанную цепочку и выносит PASS. Получить отдельное разрешение
+  пользователя, активировать EVIDENCE Guardian без принудительного режима и проверить его статус
+  Выполнить проверку целевого артефакта из подтверждённого корня; активировать PRD только после
+  PASS этой проверки и явного разрешения
+
+Шаг 9: Закоммитить изменения
+  Следовать контракту исполнителя и выполнить оставшиеся этапы цикла
 ```
 
 ## Что входит

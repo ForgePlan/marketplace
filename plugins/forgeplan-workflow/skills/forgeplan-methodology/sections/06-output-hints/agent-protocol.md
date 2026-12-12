@@ -1,190 +1,80 @@
-# Agent Protocol — Reading Forgeplan Output (v0.25.0+)
+# Agent Protocol — Reading Forgeplan Output
 
-> Status: **Active** since Forgeplan v0.25.0 (PRD-071, 2026-04-27)
->
-> Defines the contract between Forgeplan and any agent (Claude Code, Cursor, Windsurf, custom orchestrators) consuming its output. A single mental model works across all 5 surfaces: CLI text, CLI JSON, MCP success, CLI error, MCP error.
+Forgeplan CLI and MCP responses can include workflow hints. Use them to understand a suggested
+next step, but never execute one verbatim or blindly: a hint does not establish the right
+workspace, target, tool arguments, user consent, your role/permissions, or that a workflow gate
+passed.
 
-## Why this contract exists
+## Read by surface
 
-Forgeplan is a methodology engine. Each command/tool call is one step in a longer workflow (Shape → Validate → Code → Evidence → Activate). When agents don't know what to do next, they:
+| Surface | Where to look |
+|---|---|
+| CLI text | `Next:`, `Or:`, `Wait:`, `Done.`, or `Fix:` lines; errors may include `Error:` |
+| CLI JSON | `_next_action` field |
+| MCP success | `_next_action` field |
+| MCP error | error data's `_next_action` field |
+| `forgeplan list --json`, `tree --json` | stderr; stdout remains a bare JSON array |
 
-- Re-read CLAUDE.md to rediscover methodology
-- Guess and sometimes hallucinate
-- Loop on the same step
+Hints can be absent, malformed, or accompany an error. Read the actual result and error, check the
+target workspace and intended operation, and follow the applicable workflow. If the hint is
+ambiguous or conflicts with a gate, permission, consent, or the user's request, do not execute it;
+resolve the conflict or report it. Do not treat an output contract as proof that all commands in
+every Forgeplan version emit valid hints.
 
-Each costs tokens and risks correctness. **The contract eliminates ambiguity by guaranteeing every output carries an explicit, deterministic next-action.**
+## Interpret, then decide
 
-## The 5-rule contract
+- **`Next: <action>`** suggests a primary next step. Verify its target, exact operation and
+  arguments against the task and confirmed workspace before choosing whether to run it.
+- **`Or: <action>`** is an alternative, not blanket permission. Use only if appropriate when the
+  suggested primary cannot proceed. Never use it to bypass a gate or force-release a claim.
+- **`Wait: <condition>`** means wait until that condition is met; then re-check state before
+  retrying. Do not loop or retry early.
+- **`Fix: <action>`** suggests error remediation. Inspect the error, verify the fix is safe and
+  within your authority, and confirm any required approval before acting.
+- **`Done.`** means only the operation described by that response is complete. It does not imply
+  the task, pipeline, evidence, approval, activation, or other work is complete.
 
-Every Forgeplan output, regardless of surface, satisfies these:
+Hints never grant consent, expand a role, confirm a target, or override user instructions,
+permissions, methodology, approval requirements, or quality gates. In particular, do not
+force-release a claim or activate an artifact before its required evidence and gates, even when a
+hint suggests it.
 
-1. **PRESENCE** — every response either emits a next-action OR is explicitly terminal. No silent gaps.
-2. **ACTIONABILITY** — the next-action is a full, copy-pasteable command with real IDs, never a fragment or placeholder.
-3. **DETERMINISM** — same input state always produces the same hint string. No randomness.
-4. **CONDITIONALITY** — hints appear only when actionable. Terminal states emit `Done.` rather than fake "all done!".
-5. **CONSISTENCY** — text and JSON renderings carry the same semantic content. CLI mirrors MCP semantics.
+## Examples
 
-## The 5 hint markers
-
-| Marker | When emitted | Agent action |
-|---|---|---|
-| `Next: <full command>` | Primary action — recommended next step | Execute exactly as written |
-| `Or: <command>` | Alternate when primary blocks (e.g. claim held) | Use only if primary fails |
-| `Wait: <condition>` | Async/TTL state | Retry after the condition |
-| `Done.` | Workflow complete (terminal) | Move on, do not loop |
-| `Fix: <command>` | Error remediation (paired with `Error:`) | Run the fix command immediately |
-
-## Surfaces and renderings
-
-| Surface | Where the hint lives | Format |
-|---|---|---|
-| **CLI text (success)** | last lines of stdout | `Next: <full command>` plus optional rationale |
-| **CLI text (error)** | after `Error:` line | `Fix: <full command>` |
-| **CLI JSON** | top-level field | `{"_next_action": "<command>" \| null, ...}` |
-| **MCP success** | top-level field | `_next_action: "<command>" \| null` |
-| **MCP error** | error data field | `error.data._next_action: "<command>"` |
-
-**Special case**: `forgeplan list --json` and `forgeplan tree --json` preserve bare-array stdout (backward compat for `jq '.[]'` consumers). The hint is emitted to **stderr** in JSON mode.
-
-## Good hints vs. bad hints
-
-### Good ✅
-
-```
+```text
 Next: forgeplan score PRD-001
   R_eff is 0 — link evidence to enable activation
 ```
-Specific, full command, real ID, rationale explains *why*.
 
-```
-Next: forgeplan dispatch --agents 3
-Or: forgeplan claim PRD-054 --agent worker-2 --ttl-minutes 30
-```
-One primary action, one explicit fallback.
+Check that PRD-001 is the intended artifact in the confirmed workspace; scoring does not itself
+authorize activation.
 
+```text
+Wait: claim expires in 30 minutes
 ```
+
+Wait for expiry, then inspect the claim and retry only if the task and role still authorize it.
+
+```text
 Error: Direct status change to 'active' is not allowed.
 Fix: forgeplan activate PRD-001
 ```
-Error has clear, executable remediation.
 
-### Bad ❌ (pre-v0.25.0 patterns)
+Inspect the error and activation prerequisites; a `Fix:` hint does not bypass evidence, review, or
+approval requirements.
 
-```
-suggested next: adi
-```
-Bare word, not a command. Agent has to guess.
-
-```
-Try a longer window: --since-hours 720
-```
-Fragment, not full command.
-
-```
-Either work on a different artifact, wait for TTL expiry,
-or ask the orchestrator to force-release.
-```
-Three options, none chosen as primary. Paradox of choice.
-
-```
-Workspace is free for any agent to claim work.
-```
-Terminal status without `Done.` exit signal.
-
-## Agent reading protocol
-
-When an agent receives any Forgeplan output:
-
-1. **Look for the next-action**.
-   - CLI text: scan for `Next:`, `Fix:`, `Wait:`, or `Done.` line
-   - CLI JSON: read `_next_action` field (or stderr `Next:` for list/tree)
-   - MCP: read `_next_action` field of response
-2. **Execute primary if present**.
-   - If `Next:` or `Fix:` — execute the command **exactly as written**
-   - Do not paraphrase, do not substitute placeholders
-   - Do not split into multiple commands
-3. **Use `Or:` only if primary blocks**.
-4. **On `Wait:`, retry after condition**.
-5. **On `Done.`, the workflow is complete** — move to next task, do not loop.
-6. **On no hint and not terminal — report a contract violation**. This is a bug in Forgeplan. Do not improvise.
-
-## What NOT to do
-
-1. **Don't paraphrase the hint** — full command is given for a reason
-2. **Don't combine `Next:` + `Or:`** in same call — pick one
-3. **Don't ignore `Done.`** — explicit terminal signal
-4. **Don't substitute `EVID-NNN` placeholders** — first run `forgeplan_new evidence`, then use the real ID
-5. **Don't panic on `Wait:`** — async/TTL is normal; just retry
-
-## Practical workflow patterns
-
-### Pattern A: Shape → Validate → Activate
-
-```
-forgeplan_route("add OAuth login")
-  → Next: forgeplan new prd "<title>"
-
-forgeplan_new(kind: "prd", title: "OAuth login support")
-  → Next: forgeplan validate PRD-042
-
-forgeplan_validate("PRD-042")
-  → Next: forgeplan activate PRD-042   (if PASS)
-  → Fix: forgeplan validate PRD-042    (if errors)
-
-forgeplan_activate("PRD-042")
-  → Done.
+```text
+Done.
 ```
 
-### Pattern B: Recovery from error
+Treat only the operation that produced this output as complete; continue any remaining task steps.
 
-```
-forgeplan_activate("PRD-042")
-  → Error: No evidence linked
-  → Fix: forgeplan validate PRD-042
+## Routing boundary
 
-forgeplan_validate("PRD-042")
-  → Result: PASS
-  → Next: forgeplan score PRD-042
-```
-
-### Pattern C: Multi-agent dispatch
-
-```
-forgeplan_dispatch(--agents 3)
-  → Next: forgeplan claim PRD-054 --agent worker-1 --ttl 30
-  → Or:   forgeplan list --status draft
-
-forgeplan_claim("PRD-054")
-  → Error: Already held by worker-2
-  → Or: forgeplan release PRD-054 --force
-```
-
-## Drift prevention (in Forgeplan repo)
-
-- **Integration test** `crates/forgeplan-cli/tests/hint_contract.rs` — 36 tests, fails CI if any command lacks contract marker
-- **Audit script** `scripts/audit-hints.sh` — coverage metric, target 100%
-
-## Quick reference card
-
-```
-┌─────────────────────────────────────────────────────────┐
-│  FORGEPLAN HINT CONTRACT (v0.25.0+)                     │
-├─────────────────────────────────────────────────────────┤
-│  Next:  <command>   → execute as-is                     │
-│  Or:    <command>   → fallback if primary blocks        │
-│  Wait:  <condition> → retry after condition             │
-│  Done.              → workflow complete, move on        │
-│  Fix:   <command>   → error remediation (with Error:)   │
-├─────────────────────────────────────────────────────────┤
-│  Read from: stdout (text), _next_action (JSON/MCP)      │
-│  Special:   list/tree --json → hint on stderr           │
-└─────────────────────────────────────────────────────────┘
-```
-
-## Related
-
-- **Forgeplan v0.25.0 release** — first version shipping the contract
-- **PRD-071** in the Forgeplan repo — Unified hint contract specification
-- **PROB-046** — Original gap signal that triggered this work
-- **`docs/methodology/agent-protocol.md`** in Forgeplan repo — canonical contract source
-- Marketplace plugin **forgeplan-workflow v1.5.0** (this plugin) — agent-side awareness layer
+`/forge-cycle` routing remains authoritative: trivial Tactical work needs no artifact. A **Tactical
+bug** follows the PROBLEM path: reproduce and record the problem; create a SOLUTION comparison only
+when multiple approaches are viable; link verification EVIDENCE to PROBLEM with `informs`. If
+bug-fix routing assigns higher depth, preserve that depth's artifacts and gates. Standard+ work
+completes ADI and the applicable pre-Build quality gate before Build. Outside `/forge-cycle`, follow
+general methodology and the project's applicable workflow. A hint cannot reroute the task or skip
+these gates.

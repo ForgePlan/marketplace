@@ -1,7 +1,7 @@
 ---
 name: smith-plan
 description: |
-  Task-planning skill. Takes a SPECIFIC TASK as input (e.g., "refactor auth module", "ship payment service", "audit security of API gateway"), classifies it into one of 14 routing-map contexts, applies the matching methodology, and renders a structured Plan using templates/smith-plan.md. Dispatches the `smith` agent for routing decisions, returns a Plan markdown ready for orchestrator hand-off. Optionally creates a NOTE artifact to persist the Plan via forgeplan.
+  Task-planning skill. Takes one specific task, classifies it against the installed 14-row routing map, and renders the shared Plan template. It invokes the `smith` planning agent once; it never creates or mutates ForgePlan artifacts, executes the Plan, or dispatches its recommended agents.
 
   Triggers: "smith plan", "/smith-plan", "спланируй задачу", "plan this task", "how should we approach", "как подойти к задаче"
 origin: forgeplan
@@ -11,7 +11,7 @@ origin: forgeplan
 
 You take ONE specific task from the user, classify it into the canonical 14-context routing map, dispatch the `smith` agent for a routing recommendation, and render an 8-section Plan via `templates/smith-plan.md`. The Plan is a **hand-off artifact** — it names which agents to dispatch in which order, what evidence each must produce, what risks to mitigate, and how to back out.
 
-`/smith-plan` is the **per-task entrypoint** of the smith family. Where `/smith` is the default conversational mode and `/smith-bootstrap` is the session-start "where are we" report, `/smith-plan` answers "I know the task — give me the playbook". Read-mostly: the skill produces a markdown Plan and, on user confirmation, may ask the orchestrator to persist it as a NOTE artifact. `/smith-plan` does NOT dispatch the planned agents — it recommends, the orchestrator dispatches.
+`/smith-plan` is the per-task entrypoint: use it when the task is named. `/smith` handles broad status/routing, and `/smith-bootstrap` handles confirmed greenfield onboarding. The skill returns a Plan; the orchestrator alone may persist it after explicit user request. `/smith-plan` does not dispatch the planned agents.
 
 Foundation: EPIC-002 (smith master-orchestrator) + CLAUDE.md «4-layer pipeline S10→S13». Routing brain: `plugins/fpl-skills/skills/smith/routing-map.md` (14 rows). Output format: `plugins/fpl-skills/templates/smith-plan.md`.
 
@@ -42,12 +42,12 @@ Foundation: EPIC-002 (smith master-orchestrator) + CLAUDE.md «4-layer pipeline 
 - **Task is non-trivial (Standard+ depth)** — Tactical-level fixes (one-line typos, README polish) skip `/smith-plan` and go straight to `coder` + `code-reviewer`. `/smith-plan`'s overhead only pays off when ≥3 dispatches are likely.
 - **Multiple methodologies plausibly apply** — user wants the routing reasoning recorded, not just an answer. E.g., "is this RIPER-5 or just `/forge-cycle`?" → run `/smith-plan` to get the rationale written down.
 - **Before invoking `/forge-cycle`** — `/smith-plan` chooses the methodology; `/forge-cycle` enforces it. Running them in this order is cheap insurance against the methodology being wrong.
-- **Before dispatching `smith` in `/autorun`** — autonomous loops should call `/smith-plan` to lock in the dispatch sequence before burning sub-agent budget.
+- **When `/autorun` needs a plan** — choose `/smith` for broad status/routing or `/smith-plan` for a named task, never invoke both for the same start.
 
 Do NOT invoke `/smith-plan` for:
 
 - Tactical fixes (row 5 of routing-map) — process overhead exceeds the work.
-- A session-start "where are we" report — that is `/smith-bootstrap` territory.
+- A session-start status report — use `/smith` status mode; `/smith-bootstrap` is for confirmed greenfield onboarding.
 - A standing routing question without a concrete task — that is `/smith-routing` or a direct routing-map.md read.
 - Activating or executing the Plan — that is the orchestrator's job after `/smith-plan` returns.
 
@@ -80,58 +80,61 @@ Extract three tokens:
 
 Record these in a 3-line block before doing anything else. Verbs are the primary classifier signal in Step 3.
 
-### Step 2 — Read project state
+### Step 2 — Capture rooted project state
 
-```python
-health    = forgeplan_health()
-artifacts = forgeplan_list()           # all kinds, recent first
-mem       = memory_recall("project context + relevant task background")
-```
+Resolve absolute `WORKSPACE_ROOT` from the selected project and verify it against the host project
+context; do not infer it from unverified cwd. Capture one compact rooted snapshot: ForgePlan
+startup root/initialization, health, full board, blocked items, stale expired-validity items,
+anomalies, blindspots, live claims, git, and optional Hindsight recall.
 
-Plus a one-line git check:
+Use `workspace=WORKSPACE_ROOT` where supported. `forgeplan_health`, `forgeplan_stale`, and
+`forgeplan_blindspots` lack that argument: verify ForgePlan startup-root equality or obtain a rooted
+equivalent; otherwise report unavailable. Errors are unknown, not empty/greenfield/healthy. Stale
+means expired `valid_until`; `stuck_draft` is an anomaly, not an age count. Never fabricate a
+14-day count.
 
-```bash
-git status --short && git log -3 --oneline
-```
+In an initialized workspace, require successful rooted health and board reads before planning.
+Confirmed absent initialization plus existing code is Row 2 brownfield; only confirmed absent
+initialization and no existing product code is greenfield. Failed reads establish neither.
+Preserve the task-specific checks below: active pipeline, overlapping drafts/blocked items,
+relevant prior attempts from optional recall, and git state.
 
-You need three signals from this state:
 
-- Is there an active PRD/RFC pipeline already in motion? → favours `feature` over `greenfield`.
-- Are there draft artifacts or blocked items that overlap with the task? → may change the dispatch sequence.
-- Does Hindsight remember a previous attempt at the same task? → cite it in the Plan's Context section.
+### Step 3 — Classify against the full routing map
 
-### Step 3 — Classify the task into 1 of 14 contexts
+Apply task signals against the installed routing map's authoritative 14 rows; the heuristics below
+are aids, not a substitute. Pick exactly one verified row. For Row 13, read `sections/13-tdd-first.md`;
+for Row 14, read `sections/14-design-system.md`. If two rows genuinely tie, use the routing-decision
+path rather than guessing.
 
-Apply the verb + state signals against the 14 rows of `routing-map.md`. Use the heuristics table below; pick **exactly one** row (smith's single-row rule from `routing-map.md`).
+### Step 4 — Read the verified row and playbook
 
-If two rows score equally → escalate via routing-decision (see Failure modes), do NOT guess.
-
-### Step 4 — Read the methodology playbook
-
-Once the context is picked, read the corresponding section file for the full methodology recipe:
-
-```
-plugins/fpl-skills/skills/smith/sections/NN-<context>.md
-```
-
-Where NN is the row number (01 greenfield, 02 brownfield, … 12 incident). The section file gives you the dispatch sequence, evidence requirements, and risks in detail. Rows 13 (TDD-first feature) and 14 (design-system → code) do not yet have a dedicated section file — read the full row in `routing-map.md` directly instead.
-
+Resolve the routing map, selected section, and shared plan template through the installed
+`skill://smith-plan` package paths above. Read the full selected routing-map row and matching
+section content for every row, including 13 and 14; pass both contents to Smith with the snapshot.
 ### Step 5 — Dispatch the `smith` agent
+
+Pass the compact snapshot, verified absolute root, task tokens, resolved absolute template path,
+and the verified context row with its full routing-map row and matching section content. Smith
+applies that supplied row without re-classifying or re-reading it; if no verified row is supplied,
+Smith classifies from the installed routing map. It reuses other successful reads and fetches only
+missing or changed data.
 
 ```
 Task(subagent_type="agents-pro:smith",
-     prompt="<task description>. Classified as context=<NN>-<name>. State snapshot: <one paragraph from Step 2>. Routing map file: <resolved absolute path>. Methodology playbook file: <resolved absolute path from Step 4>. Plan template file: <resolved absolute path to smith-plan.md, or its content>. Return a filled Plan using these supplied resources; do not resolve them from project cwd.")
+     prompt="<task, verb/object/qualifier, user context, WORKSPACE_ROOT, verified ForgePlan startup root, current snapshot including read errors, resolved absolute template path, verified context row with full routing-map row and matching section content. Apply supplied row without re-classifying/re-reading it; if no verified row is supplied, classify from the installed routing map. Reuse successful reads; require health + board in initialized workspaces; return one 8-section template Plan or applicable tactical/ask-back outcome. Orchestrator refreshes claims before each affected dispatch and fails closed if unknown.>")
 ```
 
-`smith` is Profile B-orchestrator: it reads state, applies routing-map, produces the Plan markdown. It does NOT dispatch the recommended agents and does NOT mutate forgeplan state (its denylist enforces this).
+Standalone or invalid-snapshot invocations independently verify the intended root before rooted reads.
+
 
 ### Step 6 — Receive smith's response
 
-smith returns:
+Smith returns the shared template's **eight sections**: header table, Context, Methodology routing
+decision, Dispatch sequence, Evidence requirements, Risks, Reversibility, and Hand-off. Evidence
+requirements remain a parseable checklist. Propagate ambiguity sentinels without inventing an
+answer.
 
-- A filled `smith-plan.md` template (8 sections: header table / context / methodology routing decision / dispatch sequence / evidence requirements / risks / reversibility / hand-off).
-- Optionally, a NEED_USER_INPUT sentinel if smith found genuine ambiguity that requires the human to break.
-- Optionally, a routing-decision artifact if smith found 2+ contexts equally applicable.
 
 ### Step 7 — Render the Plan to the user
 
@@ -139,15 +142,14 @@ Output smith's filled template verbatim, plus a one-paragraph orchestrator-frien
 
 > «Classified task as **<NN>-<context>**. Primary methodology: **<name>** (`routing-map.md` row <NN>). Dispatch sequence has **<N>** steps; first agent: **<agent-name>**. Read the Plan below, then confirm to dispatch or revise.»
 
-### Step 8 — Present + offer hand-off
+After rendering, state that planning did not authorize execution and obtain explicit consent before
+any dispatch. Immediately before each affected dispatch, the orchestrator must successfully refresh
+claims rooted to `WORKSPACE_ROOT`; stop if unknown, route around live holders, and re-present/re-consent
+if changed state changes the Plan. `run all` waives per-step pauses only, not consent, gates, or claim
+refresh. Only the orchestrator activates after applicable independent guardian PASS; guardian never
+activates. Recommend `/methodology-check` for each applicable Profile A artifact after draft and
+before activation.
 
-After the rendered Plan, output the hand-off block:
-
-> **Smith plan complete. Recommended first dispatch: `<plugin>:<agent-name>` (Profile <X>). Run `Task(subagent_type="...", prompt="...")` or say "yes" to dispatch.**
-
-If the user confirms persistence ("save this as a NOTE"), the skill emits a recommendation to the orchestrator (NOT a direct call):
-
-> **Persist this Plan?** Run: `forgeplan_new(kind="note", title="Smith plan: <task>", body=<Plan markdown>)` then `forgeplan_link(NOTE-NNN, <parent-artifact-id>, relation="informs")`. `/smith-plan` is read-mostly — it asks the orchestrator to create artifacts; it does not call `forgeplan_new` itself.
 
 ---
 
@@ -184,46 +186,33 @@ Verb + qualifier signals → routing-map row. Pick exactly one; if two tie, esca
 
 ## Output contract
 
-After Step 7, the user sees:
+The user receives the Plan using the shared template's eight sections, including Reversibility and
+the parseable Evidence checklist, plus the recommended next action and optional persistence
+guidance. On an incomplete Plan, request only the missing section using the same snapshot; do not
+repeat successful state reads.
 
-1. **A markdown Plan** rendered via `plugins/fpl-skills/templates/smith-plan.md`. Eight sections, all present:
-   - Header table (Status / Date / Context-type / Methodology-primary / Methodology-secondary)
-   - `## Context`
-   - `## Methodology routing decision` (with "Why this row applies" rationale — MANDATORY)
-   - `## Dispatch sequence` (numbered agents with Profile + Produces + Why-this-position)
-   - `## Evidence requirements` (parseable checklist for orchestrator's gate loop)
-   - `## Risks` (each with a mitigation)
-   - `## Reversibility` (point-of-no-return + rollback artifact + escape hatch)
-   - `## Hand-off back to orchestrator`
-
-2. **A recommended next action** — typically: dispatch the first agent in the Dispatch sequence. Quoted explicit `Task(subagent_type=...)` line so the user/orchestrator can run it directly.
-
-3. **An optional "Persist as NOTE artifact?" prompt** — if the user confirms, the skill returns the exact `forgeplan_new` + `forgeplan_link` commands for the orchestrator to execute.
-
-The Plan markdown is the **load-bearing artifact**; the orchestrator reads it to drive subsequent dispatches and marks `[x]` on the Evidence requirements checklist as each artifact lands. `guardian` reads the same checklist at the activation gate.
 
 ---
 
 ## Hand-off
 
-The skill's last line of output (after the Plan + recommended next action) is the explicit hand-off block:
-
-> **Smith plan complete. Recommended first dispatch: `<plugin>:<agent-name>` (Profile <X>). Run `Task(subagent_type="<plugin>:<agent-name>", prompt="<one-line goal>")` or say "yes" to dispatch.**
-
-If the user says "yes", the orchestrator (NOT this skill) dispatches the agent. `/smith-plan` is read-mostly; it does not call `Task(...)` itself. The hand-off message exists so the user has a copy-paste-ready command and so `/autorun` can parse the recommendation programmatically.
-
-If smith returned a `NEED_USER_INPUT` sentinel instead of a Plan, the skill propagates it verbatim — the orchestrator pauses for the human, the skill does not invent an answer.
+The skill returns the Plan and stops; it does not dispatch Plan agents or create ForgePlan artifacts.
+Planning consent is not execution consent. The orchestrator obtains explicit user consent before
+execution. Before each affected dispatch, successfully refresh claims rooted to `WORKSPACE_ROOT`;
+stop if unknown, route around live holders, and re-present/re-consent if claim changes alter the
+Plan. No handoff or copy-paste command bypasses these checks. If Smith returned `NEED_USER_INPUT`,
+propagate it and wait for the user's answer.
 
 ---
 
 ## Hard rules
 
 1. **Never dispatch agents from the Plan directly.** The skill recommends; the orchestrator (or the human running the orchestrator) dispatches. This separation enforces ML-12 (ADI before action) and preserves smith's read-mostly contract.
-2. **Never invent agents not in the marketplace.** Every agent named in the Plan MUST appear in `routing-map.md`'s Agent index (the 25-row table). If the routing-map says `agents-pro:adr-architect`, write that — do NOT shorten to "architect" or invent "design-expert".
+2. **Use real marketplace agents.** Verify every recommended agent exists in the marketplace. The canonical routing-map row itself is sufficient evidence for agents explicitly named there, including Row 13's TDD master and Row 14's CANVAS coordinator, even if they are absent from its Agent index. Do not invent agents or shorten their names.
 3. **When the task is ambiguous (2+ contexts plausible) — produce a routing-decision artifact, do NOT guess.** Use `plugins/fpl-skills/templates/routing-decision.md` and return that instead of a Plan. The user breaks the tie.
 4. **Always cite the routing-map row by number.** The Plan's `## Methodology routing decision` section MUST include a line like «Picked from `routing-map.md` row **<NN>** — <context-name>». Without the citation, the methodology choice is unverifiable.
 5. **The "Why this methodology" rationale section is MANDATORY** in the Plan — not optional. One sentence linking task signals to the row's selection criteria. Skipping it makes the Plan look like a vending-machine output and erodes orchestrator trust.
-6. **Tactical-depth tasks (row 05) bypass `/smith-plan`.** If classification lands on row 05, the skill should output a one-line «This is a Tactical fix — dispatch `agents-core:coder` directly, then `agents-core:code-reviewer`. No Plan needed.» and stop. Do not render the full template for sub-Standard scope.
+6. **Tactical-depth tasks (row 05) bypass `/smith-plan`.** Recommend the one-line fast path to `agents-core:coder`, then `agents-core:code-reviewer`; do not render the full template. This is a recommendation, not dispatch consent. The orchestrator obtains explicit consent and successfully refreshes any affected claims before dispatch, failing closed if the refresh is unknown.
 7. **Read-mostly contract** — the skill MUST NOT call `forgeplan_new`, `forgeplan_update`, `forgeplan_link`, or `forgeplan_activate`. Persistence is recommended-to-orchestrator only.
 
 ---
@@ -236,7 +225,7 @@ If smith returned a `NEED_USER_INPUT` sentinel instead of a Plan, the skill prop
 | **Two contexts equally apply** | Do NOT pick one arbitrarily. Produce a routing-decision artifact via `plugins/fpl-skills/templates/routing-decision.md` listing both contexts as M1/M2, optionally M3 = «lightweight default». Return the routing-decision to the user for tie-breaking. Re-run `/smith-plan` after decision lands. |
 | **Task spans 2+ contexts** (e.g., "refactor the auth module while migrating to OAuth2") | Decompose first. Recommend dispatching `agents-pro:goal-planner` to split the task into sub-tasks, then re-run `/smith-plan` per sub-task. Do NOT try to render a single multi-context Plan — that violates the single-row rule. |
 | **smith agent returns NEED_USER_INPUT sentinel** | Propagate verbatim. Do NOT invent an answer on smith's behalf. The user (or orchestrator at next user-turn) breaks the ambiguity, then re-invokes `/smith-plan`. |
-| **Required state-read tool unavailable** (`forgeplan_health` errors, `memory_recall` empty, git repo missing) | Degrade gracefully: note in the Plan's Context section what could not be read, continue with the rest. If ALL three state signals fail → ask the user to confirm the task is even in a forgeplan-aware repo before continuing. |
+| **Health or board read unavailable** | In an initialized workspace, stop without producing a Plan. Report the actual failed/partial read as unknown; do not treat it as empty, healthy, or greenfield. Optional memory/git failures may be noted while continuing with valid health and board. |
 
 ---
 
@@ -246,82 +235,45 @@ If smith returned a `NEED_USER_INPUT` sentinel instead of a Plan, the skill prop
 
 **User**: «Refactor the auth module to use OAuth2 instead of session cookies.»
 
-- **Verb/Object/Qualifier**: refactor / auth module / no behaviour change at the API surface.
-- **Context (Step 3)**: row **06 refactor** — "refactor X" + no behaviour change.
-- **Tie-breaker check**: not row 03 (no new feature being added), not row 02 (no legacy migration spanning multiple bounded contexts), not row 07 (the OAuth2 choice is downstream of the refactor framing).
-- **Primary methodology**: Branch-by-Abstraction + Mikado Method (per row 06).
-- **Secondary**: DDD bounded-context check + Clean Architecture layering.
-- **Dispatch sequence** (from routing-map row 06):
-  1. `agents-pro:research-analyst` (A) — produces NOTE on OAuth2 vs OIDC vs session-cookie trade-offs.
-  2. `agents-pro:code-analyzer` (C) — read-only complexity + coupling baseline of auth module.
-  3. `agents-pro:architect-reviewer` (B) — pre-refactor architectural fitness check.
-  4. `agents-pro:adr-architect` (A) — full ADR (auth model decision; ≥3 modules → C4 L1+L2 auto-dispatched).
-  5. `agents-pro:goal-planner` (A) — task DAG for the refactor.
-  6. `agents-core:coder` (C-coder) — branch-by-abstraction implementation.
-  7. `agents-pro:architect-reviewer` (B) — post-refactor architectural fitness check.
-  8. `agents-core:tester` (B) — regression tests + EVID.
-  9. `agents-pro:guardian` (B-gate) — final activation gate.
+Use canonical Row 6's full dispatch and evidence contract. Preserve its pre- and post-refactor
+`architect-reviewer` gates. Follow native C4 rules: require native delivery only for decisions
+spanning at least three modules when the author has not supplied a suitable current delivery;
+never model twice.
 
 ### Example B — Security audit
 
 **User**: «Audit our API gateway for security issues before the Q3 release.»
 
-- **Verb/Object/Qualifier**: audit / API gateway / pre-release deadline.
-- **Context (Step 3)**: row **08 security-audit** — "security audit" + "OWASP" implicit.
-- **Tie-breaker check**: not row 04 (no specific bug yet identified — this is preventive); not row 11 (debt sprint is broader than security).
-- **Primary methodology**: OWASP Top 10 2025 + STRIDE threat modelling.
-- **Secondary**: ASTRIDE (if the gateway has AI/LLM routes) + ADR for any mitigation that changes architecture.
-- **Dispatch sequence** (from routing-map row 08):
-  1. `agents-pro:research-analyst` (A) — produces NOTE on gateway surface inventory.
-  2. `agents-pro:security-expert` (B) — STRIDE + OWASP Top 10 review; produces EVID with findings + PASS/CONCERNS/BLOCKER verdict.
-  3. `agents-pro:injection-analyst` (B) — injection-class deep-dive (SQLi, command, prompt-injection).
-  4. `agents-pro:pii-detector` (B) — PII exposure surfaces.
-  5. `agents-pro:adr-architect` (A) — only if any finding requires an architectural mitigation.
-  6. `agents-pro:guardian` (B-gate) — final gate; refuses activation if any reviewer returned BLOCKER.
+Use canonical Row 8's full security-review sequence and evidence requirements.
 
 ### Example C — Greenfield ship
 
 **User**: «Ship a fresh payment microservice from scratch — no existing code, picking the stack from zero.»
 
-- **Verb/Object/Qualifier**: ship / payment microservice / from scratch + new project.
-- **Context (Step 3)**: row **01 greenfield** — "from scratch" + no existing system.
-- **Tie-breaker check**: not row 03 (no existing service to extend); not row 02 (no legacy to fight); not row 07 (the stack choice is *inside* the greenfield flow, not the framing question).
-- **Primary methodology**: BMAD-METHOD (trimmed) + GitHub Spec Kit.
-- **Secondary**: AGENTS.md scaffold + ADR/MADR + C4 L1+L2.
-- **Dispatch sequence** (from routing-map row 01):
-  1. `agents-pro:brief-intake` (A) — structured Brief NOTE from user interview.
-  2. `agents-sparc:specification` (A) — PRD-shaped artifact.
-  3. `agents-pro:adr-architect` (A) — initial stack ADR with ≥3 hypotheses + C4 L1+L2 (auto-dispatched).
-  4. `agents-sparc:architecture` (A) — RFC-shaped artifact.
-  5. `agents-pro:goal-planner` (A) — task DAG for build-out.
-  6. `agents-core:coder` (C-coder) — implementation.
-  7. `agents-core:tester` (B) — test coverage + EVID.
-  8. `agents-pro:guardian` (B-gate) — activation gate.
+Use canonical Row 1. Start with `agents-bmad:bmad-orchestrator`; do not dispatch coding before
+the independent Implementation-Readiness gate passes.
+
+**Shared dispatch invariants**: `research-analyst` is Profile C and returns synthesis to the
+orchestrator; it does not create artifacts. Use the canonical row's stated gates and evidence.
 
 ---
 
 ## Integration
 
-- `plugins/agents-pro/agents/smith.md` — the agent invoked for routing decisions (Step 5). Profile B-orchestrator; denies file-write + forgeplan mutations. Returns Plan markdown + optional sentinels.
-- `plugins/fpl-skills/skills/smith/routing-map.md` — classification source (14 rows + 26-entry Agent index). The single source of truth for which methodology applies where.
-- `plugins/fpl-skills/skills/smith/sections/NN-*.md` — per-context methodology playbooks. Read in Step 4 for the detailed recipe.
-- `plugins/fpl-skills/templates/smith-plan.md` — output format. 8 sections, ≤500 lines.
-- `plugins/fpl-skills/templates/routing-decision.md` — ambiguity escalation artifact when 2+ contexts apply.
-- **Sibling skills**:
-  - `/smith` — default conversational mode; the umbrella entrypoint that may itself dispatch `/smith-plan`.
-  - `/smith-bootstrap` — session-start "where are we" report; can recommend `/smith-plan` for the next concrete task.
-  - `/smith-routing` — pure routing-map lookup without producing a Plan; useful for "what methodology covers X" questions.
-- **Downstream skills/agents that consume Plans**:
-  - `/forge-cycle` — executes the Plan's dispatch sequence with full pipeline enforcement.
-  - `/autorun` — autonomous loop that reads the Plan's evidence checklist as its gate.
-  - `agents-pro:guardian` — reads the Evidence requirements checklist at the activation gate.
+- `plugins/agents-pro/agents/smith.md` — the single planning agent invoked in Step 5; it receives the verified row/playbook and rooted snapshot, and returns a Plan or sentinel.
+- `plugins/fpl-skills/skills/smith/routing-map.md` — single source of truth for all 14 contexts, methodology, and canonical dispatch rows.
+- `plugins/fpl-skills/skills/smith/sections/NN-*.md` — matching playbooks, including `13-tdd-first.md` and `14-design-system.md`; read and pass the selected content in Step 4.
+- `plugins/fpl-skills/templates/smith-plan.md` — authoritative eight-section output contract.
+- `plugins/fpl-skills/templates/routing-decision.md` — ambiguity response template; no direct ForgePlan artifact creation.
+- **Sibling skills**: `/smith` is the umbrella router; `/smith-bootstrap` handles confirmed greenfield; `/smith-routing` is educational.
+- **Downstream consumers**: `/forge-cycle` and `/autorun` consume a Plan; autorun chooses `/smith` for broad routing or `/smith-plan` for a named task, never both. `agents-pro:guardian` checks the Evidence list and never activates.
 
 ---
 
 ## References
 
 - **EPIC-002** — smith master-orchestrator initiative. Wave 1 produced the routing-map + sections + smith agent + templates; Wave 2 (this skill is part of Wave 2-B3) produces the four entrypoint skills.
-- **`routing-map.md`** — `plugins/fpl-skills/skills/smith/routing-map.md`. 14 contexts × 33 methodologies.
+- **`routing-map.md`** — `plugins/fpl-skills/skills/smith/routing-map.md`; 14 contexts and methodology guidance.
 - **CLAUDE.md «4-Layer Pipeline (S10→S13)»** — methodology conveyor: FPF / BMAD / OpenSpec / Forgeplan + C4 architecture extension. Evidence requirements in the Plan derive from these layers.
 - **CLAUDE.md «BMAD adversarial review discipline» + «FPF ADI discipline»** — define the EVID quality bar smith and `/smith-plan` enforce in Step 6.
 - **`templates/smith-plan.md`** — the 8-section template the skill fills.

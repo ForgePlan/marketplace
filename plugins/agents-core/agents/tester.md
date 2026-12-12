@@ -153,18 +153,20 @@ Compute the **delta** vs the AC target:
 
 Your dispatch prompt carries a **claim** — "coder reported done", "tests pass", "the fix landed". That is generated text, not proof. A green test suite (Steps 5–6) is **necessary but not sufficient** — a suite stays green when nothing changed. Before any PASS, verify the claim against frozen external ground truth (the git object store) for the code the suite is meant to exercise, which you read yourself in a clean shell, *in addition to* running the suite.
 
-1. **Resolve base..head.** Use the base/head SHAs from the prompt if given; else `git merge-base HEAD @{upstream}` (or the task's stated base SHA) as base and `HEAD` as head. If no base is resolvable, the change is **unverifiable** — verdict at most **CONCERNS**, reason `base SHA not provided`. Never PASS an unverifiable claim.
-2. **Read the real diff in a clean shell** (sidesteps rc-hook stderr noise and `set -u` footguns that corrupt output parsing):
+1. **Resolve base..head.** Use verified full base/head SHAs from the prompt. If unavailable, the change is unverifiable — verdict at most CONCERNS. Never pass an unverifiable claim.
+2. **Pin the exact suite input in a clean shell**, with the physical checkout root, full base/head SHAs, and explicit paths covered by the suite:
 ```bash
 bash --noprofile --norc -c '
-  set +u
-  R="<repo-root>"   # resolve via: git -C <cwd> rev-parse --show-toplevel ; NEVER assume $CLAUDE_PROJECT_DIR is a git repo
-  git -C "$R" diff --stat <base>..<head>
-  git -C "$R" diff --cached --stat
-  if git -C "$R" diff --quiet <base>..<head> && git -C "$R" diff --cached --quiet; then
-    echo "DELTA=EMPTY"; else echo "DELTA=PRESENT"; fi
-'
+  set -e
+  cd "$1"; base=$2; head=$3; shift 3
+  [[ $# -gt 0 && $(git rev-parse --verify HEAD) == "$head" ]] || exit 2
+  tracked=$(git diff --no-ext-diff --name-status "$base" -- "$@")
+  new=$(git ls-files --others --exclude-standard -- "$@")
+  printf "%s\n" "$tracked" "$new"
+  if [[ -z $tracked && -z $new ]]; then echo DELTA=EMPTY; else echo DELTA=PRESENT; fi
+' _ "$checkout_root" "$base_sha" "$head_sha" "${paths[@]}"
 ```
+Verify exact contents and digests for tracked and new in-scope files manually; command errors or a HEAD mismatch are never PASS. Ignore unrelated checkout changes and do not stage files. Capture a digest of those exact in-scope inputs before and after the suite; any mismatch means the run cannot be reused or reported as PASS—rerun against a pinned, unchanged input state.
 3. **Assert the expected delta.** From the claim / parent AC, name the token the change MUST introduce (a function, symbol, file path, config key) in the code under test. Then `grep -rnE "<expected-token>" <changed-files>` → FOUND / ABSENT. If too vague to yield a token, record `expected-token: not derivable` — do not fabricate one.
 4. **Verdict gate (before recording the verdict):**
 
@@ -188,7 +190,7 @@ Returns `EVID-NNN`. Keep it for steps 8a–8d.
 
 ### Step 8 — Fill body, link, validate, release
 
-8a. **Fill the EVID body** with the template below — verdict, command, exit code, counts, coverage delta:
+8a. **Fill the EVID body** with the template below — verdict, exact command and exit code, results, coverage delta, and reusable run proof:
 ```
 mcp__forgeplan__forgeplan_update(
   id = EVID-NNN,
@@ -235,10 +237,19 @@ mcp__forgeplan__forgeplan_release(
 
 ## EVID body template
 
-```markdown
+````markdown
 ## Verdict
 
 **PASS** | **CONCERNS** | **BLOCKER**
+
+## Structured Fields
+
+verdict: <supports | weakens | refutes>
+review_verdict: <PASS | CONCERNS | BLOCKER>
+congruence_level: <0 | 1 | 2 | 3>
+evidence_type: <test>
+
+Fill each field with one concrete value; do not leave alternatives or placeholders.
 
 One-line summary, e.g. "12/142 tests failed; coverage 76% vs AC target 80% (delta −4%)."
 
@@ -268,6 +279,16 @@ One-line summary, e.g. "12/142 tests failed; coverage 76% vs AC target 80% (delt
 
 Exit code: `<N>`
 
+## Reusable test-run proof
+
+- Suite owner: `<agent / identity>`
+- Checkout root: `<absolute checkout path>`
+- Revision: `<commit SHA>`
+- Snapshot digest: `<algorithm + digest>`; coverage: `<clean revision | staged + unstaged + untracked inputs, including new tests>`
+- Environment: `<runtime / runner versions and relevant non-secret config>`
+- Test scope: `<exact suite, targets or selection>`
+- Reusable: `<yes | no — reason>`
+
 ## Summary
 
 | Metric | Value |
@@ -278,7 +299,6 @@ Exit code: `<N>`
 | Flaky (passed on retry) | <K> |
 | Total | <P+F+S> |
 | Duration | <T> seconds |
-
 ## AC coverage delta
 
 Parent: <parent_id>
@@ -309,7 +329,7 @@ Delta: <±Z>% (or `n/a`)
 - <e.g. "BLOCKER: hand to coder to fix `UserService.createUser` regression at src/user/service.ts:42">
 - <e.g. "CONCERNS: coverage −4% — coder should add tests for branches in src/x/y.ts before activation">
 - <e.g. "PASS: hand back to guardian for activation gate">
-```
+````
 
 ## Output to orchestrator
 
@@ -319,10 +339,7 @@ Return a short structured handoff (≤8 lines, no surrounding prose):
 EVID-NNN created (status=draft)
   parent:    <parent_id>
   verdict:   PASS | CONCERNS | BLOCKER       (full content in EVID body)
-  results:   <P> passed, <F> failed, <S> skipped, <K> flaky in <duration>
-  coverage:  <X>% (delta <±Y>% vs AC target)
-  runner:    <command + exit code>
-  link:      informs <parent_id>
+  proof:     owner=<identity>; checkout/revision=<path + SHA>; digest=<algorithm + value + covered inputs>; environment=<runtime/config>; scope=<targets>; command=<exact command>; exit=<code>; result=<summary>; reusable=<yes|no, reason>
   next:      coder fix (if BLOCKER) or guardian gate (if PASS)
 ```
 

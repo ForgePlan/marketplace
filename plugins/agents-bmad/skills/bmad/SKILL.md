@@ -73,9 +73,9 @@ Task(subagent_type="agents-bmad:bmad-orchestrator",
        Run the BMAD persona walk per RFC-013 / ADR-010 C1-C6. Verify Precondition C1 (greenfield).
        Walk: brief-intake → specification → [C4 architect-reviewer Validate-PRD] →
              adr-architect → architecture → [C4 architect-reviewer RFC fitness] →
-             goal-planner (story RFCs) → [C4 guardian Implementation-Readiness → unlock dev] →
+       goal-planner → [C4 guardian inspects pinned draft stories once against active PRD + named governing RFC; readiness EVID informs and is claim-anchored to that RFC] → outer session activates readiness EVID, then each separately approved story after its own prechecks → master verifies pinned inputs unchanged (no second readiness inspection) → set implementation phase + unlock-dev →
              coder ⇄ tester+code-reviewer (bounded) → evidence-recorder (C6).
-       Write phase transitions via the bmad-lib.sh CLI. Emit NEEDS_ACTIVATION sentinels; never activate.
+       Write phase transitions via the bmad-lib.sh CLI; reuse setup state and never re-run `init`. Once the governing project RFC exists, pin its ID + revision in the master handoff and verify both against the rooted artifact (the state field may remain empty). Emit NEEDS_ACTIVATION sentinels; never activate.
        task-id: <id>
      """)
 ```
@@ -84,20 +84,15 @@ Task(subagent_type="agents-bmad:bmad-orchestrator",
 
 The master returns a structured handoff after each phase (or pauses at a gate). The default is **ask
 after each phase** — present the gate verdict and the next persona, and let the user confirm or redirect.
-The user can opt into "run all" for autonomous execution if they trust the plan.
+The user can opt into "run all" for autonomous execution, but that does not waive explicit activation approvals, genuine EVID linkage/gate checks, typed-active confirmation, or master re-reads.
 
 ### Step 4 — activation duty (orchestrator, not the master)
 
-The master emits `NEEDS_ACTIVATION: <ID>` after each C4 PASS (Profile-B agents cannot self-activate). The
-**orchestrator** (you, the main session) activates the EVID + the gated artifact via `forgeplan_activate`,
-then tells the master to advance. On a `<<NEED_USER_INPUT>>` sentinel (e.g. a gate failed 3×), surface the
-blocker to the user.
+The verifier must emit a whole-line `<<NEEDS_ACTIVATION: EVID-NNN>>`; forward that exact line unchanged and list target IDs separately. A missing, malformed, or error-associated marker authorizes no activation; stop and resolve the gate. The marker is a request, never authority. In ordinary mode, the outer session checks rooted workspace, genuine EVID linkage, score, and required gates/reviews; obtains explicit approval, activates the EVID first without force, confirms typed `active`, then separately gates, approves, activates, and confirms each target's transition. In BMAD readiness mode, the active governing RFC is context only, never an activation target. Activate only the linked readiness EVID after its own checks and approval, confirm typed `active`, then readiness ends. Each pinned draft story is a separate target with its own gates and approved draft→active transition and typed-active confirmation. Before implementation, the master verifies the pinned workspace and unchanged substantive reviewed inputs plus current versions/status of active PRD, governing RFC, readiness EVID, and every story; it does not repeat the readiness inspection. Stop on any failure. The master never advances or activates on `<<NEED_USER_INPUT>>`: including after three failed retries, stop, present the specific blocker to the user, and await their direction. `run all` never waives these checks or approvals.
 
 ## What makes BMAD different from just running the agents by hand
 
-- **The gate.** Until the Implementation-Readiness gate (`guardian`) PASSes and the master unlocks dev,
-  the `bmad-gate.sh` hook **physically blocks** any source/test write — by an agent OR a human. This
-  enforces "no application code before the PRD/architecture/stories exist", BMAD's #1 anti-pattern.
+- **The gate.** The guardian inspects pinned draft stories once against the active PRD and named governing RFC. After readiness EVID and separately approved stories pass the outer session's activation checks, the master verifies the same rooted inputs and versions remain current before unlocking dev.
 - **Mandatory independent validation.** BMAD's own discipline ("validate with a different context") becomes
   three mandatory C4 gates (Validate-PRD, RFC fitness, Readiness) — generator≠verifier at every handoff.
 - **One coordinated arc.** The master tracks phase + the Dev↔QA attempt count in `.forgeplan/bmad/state-…`,
@@ -115,9 +110,9 @@ blocker to the user.
 
 1. **Greenfield only.** Not greenfield → route via `/smith` (Row 2 brownfield / Row 3 single-feature). The master refuses otherwise.
 2. **`/bmad-init` first.** No `stack.json` → the gate can't classify files → no enforcement.
-3. **The master coordinates; the personas produce; the orchestrator activates.** Three roles, never collapsed.
-4. **Every handoff is gated by an independent context** (generator≠verifier). The three C4 validations are mandatory, not optional.
-5. **Dev is unlocked only at the readiness-gate PASS.** Until then the hook blocks all source/test writes — that is the methodology, not an obstacle.
+3. **The master coordinates and owns phase transitions; personas produce; only the outer orchestrator activates.** `NEEDS_ACTIVATION` is a request, never proof of activation.
+4. **Every handoff has an independent context.** The three C4 validations remain mandatory; activation additionally requires genuine linked verifier EVID/gate, explicit approval, no force, and typed-active confirmation.
+5. **No readiness circularity.** The guardian inspects draft stories once against the active PRD and named governing RFC, before readiness-EVID activation and without requiring active stories. The outer session then activates the genuine passing readiness EVID first, followed by each separately approved story only after its own pre-activation checks. The master verifies pinned inputs and current versions/statuses without repeating the inspection; any mismatch or failed check keeps dev locked.
 
 ## Related
 
