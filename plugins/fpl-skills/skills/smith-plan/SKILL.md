@@ -1,7 +1,7 @@
 ---
 name: smith-plan
 description: |
-  Task-planning skill. Takes one specific task, classifies it against the installed 14-row routing map, and renders the shared Plan template. It invokes the `smith` planning agent once; it never creates or mutates ForgePlan artifacts, executes the Plan, or dispatches its recommended agents.
+  Task-planning skill. Takes one specific task, classifies it against the installed 14-row routing map, and returns a concise route or structured Plan as useful. It invokes the `smith` planning agent once; it never creates or mutates ForgePlan artifacts, executes the Plan, or dispatches its recommended agents.
 
   Triggers: "smith plan", "/smith-plan", "спланируй задачу", "plan this task", "how should we approach", "как подойти к задаче"
 origin: forgeplan
@@ -9,7 +9,7 @@ origin: forgeplan
 
 # /smith-plan — per-task structured plan
 
-You take ONE specific task from the user, classify it into the canonical 14-context routing map, dispatch the `smith` agent for a routing recommendation, and render an 8-section Plan via `templates/smith-plan.md`. The Plan is a **hand-off artifact** — it names which agents to dispatch in which order, what evidence each must produce, what risks to mitigate, and how to back out.
+You take ONE specific task from the user, apply the canonical 14-context routing map, and return either a concise route or an eight-section Markdown Plan using `templates/smith-plan.md` when planning adds value. A Plan is a conversation hand-off, not a ForgePlan artifact; it recommends agents and records evidence, risks, and reversibility without dispatching anyone.
 
 `/smith-plan` is the per-task entrypoint: use it when the task is named. `/smith` handles broad status/routing, and `/smith-bootstrap` handles confirmed greenfield onboarding. The skill returns a Plan; the orchestrator alone may persist it after explicit user request. `/smith-plan` does not dispatch the planned agents.
 
@@ -39,14 +39,14 @@ Foundation: EPIC-002 (smith master-orchestrator) + CLAUDE.md «4-layer pipeline 
 ## When to invoke
 
 - **User has a specific task in mind** — "refactor the auth module", "audit our API gateway for OWASP issues", "fix the checkout race condition", "ship a fresh billing microservice". The task is named, the playbook is not.
-- **Task is non-trivial (Standard+ depth)** — Tactical-level fixes (one-line typos, README polish) skip `/smith-plan` and go straight to `coder` + `code-reviewer`. `/smith-plan`'s overhead only pays off when ≥3 dispatches are likely.
-- **Multiple methodologies plausibly apply** — user wants the routing reasoning recorded, not just an answer. E.g., "is this RIPER-5 or just `/forge-cycle`?" → run `/smith-plan` to get the rationale written down.
-- **Before invoking `/forge-cycle`** — `/smith-plan` chooses the methodology; `/forge-cycle` enforces it. Running them in this order is cheap insurance against the methodology being wrong.
+- **Task is non-trivial (Standard+ depth)** — genuinely tactical fixes can use the compact Row 5 recommendation instead of a full Plan. Route by the actual work and applicable policy, not by an arbitrary dispatch-count threshold.
+- A material methodology choice remains unresolved and the user wants a task-specific recommendation. Harmless overlap or an already-known route does not justify another planning pass.
+- Use `/smith-plan` before `/forge-cycle` only when the user requests routing or a material route choice remains; do not add a preparation pass where the route is clear and policy requires none.
 - **When `/autorun` needs a plan** — choose `/smith` for broad status/routing or `/smith-plan` for a named task, never invoke both for the same start.
 
 Do NOT invoke `/smith-plan` for:
 
-- Tactical fixes (row 5 of routing-map) — process overhead exceeds the work.
+- **Read-only answers, non-project tasks, and low-risk bounded edits** that do not require independent review by policy — respond directly or do a focused check without an artifact/ticket. If Row 5 is explicitly requested or required, retain `coder` → `code-reviewer`.
 - A session-start status report — use `/smith` status mode; `/smith-bootstrap` is for confirmed greenfield onboarding.
 - A standing routing question without a concrete task — that is `/smith-routing` or a direct routing-map.md read.
 - Activating or executing the Plan — that is the orchestrator's job after `/smith-plan` returns.
@@ -55,16 +55,17 @@ Do NOT invoke `/smith-plan` for:
 
 ## Input contract
 
-The user (or the orchestrator that invokes the skill) MUST provide:
+The task can be supplied by the user or the calling orchestrator. Use the actual request and available
+project context; do not impose a minimum word count when the intent is clear. Ask only for information
+that materially changes the route or execution constraints.
 
-1. **A task description** (1–3 sentences). Verbs are load-bearing: "refactor", "audit", "fix", "ship", "migrate", "discover", "decide between X and Y". The classifier extracts the verb + object + qualifier.
+Optional context includes deadlines, stakeholders, affected artifacts, and an explicitly requested
+methodology. Treat a preferred method as a user constraint: apply its full phases and gates when
+requested and relevant; if it conflicts materially with the task or policy, explain the conflict and
+ask a focused question rather than silently replacing it.
 
-The user MAY additionally provide:
-
-2. **Additional context** — constraints ("must ship by EOQ", "no downtime"), stakeholders ("payments team owns this surface"), affected artifacts ("supersedes ADR-005").
-3. **A preferred methodology** — if the user has a hunch ("I think this is a BMAD job"), record it as the *initial hypothesis* but verify against routing-map before committing.
-
-If the task description is missing or fewer than 5 words, do not guess: ask 3 clarifying questions (see Failure modes).
+If the task's intent is unclear, ask only the focused question needed to identify the action,
+affected surface, or material constraint.
 
 ---
 
@@ -80,12 +81,21 @@ Extract three tokens:
 
 Record these in a 3-line block before doing anything else. Verbs are the primary classifier signal in Step 3.
 
+If the request is a read-only question, non-project task, or low-risk bounded edit without a
+policy-mandated independent-review requirement, answer directly or perform a focused check rather
+than producing a routed Plan. Do not create a ticket or artifact. Preserve the Row 5 `coder` →
+`code-reviewer` sequence whenever that route is explicitly requested or required. Identify whether
+the response is a status snapshot, routing explanation, compact recommendation, or conversational
+Plan; do not imply persistence or authorization to dispatch. Reuse the current snapshot and valid
+prior outputs; repeat preparation only when a material change or uncovered requirement warrants it.
+
 ### Step 2 — Capture rooted project state
 
 Resolve absolute `WORKSPACE_ROOT` from the selected project and verify it against the host project
-context; do not infer it from unverified cwd. Capture one compact rooted snapshot: ForgePlan
-startup root/initialization, health, full board, blocked items, stale expired-validity items,
-anomalies, blindspots, live claims, git, and optional Hindsight recall.
+context; do not infer it from unverified cwd. Capture one compact rooted snapshot: ForgePlan startup root/initialization and health, plus the
+board entries and dependency, claim, stale-validity, anomaly, git, or optional Hindsight context
+that bears on this task. Use broad board summaries only when the user asks for general orientation.
+Hindsight is optional and may be read only when configured and enabled for the selected project.
 
 Use `workspace=WORKSPACE_ROOT` where supported. `forgeplan_health`, `forgeplan_stale`, and
 `forgeplan_blindspots` lack that argument: verify ForgePlan startup-root equality or obtain a rooted
@@ -96,22 +106,28 @@ means expired `valid_until`; `stuck_draft` is an anomaly, not an age count. Neve
 In an initialized workspace, require successful rooted health and board reads before planning.
 Confirmed absent initialization plus existing code is Row 2 brownfield; only confirmed absent
 initialization and no existing product code is greenfield. Failed reads establish neither.
-Preserve the task-specific checks below: active pipeline, overlapping drafts/blocked items,
-relevant prior attempts from optional recall, and git state.
+Preserve only task-relevant checks: active pipeline, overlapping drafts/blocked items, relevant
+prior attempts from optional recall, and git state. Reuse applicable active SPEC/ADR/RFC artifacts
+and matching gate evidence only after checking scope, revision, dependencies, and required coverage.
+Missing, stale, or mismatched evidence repeats only its affected gate. A dependency blocks only
+the work that depends on it; do not repeat preparation when state and required coverage are unchanged.
 
 
 ### Step 3 — Classify against the full routing map
 
 Apply task signals against the installed routing map's authoritative 14 rows; the heuristics below
-are aids, not a substitute. Pick exactly one verified row. For Row 13, read `sections/13-tdd-first.md`;
-for Row 14, read `sections/14-design-system.md`. If two rows genuinely tie, use the routing-decision
-path rather than guessing.
+are aids, not a substitute. Select one primary row. Preserve compatible secondary methods and ask
+only when ambiguity materially changes scope, risk, order, or authority. For Rows 13 and 14, use
+their matching sections when present. Follow an explicitly requested full methodology through all
+applicable phases and gates.
 
 ### Step 4 — Read the verified row and playbook
 
 Resolve the routing map, selected section, and shared plan template through the installed
-`skill://smith-plan` package paths above. Read the full selected routing-map row and matching
-section content for every row, including 13 and 14; pass both contents to Smith with the snapshot.
+`skill://smith-plan` package paths above. Read the full selected row and matching playbook when
+needed. For a specific task, pass the row, relevant playbook, and only project-state details that
+bear on this task. If the user asks for the full methodology, preserve all of its applicable phases,
+gates, and prerequisites rather than compacting the route.
 ### Step 5 — Dispatch the `smith` agent
 
 Pass the compact snapshot, verified absolute root, task tokens, resolved absolute template path,
@@ -130,15 +146,18 @@ Standalone or invalid-snapshot invocations independently verify the intended roo
 
 ### Step 6 — Receive smith's response
 
-Smith returns the shared template's **eight sections**: header table, Context, Methodology routing
-decision, Dispatch sequence, Evidence requirements, Risks, Reversibility, and Hand-off. Evidence
-requirements remain a parseable checklist. Propagate ambiguity sentinels without inventing an
-answer.
+Smith returns the shared template's **eight sections** when a task Plan is useful: header table,
+Context, Methodology routing decision, Dispatch sequence, Evidence requirements, Risks,
+Reversibility, and Hand-off. A direct answer, educational explanation, status snapshot, or compact
+recommendation is not an incomplete Plan. Evidence requirements remain a parseable checklist.
+Propagate ambiguity sentinels without inventing an answer. Do not repeat this preparation or
+request another Plan unless state changed, a required output/gate is missing, or the user changes scope.
 
 
-### Step 7 — Render the Plan to the user
+### Step 7 — Return the appropriate response
 
-Output smith's filled template verbatim, plus a one-paragraph orchestrator-friendly preamble:
+For a planned task, output smith's filled template and a concise orchestrator-friendly preamble. For an applicable compact route or unresolved material ambiguity, preserve that response instead of forcing an eight-section Plan. A Plan is not persisted unless the user explicitly requests persistence and an authorized orchestrator agrees to do so.
+
 
 > «Classified task as **<NN>-<context>**. Primary methodology: **<name>** (`routing-map.md` row <NN>). Dispatch sequence has **<N>** steps; first agent: **<agent-name>**. Read the Plan below, then confirm to dispatch or revise.»
 
@@ -155,7 +174,9 @@ before activation.
 
 ## Classification heuristics
 
-Verb + qualifier signals → routing-map row. Pick exactly one; if two tie, escalate (see Failure modes).
+Verb + qualifier signals → routing-map row. Pick one primary row; use the cases below as cues,
+not automatic decomposition or escalation. Ask a focused question only when unresolved ambiguity
+materially changes scope, risk, order, or authority. Keep compatible methods secondary when harmless.
 
 | Signal | Context (routing-map row) |
 |---|---|
@@ -177,18 +198,19 @@ Verb + qualifier signals → routing-map row. Pick exactly one; if two tie, esca
 
 **Tie-breakers** (when two rows score equally):
 
-- "refactor while migrating" → 06 (refactor) wins if behaviour-preserving; 02 (brownfield) wins if seams + new bounded contexts emerge. If genuinely both → decompose via `goal-planner` first (see Failure modes).
+- "refactor while migrating" → 06 (refactor) when the work preserves behaviour; 02 (brownfield) when it changes system seams or introduces bounded contexts. Ask only if that distinction materially changes scope, risk, order, or authority; do not decompose automatically.
 - "bug in greenfield project" → 04 or 05 by severity, NOT 01 (greenfield is "first ever code"; if code exists, the bug rules win).
-- "audit + fix" → 08/09 wins for the audit phase; the fix phase reruns `/smith-plan` for a new context (often 06 refactor or 03 feature).
-- Higher-risk row always wins on tie (e.g. 02 brownfield > 01 greenfield; 08 security > 03 feature). Same single-row rule as `smith` agent's `routing-map.md`.
+- "audit + fix" → choose the row for the requested work and applicable policy. Audit findings can inform the fix; do not require a second Plan or reroute unless a material scope, risk, ownership, or gate change makes a separate task necessary.
+- Higher-risk row may resolve a real tie (e.g. 02 brownfield > 01 greenfield; 08 security > 03 feature); otherwise retain one primary row and keep compatible methods secondary, as in `smith` agent's routing map.
 
 ---
 
 ## Output contract
 
-The user receives the Plan using the shared template's eight sections, including Reversibility and
-the parseable Evidence checklist, plus the recommended next action and optional persistence
-guidance. On an incomplete Plan, request only the missing section using the same snapshot; do not
+For a planned task, return the shared template's eight sections, including Reversibility and the
+parseable Evidence checklist. Compact routes and focused clarification remain valid responses.
+This is conversational output, not a ForgePlan artifact; persistence requires a separate explicit
+user request and an authorized orchestrator action. On an incomplete Plan, request only the missing section using the same snapshot; do not
 repeat successful state reads.
 
 
@@ -209,7 +231,7 @@ propagate it and wait for the user's answer.
 
 1. **Never dispatch agents from the Plan directly.** The skill recommends; the orchestrator (or the human running the orchestrator) dispatches. This separation enforces ML-12 (ADI before action) and preserves smith's read-mostly contract.
 2. **Use real marketplace agents.** Verify every recommended agent exists in the marketplace. The canonical routing-map row itself is sufficient evidence for agents explicitly named there, including Row 13's TDD master and Row 14's CANVAS coordinator, even if they are absent from its Agent index. Do not invent agents or shorten their names.
-3. **When the task is ambiguous (2+ contexts plausible) — produce a routing-decision artifact, do NOT guess.** Use `plugins/fpl-skills/templates/routing-decision.md` and return that instead of a Plan. The user breaks the tie.
+3. **When contexts overlap, distinguish harmless overlap from a material tie.** Keep one primary row and retain compatible secondary methods. Ask with `<<NEED_USER_INPUT>>` only if the unresolved choice changes scope, risk, order, or authority; never claim a routing-decision artifact was created.
 4. **Always cite the routing-map row by number.** The Plan's `## Methodology routing decision` section MUST include a line like «Picked from `routing-map.md` row **<NN>** — <context-name>». Without the citation, the methodology choice is unverifiable.
 5. **The "Why this methodology" rationale section is MANDATORY** in the Plan — not optional. One sentence linking task signals to the row's selection criteria. Skipping it makes the Plan look like a vending-machine output and erodes orchestrator trust.
 6. **Tactical-depth tasks (row 05) bypass `/smith-plan`.** Recommend the one-line fast path to `agents-core:coder`, then `agents-core:code-reviewer`; do not render the full template. This is a recommendation, not dispatch consent. The orchestrator obtains explicit consent and successfully refreshes any affected claims before dispatch, failing closed if the refresh is unknown.
@@ -221,9 +243,9 @@ propagate it and wait for the user's answer.
 
 | Failure mode | Response |
 |---|---|
-| **Task description too vague** (<5 words OR no verb extractable) | Stop. Ask 3 clarifying questions: (1) What is the main action — refactor, ship, fix, audit, decide? (2) Which artifact / surface / module is affected? (3) Is this production-critical / has a deadline / depends on a specific outcome? Do NOT guess. |
-| **Two contexts equally apply** | Do NOT pick one arbitrarily. Produce a routing-decision artifact via `plugins/fpl-skills/templates/routing-decision.md` listing both contexts as M1/M2, optionally M3 = «lightweight default». Return the routing-decision to the user for tie-breaking. Re-run `/smith-plan` after decision lands. |
-| **Task spans 2+ contexts** (e.g., "refactor the auth module while migrating to OAuth2") | Decompose first. Recommend dispatching `agents-pro:goal-planner` to split the task into sub-tasks, then re-run `/smith-plan` per sub-task. Do NOT try to render a single multi-context Plan — that violates the single-row rule. |
+| **Missing material task detail** | Ask only the focused question needed to distinguish routes or satisfy a prerequisite. Do not reject a clear task merely because it is short, or ask unrelated boilerplate questions. |
+| **Material routing ambiguity** | Ask a focused question via `<<NEED_USER_INPUT>>` only when the unresolved choice changes scope, risk, order, or authority. Keep harmless overlap under one primary row and note compatible secondary methods. Do not claim to create or persist a routing-decision artifact. |
+| **Task contains distinct work items** | Split only when the items need different owners, gates, or sequencing. Recommend a suitable decomposition step and plan each material workstream; do not treat compatible methods or harmless overlap as separate tasks. |
 | **smith agent returns NEED_USER_INPUT sentinel** | Propagate verbatim. Do NOT invent an answer on smith's behalf. The user (or orchestrator at next user-turn) breaks the ambiguity, then re-invokes `/smith-plan`. |
 | **Health or board read unavailable** | In an initialized workspace, stop without producing a Plan. Report the actual failed/partial read as unknown; do not treat it as empty, healthy, or greenfield. Optional memory/git failures may be noted while continuing with valid health and board. |
 

@@ -11,6 +11,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 >
 > **Backfill (marketplace#250)**: entries v1.133.0 through v1.139.0 were written after the fact, each from the commit that carried its catalog bump. Where a change merged between two bumps and shipped without a version of its own, it is recorded under the release that first delivered it — the plugin cache is keyed on version, so an unbumped change reaches no user until the next bump.
 
+## [1.197.0] - 2026-12-13
+
+### Changed
+- `fpl-skills 2.8.0` and `agents-sparc 1.13.0` keep task routing and feature workflows proportional, reusing applicable active decisions and allowing independently ready slices to proceed.
+- `agents-pro 1.38.0` clarifies bounded diagnosis routes without weakening explicitly requested full workflows or applicable safety gates.
+- `forgeplan-orchestra 3.8.0` separates tracker inspection, narrow status or checklist updates, and task execution. Its seven gated stages apply to execution.
+- `fpl-hsmem 3.9.0` and Smith onboarding treat memory as optional and project-opt-in, use the configured endpoint and verified bank, and do not assume Docker or automatic retention.
+
 ## [1.196.0] - 2026-12-12
 
 ### Fixed

@@ -14,6 +14,10 @@
 | Session duration | <e.g., "2h 15m" or "3 sessions over 2 days"> |
 | Sprint/Epic | <e.g., "Sprint Z11" or "EPIC-002 Wave 1" or "ad-hoc"> |
 
+## Requested result and completion condition
+
+<Preserve the user's current requested result, observable acceptance condition, scope/exclusions and authorization. Update this statement when the user changes the request; carry it forward on resume. Name unresolved blockers and distinguish them from follow-up improvements. Agent or document completion alone is not task completion.>
+
 ## What was decided this session
 
 Bullet list of decisions made — both technical and process. Cite artifact IDs.
@@ -87,8 +91,8 @@ If nothing notable was saved, write «no manual retains — auto-hooks captured 
 
 ## How to use this template
 
-1. Run `/smith-handoff` at end of session — smith fills this template from session transcript + forgeplan state.
-2. Review in chat. Push back if a section misrepresents the session (especially Open items — those become next-session inputs).
-3. Save a copy to `.forgeplan/notes/handoff-<date>.md` for traceability.
+1. Run `/smith-handoff` when a hand-off is needed; fill it from the session and applicable project state.
+2. Review in chat. Push back if a section misrepresents the session (especially Open items — these become next-session inputs).
+3. Persist a copy only when the user requests it or applicable project policy requires it.
 4. The "Recommended next step" should be the first thing the next session executes — keep it concrete.
-5. If Open items list is long (>5), consider creating a follow-up Sprint artifact instead of carrying them in handoff prose.
+5. Keep Open items actionable and limited to work required for the requested result; record adjacent improvements as follow-ups without creating a Sprint artifact unless the user requests it or applicable policy requires it.

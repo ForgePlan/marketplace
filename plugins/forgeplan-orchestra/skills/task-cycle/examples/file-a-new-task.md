@@ -1,18 +1,26 @@
 # Worked example (Orchestra) — file a new task
 
-The calls below are Orchestra's; the discipline they carry — search first, every field inline,
-checklist in the same turn, read the attach back — is the tracker-independent part.
+The calls below are Orchestra's; the discipline they carry — verify the target and identity, search
+first, write only the requested creation, then read the result back — is the tracker-independent
+part.
 
-Filing is one call per object, with everything set inline. A field that requires coming back later
-does not get filled — measured 0 out of 32 for exactly those fields on a live board.
+This example files a task only. It does not claim, assign, start, or execute the new task.
 
-## Check for a duplicate first
+## Verify the target and check for a duplicate
+
+Resolve the intended project identity and creation-time field/option UIDs from the project's
+configuration or live field metadata before writing. Do not infer the destination from the shell's
+current directory. Then search for an existing task before creating:
 
 ```js
-search_entities({ query: "semantic compiler", types:["task"] })
+search_entities({ query: "semantic compiler", types:["task"],
+  projectUid:"<intended project uid>" })
 ```
 
-Duplicates are noise nobody cleans up, and `search_entities` is cheap.
+If an existing task matches, report it and stop; do not create a duplicate or claim that work has
+started. If the target project or required field values cannot be verified, stop before writing. After
+creation, read the task back with `get_entity` and confirm it is the intended entity with the
+expected creation-time fields; don't infer success only from the create response.
 
 ## Create with every field inline
 
@@ -27,7 +35,7 @@ create_entity({ entities: [{
     { fieldUid:"<Role>",      value:"<Implementer option uid>" },
     { fieldUid:"<Depth>",     value:"<Critical option uid>" },
     { fieldUid:"<Phase>",     value:"<Shape option uid>" },
-    { fieldUid:"<Priority>",  value:"high" },
+    { fieldUid:"<Priority>",  value:"<High option uid>" },
   ],
 }]})
 ```
@@ -42,7 +50,10 @@ Notes on this call:
 - Read `failedFields` **inside `created[0]`**, not at top level. `update_entity` puts it top-level;
   `create_entity` puts it per entity.
 
-## Add the dependency
+## Add the requested dependency only
+
+If a dependency was part of the user's requested task filing, set it and verify it; do not infer or
+add dependencies that were not requested or established:
 
 ```js
 update_entity({ entityUid:"<H3 uid>", fields:[
@@ -54,16 +65,19 @@ Chat-dataType values are **not validated**. A wrong UID persists as a dangling r
 appears in `failedFields`. Read it back:
 
 ```js
-query_entities({ repoType:"folder", repoUid:"all",
-  fieldFilters:{ "<BlockedBy>": "<H2 uid>" }, includeFields:["<BlockedBy>"] })
+get_entity({ entityUid:"<H3 uid>", includeFieldsMetadata:true })
 ```
 
 Each entry must show a `displayValue` naming a real task. A bare UID is a dangling reference.
 
-## Create the gate checklist in the same turn
+## Create the requested gate checklist
+
+Only attach a checklist when the user requested one or the project's filing policy requires it.
+Use the user's acceptance outcomes; do not replace or rewrite an existing checklist. If one already
+exists, read it and preserve its authored items, adding only missing requested items.
 
 ```js
-manage_checklist({ action:"create", chatUid:"<H3 uid>", name:"Steps (gate)", items:[
+manage_checklist({ action:"create", entityUid:"<H3 uid>", name:"Steps (gate)", items:[
   { text:"Emits manifest.json, ontology.nt.zst and runtime-schema.json.zst" },
   { text:"manifest.json validates against the schema frozen in S2" },
   { text:"Every artifact has its sha256 recorded in the manifest" },
@@ -81,11 +95,19 @@ no reorder parameter.
 ## Verify the attach
 
 ```js
-get_checklists({ chatUid:"<H3 uid>" })
+get_entity({ entityUid:"<created H3 uid>", includeFieldsMetadata:true })
 ```
 
-A create issued immediately after task creation has been observed to return success and leave zero
-checklists. On an empty result, retry once and report the outcome either way.
+Confirm the returned task's identity, project, status, and fields. Then verify the checklist attach:
+
+```js
+get_checklists({ entityUid:"<created H3 uid>" })
+```
+
+A checklist create issued immediately after task creation has been observed to return success and
+leave zero checklists. Read it back. If absent, retry the attach once and read it back again; report
+whether task creation succeeded and whether checklist attachment succeeded. Do not create another
+task to compensate for a missing checklist.
 
 ## Filing a whole wave
 

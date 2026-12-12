@@ -12,16 +12,16 @@ A practical map of "I have this situation → here's the setup, here's the comma
 |---|---|---|
 | **I don't know which methodology to apply / where to start** | `fpl-skills` | `/smith` — meta-router that reads project state and dispatches the right command (see [SMITH.md](SMITH.md)) |
 | Empty project, no idea yet | `fpl-skills` | `/smith-bootstrap` (greenfield pre-flight + scaffold) then `/research <topic>` |
-| Empty project, raw idea | `fpl-skills` + `forgeplan-workflow` | `/smith-bootstrap` → `/shape "<idea>"` → `/forge-cycle` |
+| Empty project, raw idea | `fpl-skills` + `forgeplan-workflow` | `/smith-bootstrap` → `/forge-cycle PRD-NNN` using the bootstrap draft; use `/shape "<idea>"` only if no draft was produced or a fresh interview is requested |
 | Existing project, want to ship a feature | `fpl-skills` + `forgeplan-workflow` | `/forge-cycle "<task>"` (one command, full lifecycle) |
 | Existing project, want overnight unattended run | + `agents-sparc` + `agents-pro` | `/autorun "<task>"` (delegates to `/forge-cycle`) |
 | Brownfield (legacy code + docs) | + `forgeplan-brownfield-pack` | `/smith` (default mode routes to brownfield) → Discover Agent → `/forge-cycle` |
 | Plan exists but is rough | `fpl-skills` | `/refine <plan>` |
 | Need decision between alternatives | `fpf` plugin | `/fpf-evaluate "A vs B"` |
-| Hard bug | `fpl-skills` | `/diagnose "<bug>"` |
+| Production bug | `fpl-skills` | `/smith-plan "<bug>"` routes to row 4; use the bounded diagnosis/fix path only when project policy permits and a decisive reproduction supports it, or run the explicitly requested full `/riper` method |
 | Code review before merge | `fpl-skills` | `/audit` |
 | I have a design system / Figma / Pencil and want production UI components | + `agents-canvas` | `/canvas-init` → `canvas-coordinator` (stack-agnostic — native single framework, not Lit-by-default) |
-| Multi-session team work, "where did we leave off" | + `forgeplan-orchestra` | `/smith` (reads `forgeplan_health` + recalls memory + recommends next) or `/session` → `/sync` |
+| Multi-session team work, "where did we leave off" | + `forgeplan-orchestra` | `/smith` (reads `forgeplan_health` + optionally recalls opted-in, configured Hindsight memory + recommends next) or `/session` → `/sync` |
 
 ---
 
@@ -41,7 +41,7 @@ A practical map of "I have this situation → here's the setup, here's the comma
                                  # → recommends the right next command + explains why
 ```
 
-For a brand-new empty repo, the canonical entry is `/smith-bootstrap` — it runs greenfield pre-flight, scaffolds `CLAUDE.md` + `AGENTS.md` + `.forgeplan/`, and dispatches the first Brief.
+For a brand-new empty repo, the canonical entry is `/smith-bootstrap` — it runs greenfield pre-flight, scaffolds `CLAUDE.md` + `AGENTS.md` + `.forgeplan/`, and dispatches the first Brief. Hindsight is optional and project-opt-in; bootstrap does not promise to configure a bank or enable memory.
 
 Full reference: [SMITH.md](SMITH.md).
 
@@ -65,12 +65,12 @@ brew install ForgePlan/tap/forgeplan        # CLI
 **Workflow**:
 ```
 /smith-bootstrap                 # Step 1: greenfield pre-flight + scaffold (.forgeplan/, CLAUDE.md, AGENTS.md, docs/agents/)
-/shape "<your idea>"             # Step 2: interview from scratch → draft PRD
-/refine PRD-NNN                  # Step 3: polish, add ADRs for key decisions
-/forge-cycle "<refined task>"    # Step 4: full automated cycle (route → build → evidence → activate)
+/forge-cycle PRD-NNN             # Step 2: continue the first PRD draft from bootstrap
+# Use /refine PRD-NNN if that existing draft needs refinement before the cycle.
+# Use /shape "<your idea>" only if bootstrap produced no PRD draft or a fresh interview is requested.
 ```
 
-`/smith-bootstrap` replaces the older `/fpl-init` invocation for fresh repos — it adds the greenfield pre-flight (Brief dispatch, cross-CLI `AGENTS.md` shim, project memory bank wiring) on top of the scaffold. See [SMITH.md](SMITH.md) for the full bootstrap procedure.
+`/smith-bootstrap` replaces the older `/fpl-init` invocation for fresh repos — it adds the greenfield pre-flight (Brief dispatch and cross-CLI `AGENTS.md` shim) on top of the scaffold. Hindsight is optional and project-opt-in; bootstrap does not configure a bank or enable memory. See [SMITH.md](SMITH.md) for the full bootstrap procedure.
 
 If you want to skip the interview and go full auto:
 ```

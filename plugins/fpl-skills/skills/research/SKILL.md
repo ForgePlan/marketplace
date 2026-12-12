@@ -68,9 +68,14 @@ small source set is usually answered inline, without a team.
 ## Lightweight mode and delegation
 
 For narrow questions, answer inline when the relevant source can be checked directly.
-If parallel work is useful, delegate only the independent slices needed; keep each
-assignment bounded and non-overlapping. Do not select a fixed number of agents based on
-scope labels or file-count thresholds.
+For a bounded diagnosis, stop expanding research when the requested symptom has been
+reproduced, evidence discriminates the cause, a bounded fix is identified, and relevant
+verification is available; reuse valid evidence instead of researching merely to fill an
+alternatives quota. If reproduction or verification is unavailable, report that limitation.
+Delegate only independent slices that materially improve coverage, parallelism, or
+verification. Do not select a fixed number of agents based on scope labels or file-count
+thresholds. A user-requested full research or team workflow remains supported, as do
+applicable project-mandated prerequisites and independent gates.
 
 Use the coordination mechanism required by [`team`](../team/SKILL.md) and the available
 runtime when coordination is warranted. An explicit user request to use a team remains
@@ -130,13 +135,15 @@ When research is complete:
    - Memory vs current state, when memory was used.
 3. Identify conflicts — where sources disagree.
 4. Distinguish checked facts, unavailable sources, and unresolved gaps.
-5. Synthesize the final report.
+5. Synthesize findings for handoff; use a standalone report format only for a direct `/research` request or when separately requested/required.
 
-### Step 5: Deliver report
+### Step 5: Deliver findings or report
 
-Use the adaptable report outline below, including only relevant findings and sources.
+When `/research` is delegated as the Research phase of `/riper`, return bounded, observation-only findings to the orchestrator. Do not produce recommendations, a plan, implementation, a standalone `REPORT.md`, or a separate report artifact by default; the orchestrator records the mandatory Research NOTE and arranges its independent C4+C6 pin. Produce a separate report only when the user explicitly requests one or applicable policy requires it.
 
-If memory is available and permitted, retain a concise synthesis of the findings and gaps:
+For a direct, standalone `/research` request, deliver a report using the adaptable outline below, including only relevant findings and sources.
+
+For a direct, standalone `/research` request only, if memory is available and permitted, retain a concise synthesis of the findings and gaps:
 
 ```
 memory_retain("# Research: {topic} — Summary (YYYY-MM-DD)
@@ -439,9 +446,9 @@ source-qualified citations.
 
 For artifact lifecycle work, discover the required tools on the `full` MCP connection for the intended workspace. The optional Constellation read connection does not provide writers. Use the CLI fallback if the full tools are unavailable and the intended write workspace is independently confirmed.
 
-### After `/research <topic>` completes
+### After standalone `/research <topic>` completes
 
-The skill writes a report to `research/reports/<topic>/REPORT.md`. For a cross-project read, record source-qualified citations there. Persist an artifact only in the explicitly confirmed target workspace; don't pick it from a search result or assume a display ID is locally unique. Detect `forgeplan_new` on `full` before using the MCP path:
+A direct, standalone `/research` request writes a report to `research/reports/<topic>/REPORT.md`. For a cross-project read, record source-qualified citations there. When `/research` is delegated as RIPER's observation-only Research phase, return findings to the orchestrator instead; it records the mandatory Research NOTE, and no standalone report file or artifact is produced by default. Persist any other artifact only in the explicitly confirmed target workspace; don't pick it from a search result or assume a display ID is locally unique. Detect `forgeplan_new` on `full` before using the MCP path:
 
 **MCP path (preferred)**:
 

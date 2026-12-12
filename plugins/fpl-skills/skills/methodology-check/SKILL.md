@@ -218,13 +218,15 @@ If ≥3 distinct module/service/component names are found → C4 check applies.
 
 ### Step 10 — RIPER check (production-bug discipline)
 
-**Apply when**: the target artifact (or its parent PRD/EVID) is a **bug-fix artifact for a non-trivial production bug**, AND depth is non-tactical. Detect via any of these signals in the artifact title, body, or parent PRD body:
+**Classify by actual triviality and risk**, not patch length or a keyword alone. Inspect the reported behavior, production/user impact, failure scope, likely consequence, and reversibility. Keywords below are search signals to locate candidates; they do not establish that a task is trivial or non-trivial by themselves.
+
+**Apply when**: the target artifact (or its parent PRD/EVID) is a **bug-fix artifact for a non-trivial production bug**, regardless of patch size or depth label. A one-line or otherwise small fix still qualifies when the production impact or risk is material; it still needs pinned Research.
 
 - Title or body mentions: `production bug`, `prod bug`, `incident`, `postmortem`, `post-mortem`, `outage`, `regression`, `race condition`, `SEV-1`, `SEV-2`, `P0`, `P1`, `продакшн баг`, `прод баг`, `гонка`, `регрессия`, `инцидент`.
 - Parent PRD links to an incident / outage / postmortem context.
 - Artifact `kind=evidence` whose linked parent matches the row 4 of smith routing-map (`Bug fix — production, non-trivial`).
 
-**Skip if**: artifact is a trivial hotfix (matches `typo`, `off-by-one`, `broken link`, `hotfix`, `опечатка`, `хотфикс`, single-line fix) — RIPER overhead exceeds value. Mark RIPER as N/A in the report.
+**Skip if**: the inspected behavior is demonstrably a contained, low-consequence tactical correction (for example, a cosmetic typo or broken link with no meaningful production/user impact), and applicable policy classifies it as trivial. Do not skip because a title contains `typo`, `hotfix`, or similar wording, or because the patch is one line. A serious production defect remains applicable regardless of patch size.
 
 **Scoring**: per linked EVID (or the artifact body itself if `kind=evidence`), inspect for RIPER Research-mode discipline. Two accepted forms — the **contract-conformant** form (RFC-018, ADR-010 instance #4) and the **legacy** form (pre-RFC-018 bug-fix EVIDs):
 
@@ -239,7 +241,7 @@ If ≥3 distinct module/service/component names are found → C4 check applies.
 **Action item if score <2**:
 > Run `/riper` (Research mode) before any more code changes on this bug fix. RIPER discipline forbids implementation without a Research artifact — see `plugins/fpl-skills/skills/riper/SKILL.md` and smith routing-map row 4 (Production bug, non-trivial). Produce a Research NOTE and have a different context (`artifact-reviewer`) certify it with a `## Pinned revision` C6 EVID (or, for a legacy fix, add a substantive `## Research` section). Tag the EVID with the methodology label `RIPER (production-bug discipline)` once it lands.
 
-Record which EVID (if any) carries the Research artifact, and whether the bug was classified trivial (skip) or non-trivial (apply).
+Record which EVID (if any) carries the Research artifact, and the observed basis for classifying impact/risk as trivial (skip) or non-trivial (apply); do not infer triviality from keywords or patch length.
 
 ### Step 11 — Aggregate report
 

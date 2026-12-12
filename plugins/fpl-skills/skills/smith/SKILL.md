@@ -1,7 +1,7 @@
 ---
 name: smith
 description: |
-  Master-orchestrator entry-point. Reads project state (forgeplan_health, memory_recall, git), classifies context (1 of 14: greenfield / brownfield / feature / bug-fix / refactor / decision / audit / discovery / tech-debt / incident), applies methodology routing matrix, returns a structured Plan and recommends specialist-agent dispatches. Calls the `smith` agent for the planning + the routing-map.md for the brain. Default behaviour: status + recommend next step. Sub-modes via args: `bootstrap` (greenfield onboarding), `plan <task>` (per-task plan), `routing` (educational walkthrough), `status` (current state only).
+  Master-orchestrator entry-point. Uses the applicable project-state snapshot to route the 14 contexts and selects the response mode: direct answer, status snapshot, educational routing explanation, compact recommendation, or structured Plan. Hindsight recall is optional and used only when configured and enabled for the selected project. Default mode provides project orientation and a next-step recommendation; `bootstrap` handles confirmed greenfield onboarding, `plan <task>` returns a task-specific Plan when useful, `routing` explains methodology choices, and `status` returns current project-state facts.
 
   Triggers: "smith", "/smith", "кузнец", "что дальше", "куда идём", "возьми управление", "scrum master", "master orchestrator", "captain mode", "оркеструй", "take charge"
 origin: forgeplan
@@ -48,7 +48,8 @@ map + sections + templates), Wave 2 (this entry-point skill + sub-skills).
 ## When to invoke
 
 - At **session start** when the user is unsure what to do next — "что дальше?", "where are we?",
-  "what's on the plate?".
+  "what's on the plate?". Use the default mode's applicable state snapshot; do not turn an unrelated
+  blocked or stale item into a prerequisite for the current recommendation.
 - On a **fresh repo** (no `CLAUDE.md`, no `.git`, no `forgeplan` init) — `/smith` auto-routes to
   greenfield bootstrap.
 - When a task is **non-trivial** and methodology routing matters — feature build, refactor,
@@ -62,9 +63,9 @@ map + sections + templates), Wave 2 (this entry-point skill + sub-skills).
   primary + dispatch order before any code is written.
 
 Do NOT invoke `/smith` for:
-
-- Tactical one-line fixes (typo, link rename) — just do them; smith is overhead for sub-Standard
-  scope. The routing matrix Row 5 explicitly bypasses smith for trivial hotfixes.
+- **Read-only answers and non-project questions** — answer directly, without extra artifacts or tickets.
+- **Authorized, policy-permitted bounded work outside Row 5** (for example, label or README polish) — a direct edit or focused check may fit without Smith planning. A one-line change alone does not establish low risk or exempt work from Row 5.
+- **Row 5 tactical fixes** — bypass Smith planning, not the applicable fast-path gates: preserve `coder` → independent `code-reviewer` and required EVIDENCE.
 - Executing a known dispatch — if you already know which agent to call (`adr-architect`,
   `specification`, `coder`), call it directly. Smith picks WHICH; it doesn't replace any.
 - Activating an artifact — orchestrator + `guardian` agent only. Smith **never** calls
@@ -79,7 +80,7 @@ status-plus-recommend flow.
 
 | Args | Mode | Sub-skill / agent | One-line behaviour |
 |---|---|---|---|
-| (none) | **default** | captures a rooted snapshot, then dispatches `smith` | returns a Plan or applicable bootstrap/tactical outcome |
+| (none) | **default** | for project orientation/task routing, captures an applicable rooted snapshot then calls `smith`; direct questions receive a focused answer | returns a status snapshot, routing explanation, compact recommendation, Plan, or applicable tactical outcome |
 | `status` | **status-only** | rooted snapshot only | facts without a recommendation |
 | `bootstrap` | **greenfield** | `/smith-bootstrap` | fresh-project onboarding |
 | `plan <task>` | **task-plan** | `/smith-plan <task>` | task-specific Plan |
@@ -87,17 +88,26 @@ status-plus-recommend flow.
 | `handoff` | **end-of-session** | renders `templates/smith-handoff.md` | session-close summary |
 
 Planning an invocation does not authorize dispatch or execution. The orchestrator obtains explicit
-user consent before acting on a Plan; `run all` waives per-step pauses only.
+user consent before acting on a Plan; `run all` waives per-step pauses only. A user request to use
+a full methodology preserves its applicable phases and gates rather than taking a compact path.
 
 ---
 
 ### Step 1 — Capture one rooted invocation snapshot
 
-Resolve absolute `WORKSPACE_ROOT` from the selected project, then independently verify it against
-the host's workspace/project context before accepting or replacing a snapshot. Never derive a
-replacement root from an unverified cwd. Capture one compact snapshot: verified root, ForgePlan
-startup root and initialization, health, active board, blocked items, stale items, anomalies,
-blindspots, live claims, git, and optional Hindsight recall.
+First decide whether project state is needed to answer the request. Read-only questions and
+non-project tasks get a direct answer without extra artifacts or tickets. Authorized, policy-permitted
+bounded work outside Row 5 (for example, label or README polish) may get a direct edit or focused
+check without Smith planning. Do not infer low risk from a one-line diff. Row 5 bypasses Smith planning
+only; preserve its `coder` → independent `code-reviewer` sequence and required EVIDENCE. For a
+project-status or routing request, resolve absolute `WORKSPACE_ROOT` from the selected project and independently
+verify it against the host's workspace/project context before accepting or replacing a snapshot.
+Never derive a replacement root from an unverified cwd. Capture one compact, task-relevant snapshot: verified
+root, ForgePlan startup root and initialization, health, relevant active artifacts, and only the
+blocked items, expired-validity stale items, anomalies, blindspots, claims, and git state that can
+affect this request. Include Hindsight only when configured and enabled for the selected project.
+For a broad "what next?" request, summarize the board; for a named task, filter state to its
+prerequisites, affected artifacts, and potential ownership conflicts.
 
 Use `workspace=WORKSPACE_ROOT` for supported full-server reads. `forgeplan_health`,
 `forgeplan_stale`, and `forgeplan_blindspots` do not accept that argument: verify the ForgePlan
@@ -107,10 +117,14 @@ or healthy.
 
 ### Step 2 — Establish the project route
 
-Require successful rooted health and board reads before planning in an initialized workspace.
-Confirmed absent initialization plus existing code is Row 2 brownfield; only confirmed absent
-initialization and no existing product code can route to `/smith-bootstrap`. Failed or uncertain
-reads establish neither case.
+Require successful rooted health and relevant board reads before planning in an initialized
+workspace. Reuse applicable active SPEC/ADR/RFC artifacts and matching gate evidence only after
+checking scope, revision, dependencies, and required coverage; absent or stale evidence reopens only
+the affected gate. Confirmed absent initialization plus existing code is Row 2 brownfield; only
+confirmed absent initialization and no existing product code can route to `/smith-bootstrap`.
+Failed or uncertain reads establish neither case. A blocked artifact is a wait condition only for
+work that depends on it; continue independent work when safe. Do not repeat preparation when state
+and required coverage remain valid.
 
 ### Step 3 — Dispatch Smith with this snapshot
 
@@ -158,13 +172,13 @@ claims, git and optional memory. Failures remain unknown, not empty or healthy.
 
 ## When to delegate vs do directly
 
-`/smith` is a router; most invocations should end with a delegation, not a direct answer. Use this
-table to decide:
+`/smith` returns the response type appropriate to the request; it does not dispatch or persist a
+Plan. Use this table to choose the status, routing, task-planning, or direct-answer path:
 
 | Situation | What `/smith` does |
 |---|---|
 | Greenfield repo | Auto-delegate to `/smith-bootstrap` only after root and fresh-project status are confirmed |
-| User explicitly named a task | Delegate to `/smith-plan <task>`; that skill captures the rooted snapshot |
+| User explicitly named a task and requests a plan, or planning is needed | Delegate to `/smith-plan <task>`; that skill captures the rooted snapshot |
 | Vague «what to do» | Default mode — capture snapshot, route, return Plan or bootstrap/tactical outcome |
 | Educational «explain methodology X» | Delegate to `/smith-routing` with the methodology |
 | User wants snapshot only | `/smith status` — rooted facts only, no Plan |
@@ -180,8 +194,8 @@ table to decide:
 2. Obtain user consent before dispatch. `run all` waives per-step pauses only.
 3. Smith never activates. Only the orchestrator activates after applicable independent guardian
    PASS; guardian itself never activates.
-4. Cite the chosen routing-map row and methodology. Pick exactly one of 14; on genuine ambiguity,
-   use the ask-back protocol.
+4. Cite one primary routing-map row for the requested work. Compatible methods may support it;
+   ask back only when unresolved ambiguity materially changes scope, risk, order, or authority.
 5. A bare `/smith` returns the default result; tactical Row 5 exits with a direct fast-path
    recommendation and no Plan.
 6. Require successful health and board reads rooted to verified `WORKSPACE_ROOT` before planning
@@ -239,9 +253,9 @@ User: smith, мы тут с легаси, помоги разобраться.
 User: /smith routing для bug fix
 → Args=routing. Default mode skipped.
 → Delegate to /smith-routing skill with context=bug-fix.
-→ /smith-routing explains: Row 4 (non-trivial production bug, RIPER-5 + 5 Whys + blameless
-  post-mortem) vs Row 5 (trivial hotfix, tactical fast-path). Walks user through how to tell
-  which applies and what each dispatch sequence looks like.
+→ /smith-routing explains: Row 4 (non-trivial production bug, RIPER-5; root-cause work only
+  when needed) vs Row 5 (trivial hotfix, tactical fast-path). Walks through the distinction
+  and applicable sequence.
 → No Plan generated; this is educational only.
 ```
 

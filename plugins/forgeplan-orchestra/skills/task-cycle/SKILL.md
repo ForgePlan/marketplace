@@ -1,26 +1,35 @@
 ---
 name: task-cycle
 description: >-
-  This skill should be used when the user asks "what should I do next", "take this task",
-  "start on X", "close the task", "update the status", "move it to done", "what is blocked",
-  "what is ready", "file a task", "add a checklist", "report on the task", or mentions a
-  task board, issue, ticket, status or checklist. Russian equivalents trigger it too —
-  "что дальше", "возьми задачу", "закрой задачу", "обнови статус", "заведи задачу",
-  "что заблокировано", "чеклист", "доска", "задача". Provides the seven-stage gated runbook
-  for working one task end to end, whatever the tracker is — Orchestra, Jira, Linear, GitHub
-  Issues — reading the concrete tracker from the project's own configuration. It does not
-  explain how any particular tracker's tools behave: when the question is why a call returned
-  empty, why a field did not stick, or which server you are on, that tracker's own driver
-  skill owns it (for Orchestra, `orchestra-mcp`).
+  Inspect or report task-board status, create or update a task, or execute tracked work
+  in Orchestra, Jira, Linear or GitHub Issues. "What is blocked/ready?" is read-only;
+  "file a task" and "update the status" authorize only that change; "take this task"
+  starts the seven-stage execution runbook. Russian equivalents include "что заблокировано",
+  "что готово", "заведи задачу", "обнови статус" and "возьми задачу". Use the project's
+  configured tracker and its driver skill (for Orchestra, `orchestra-mcp`).
 ---
 
 # Task cycle
 
-Work a task the way a human works a ticket: orient, read, claim, work, prove, report, close.
-Seven stages, each with a gate.
+First establish whether the request belongs to this project. The working directory or an open
+board does not make unrelated maintenance project work. Leave that tracker and changelog alone.
 
-**A gate is not a formality.** Being unable to answer it means the previous stage is not finished.
-Every expensive failure in this workflow comes from starting stage N+1 on an unfinished stage N.
+- **Inspect or report** — use reads only. Answer what is blocked, ready or next without setup,
+  claiming work, changing status, creating tasks or sending messages. Stop after the answer.
+- **Create or update** — verify the target and write identity, then make only the requested
+  change. For creation see “Filing a task”; for updates read the existing task, discussion and
+  acceptance items first. For a close-only request verify proof, report and final state against
+  Stages 4–6 without starting work. If proof is missing, report the gap instead of closing.
+  If only the status field is authorized, leave it unchanged and report the conflict when the
+  other required fields would be inconsistent with that status.
+  Report the actual result without claiming or starting implementation.
+- **Execute** — reuse the task and its acceptance criteria. Orient, read, claim, work, prove,
+  report and close. A failed gate stops the affected transition. Use Smith only if routing or
+  planning is needed or requested, not just because a task exists.
+
+For **every write**, inspect per-field results, failures and warnings and read back the affected
+state. Report partial success, reconcile only missing authorized changes and preserve existing
+items and other people's work. Do not retry an entire batch or recreate a partially filed task.
 
 Where a project carries its own rules, those rules take priority over this runbook. Rules state
 what is allowed; this states what to do and in what order. Neither restates the other, and where
@@ -34,10 +43,8 @@ tool names. The mapping from operation to concrete call is the project's, not th
 1. **Read `docs/agents/issue-tracker.md`.** If present, it names the tracker, how to list and
    create issues, and — crucially — how this project's labels map onto the canonical roles below.
    Use it and do not probe further.
-2. **No such file?** Ask the user once whether to write it (`/setup` is the wizard that does).
-   Recording the answer once beats re-deriving it every session.
-3. **User declines or does not answer?** Detect and proceed — match on the **bare tool name**,
-   never on an `mcp__…__` prefix, which differs per runtime and per project:
+2. **No such file?** Use a known project target or detect candidates by **bare tool name**,
+   never by an `mcp__…__` prefix, which differs per runtime and per project:
 
    | Tracker | Signature |
    |---|---|
@@ -63,7 +70,7 @@ The stages below use these words. Your project's configuration says what each on
 
 | Operation | Means |
 |---|---|
-| **list startable** | open, unblocked, not done |
+| **list startable** | eligible for pickup by project status, not claimed, no unresolved blockers |
 | **read one** | its description, its discussion, its checklist |
 | **claim** | mark in-progress and name who is doing it |
 | **tick** | record one step as done, with its proof |
@@ -76,7 +83,7 @@ labels. What this project calls each one is in `references/project-fields.md`.
 | Role | Holds | Written |
 |---|---|---|
 | **status** | open / doing / blocked / done | at claim and at close |
-| **stage marker** | how far through the work it got | alongside status — never on its own |
+| **stage marker** | how far through the work it got | with claim and completion; leave unchanged when blocked |
 | **who** | which runtime is executing it | at pickup, not at filing |
 | **which model** | which model that runtime is running | at pickup, not at filing |
 | **blocked-by** | the tasks that must land first | at filing, whenever a dependency exists |
@@ -89,7 +96,8 @@ labels. What this project calls each one is in `references/project-fields.md`.
 are per-project in every tracker worth using — never hardcode them, and never send a *name* where an
 id is required.
 
-Then **list startable** work. Rank by whatever the project's ordering is (an area, a component, a
+For a named task, check its eligibility directly. Otherwise **list startable** work.
+Rank by whatever the project's ordering is (an area, a component, a
 priority); if it has none, take dependency order.
 
 **Cross-check the count before reporting it.** Ask the tracker for a total by a second route and
@@ -115,9 +123,9 @@ Four reads, in order. **Never act on a task name.**
    save a call — it loses the override, which is a correctness failure, not a saving.
 4. **The checklist** — someone may have ticked items already.
 
-Where a tracker carries replies that are writable but not readable back, and the tool only tells you
-such a reply exists, **ask the human** instead of assuming it is empty. (Orchestra threads behave
-exactly like this — `orchestra-mcp/references/entities.md` § Messages.)
+Read replies too. On Orchestra follow `nextPage` until `complete: true` for the main discussion
+and separately for each thread with replies (`threadUid` is its parent message UID). If the
+tracker cannot return a required page or thread, ask rather than treating it as empty.
 
 > **Gate 1** — state the `Done when` criteria without re-reading, and know whether the discussion
 > changed them. Where discussion and description disagree, the discussion wins.
@@ -150,18 +158,19 @@ Which fields this project uses, and which are written at filing versus at pickup
 
 ## Stage 3 — WORK
 
-Every step lives in the checklist. Not in the reply prose, not in a private list, not in the
-artifact.
+Use existing acceptance items. Track observable outcomes or meaningful milestones, not each
+search, read, tool call or small edit. Do not add a separate review ticket when the task
+already covers that outcome.
 
-**Tick each item the moment its proof exists**, never in a batch at the end. A list ticked all at
-once records that the work finished and nothing about how it went.
+Record proven progress promptly. Adjacent completed milestones may share a supported update
+if each result remains verifiable. Check each field and item separately. Never delay ownership,
+a real blocker, a handoff or completion until final cleanup. For a blocker use Stage 6 immediately.
 
 **Reconcile additively**: match on item text, add what is missing, never untick, never delete. The
 board is a shared record — someone else's tick is not yours to remove.
 
 **Promote a step to its own task** when it has its own status, its own owner and its own gate. A
-checklist item tracks a step of one piece of work; a task *is* a piece of work. File it under the
-current task so the tree still reads top-down.
+checklist item tracks one outcome. File a subtask only when authorized and no existing task covers it.
 
 **One fact that gates several tasks belongs to one shared item**, where the tracker supports sharing.
 "Contract test green" ticked separately in three places drifts into three different answers.
@@ -195,8 +204,8 @@ team and usually pushes a notification.
 
 - **Not enabled** — the default. Produce the report and give it to the user in the session. The gate
   below is satisfied by the report existing, not by it having been posted.
-- **Enabled** — post it into **the task's own discussion**, and only there. Never a channel, a group
-  or a direct message.
+- **Enabled** — post only if the user explicitly requested it and the tracker permits it, and
+  only in **the task's own discussion**. Otherwise give the report in this session.
 
 **Your project allowing it is not the tracker permitting it.** A post can still be refused because
 the identity you hold does not belong to that discussion, even when field writes on the same task
@@ -241,16 +250,17 @@ TRIGGER: what must become true for it to move
 
 ## Filing a task
 
-**Search first** — a duplicate costs more than the search. Then create with **every field inline**,
-and attach the gate checklist **in the same turn**. A field that requires coming back later does not
-get filled.
+**Search the intended project first** and reuse a matching task. When authorized to file a new
+one, supply creation-time fields inline. Attach an acceptance checklist in the same turn only
+when requested or required by project policy. Leave pickup fields unset. Filing does not
+authorize implementation.
 
 Name tasks `<RoadmapID> — <short imperative>`. Put the artifact id in its own field, not in the name.
 
 Write checklist items as `<imperative action> — <observable proof>`, plain text, no markdown — most
 trackers render checklist items literally, backticks and all. Apply the **falsifiability test**:
 could a competent agent doing this work honestly leave this item unticked? If not, it is decoration —
-delete it. `works`, `verified`, `correct` are never criteria on their own.
+omit it from your proposed additions. `works`, `verified`, `correct` are never criteria on their own.
 
 **Verify the attach.** A checklist created in the same breath as the task has been observed to return
 success and leave zero checklists behind. Read it back before moving on.

@@ -216,7 +216,7 @@ For new ADRs, use `forgeplan new adr` (DDR template for Deep+).
 - Execute → `/sprint` or `/forge-cycle`
 - Review → `/audit`
 
-Beyond the vocabulary overlay, the contract-conformant path adds a mandatory independent C4 verifier at every mode gate plus a dedicated non-freezable Research C4+C6 + Plan-gate pin-freshness re-check — discipline `/forge-cycle` does not have. smith Row 4 (production bug, non-trivial) routes here. Note: `/riper` is `hook-gate=No` (no fail-closed hook); its "no code before the Plan is approved" guarantee rests on a human at the Plan→Execute transition, so do not run RIPER work fully autonomously (see ADR-010 / NOTE-013 DEFER-016).
+Beyond the vocabulary overlay, the contract-conformant path adds a mandatory independent C4 verifier at every mode gate plus a dedicated non-freezable Research C4+C6 + Plan-gate pin-freshness re-check — discipline `/forge-cycle` does not have. smith Row 4 (production bug, non-trivial) routes to RIPER as the full-method option. When project policy permits and a decisive reproduction already supports a bounded diagnosis and fix, use that proportionate path instead; do not combine this recipe with a second bug workflow. An explicitly requested full `/riper` run retains all its phase gates and checks. Note: `/riper` is `hook-gate=No` (no fail-closed hook); its "no code before the Plan is approved" guarantee rests on a human at the Plan→Execute transition, so do not run RIPER work fully autonomously (see ADR-010 / NOTE-013 DEFER-016).
 
 ### CANVAS — design-system → code
 

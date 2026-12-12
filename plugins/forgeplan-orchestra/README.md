@@ -96,7 +96,7 @@ Apply changes? [y/n]
 ## Safety Rules
 
 - **ALWAYS** read a task's chat before acting on it — reading notifies nobody and is never optional
-- **NEVER** `send_message` unless chat writing is explicitly enabled for the workspace; then only into the task's own chat, no `@`-mentions, one marked message per event
+- **NEVER** use `send_message` unless all three conditions hold: workspace policy explicitly enables chat writing, the user explicitly requested the message, and the tracker permits it. Then post only in the task's own chat, without `@`-mentions, and at most one marked message per event
 - **NEVER** `delete_entity` — orphans are reported, never deleted
 - **NEVER** resolve the target workspace from `get_current_context` — it follows the UI; use configured UIDs and report mismatches
 - **NEVER** set an assignee automatically — it pushes a notification to a person
@@ -112,10 +112,20 @@ How Orchestra tasks and forgeplan artifacts map onto one another.
 
 ### `task-cycle` — the runbook
 
-Working a single task end to end: **orient → read → claim → work → evidence → report → close**.
-Seven stages, each with a gate — and a gate you cannot answer means the previous stage is not
-finished. Every expensive failure in this workflow comes from starting stage N+1 on an unfinished
-stage N.
+The task runner first checks that the request belongs to this project and identifies the user's
+intent. It separates three branches:
+
+- **Inspect/report** (for example, “what is blocked/ready?”): read and report only; no claim, status
+  change, task creation or setup.
+- **Create/update**: make only the specific requested board change. Creating a task does not claim
+  that its work has started.
+- **Execute**: use the seven gated stages — **orient → read → claim → work → evidence → report →
+  close** — for one tracked task. A task mention alone does not start execution.
+
+Execution checklists track observable acceptance outcomes and meaningful milestones, not each read,
+search, tool call or small edit. Preserve existing checklist items; adjacent completed milestones may
+be updated together only when the tracker supports it and no meaningful state transition is hidden.
+Check every field result after a write. Ownership, blockers, handoffs and completion remain timely.
 
 **Tracker-agnostic by construction.** The stages name *operations* — list startable, claim, tick,
 close — never a product's tool names, and what each operation concretely is comes from the project,
@@ -123,9 +133,10 @@ not from this skill. It reads `docs/agents/issue-tracker.md` where the project h
 not, it asks once, and only then falls back to detecting the tracker by bare tool-name signature. The
 same runbook drives Orchestra here and Jira, Linear or GitHub Issues elsewhere.
 
-Loads on its own when you say "what should I do next", "take this task", "close the task", "what is
-blocked", "что дальше", "возьми задачу", "закрой задачу", or name a board, task, status, phase or
-checklist.
+Loads on its own for requests such as "what should I do next", "take this task", "close the task",
+"what is blocked/ready", "create a task", or the Russian equivalents. A board, task, status, phase or
+checklist mention by itself does not imply execution; the runner selects the branch from the user's
+intent.
 
 Progressive disclosure — `SKILL.md` carries the stages, the depth sits beside it:
 

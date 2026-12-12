@@ -41,7 +41,7 @@ Smith is the canonical first point of contact when you (or another agent) don't 
 - **Trigger phrases** (EN / RU): `smith`, `кузнец`, `что дальше`, `what's next`, `scrum master`, `master orchestrator`, `which methodology`, `какую методологию`.
 
 > [!NOTE]
-> Smith **picks exactly one row** per task — methodology cocktails are forbidden. If two rows genuinely tie, smith emits the `<<NEED_USER_INPUT>>` sentinel with ≥3 hypotheses (FPF ADI discipline per **PRD-059**). Blending BMAD + SPARC + Spec Kit "to cover all bases" produces artifacts that match no community pattern.
+> Smith picks one primary routing row per task. Before adding workflow steps, check the requested result, project relevance, scope and risk, current explicit authorization, and applicable accepted inputs. Reuse an applicable active contract; an unrelated blocked slice does not block a ready one. Ask one focused question only when a material ambiguity changes scope, risk, commitment, or outcome. Do not invent hypotheses to break a routing tie; retain FPF ADI gates for governed decisions when required. Preserve the selected row's required gates; a bounded path is not a substitute for an explicitly requested full method. Blending BMAD + SPARC + Spec Kit "to cover all bases" produces artifacts that match no community pattern.
 
 ---
 
@@ -54,8 +54,8 @@ Full table with dispatch sequences + evidence requirements lives in [`../plugins
 | 1 | Greenfield | BMAD-METHOD (trimmed) + GitHub Spec Kit |
 | 2 | Brownfield modernisation | Strangler Fig + DDD + Anti-Corruption Layer |
 | 3 | New feature in existing service | SPARC + Hexagonal Architecture |
-| 4 | Production bug (non-trivial) | RIPER-5 + 5 Whys root-cause |
-| 5 | Trivial hotfix | Tactical fast-path (no formal methodology) |
+| 4 | Production bug (non-trivial) | RIPER-5 + 5 Whys root-cause; a decisive reproduction may support a bounded diagnosis/fix when project policy permits |
+| 5 | Trivial hotfix | Tactical fast-path; dispatch `coder` + `code-reviewer` and record review EVID |
 | 6 | Refactoring | Branch-by-Abstraction + Mikado Method |
 | 7 | Architecture decision | FPF ADI + ADR/MADR |
 | 8 | Security audit | OWASP Top 10 2025 + STRIDE / ASTRIDE |
@@ -66,7 +66,7 @@ Full table with dispatch sequences + evidence requirements lives in [`../plugins
 | 13 | TDD-first feature (tests frozen before code) | Enforced-TDD (RFC-012, ADR-010 #1, hook-gate=Yes) |
 | 14 | Design-system → code (Pencil/Figma → Storybook → native framework code) | CANVAS (RFC-021, ADR-010 #5, hook-gate=Yes) |
 
-Each row binds a primary methodology + 1–2 secondaries + a named dispatch sequence + the evidence artifacts that must exist before activation. Rows 1–4, 6–11, 13–14 produce Standard+ artifacts gated by the full S10–S13 pipeline. Row 5 (trivial hotfix) is explicitly scoped to S12+S13 only. Row 12 (live incident) splits into a fire-fighting phase (no PRD during the outage) and a post-mortem phase (BMAD-gated PRD afterward). Rows 13 (TDD) and 14 (CANVAS) are AD/AID-PDLC sub-cycle instances (ADR-010) — both `hook-gate=Yes`, each dispatched through its own master (`tdd-orchestrator`, `canvas-coordinator`).
+Each row binds a primary methodology + 1–2 secondaries + a named dispatch sequence + the evidence artifacts that must exist before activation. Rows 1–4, 6–11, 13–14 produce Standard+ artifacts gated by the full S10–S13 pipeline. Row 5 (trivial hotfix) is scoped to S12+S13 and still requires `coder` + `code-reviewer` with review EVID. A separately authorized, policy-permitted bounded correction outside Row 5 may use a direct edit and focused check; it is not a relabelled tactical hotfix. Row 12 (live incident) splits into a fire-fighting phase (no PRD during the outage) and a post-mortem phase (BMAD-gated PRD afterward). Rows 13 (TDD) and 14 (CANVAS) are AD/AID-PDLC sub-cycle instances (ADR-010) — both `hook-gate=Yes`, each dispatched through its own master (`tdd-orchestrator`, `canvas-coordinator`).
 
 Why one row per task: blending BMAD + SPARC + Spec Kit "to cover all bases" produces artifacts that none of the three communities recognise as their canonical shape. The team then has to re-invent review checklists, agent prompts, and quality gates from scratch — and the methodology benefits evaporate.
 

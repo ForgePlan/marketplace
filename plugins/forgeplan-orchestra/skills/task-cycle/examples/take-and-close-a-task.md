@@ -5,20 +5,46 @@ are the tracker-independent part; every call below is Orchestra's, and on anothe
 syntax changes. Field UIDs are shown as placeholders because they are per-workspace and must be
 resolved at runtime.
 
-## 0 — ORIENT
+## Inspection only — no execution requested
+
+For “what is blocked?” or “what is ready?”, inspect and report; do not enter CLAIM or write anything.
+Resolve field and option UIDs at runtime. Keep blocked tasks in the project query.
 
 ```js
-list_fields({ contextUid: "<workspace uid>", targetType: "task" })
+query_entities({ repoType:"project", repoUid:"<intended project uid>",
+  includeFields:["<Status>","<BlockedBy>","<Executor>","<Area>","<Role>","<Phase>"],
+  offset:0, limit:50 })
+```
+
+Advance `offset` by the number returned until all pages are covered. For open work, either an
+explicit Blocked status or an unresolved dependency blocks pickup. Only report an unclaimed task
+as ready if its status permits pickup and all dependencies are resolved. Report unknown states or
+incomplete coverage explicitly. Cross-check totals through the project's second configured query
+route, report task names and blockers, then stop. No claim, status change, checklist edit, task
+creation or message.
+
+
+## 0 — ORIENT
+
+Use the connected server's `list_fields` schema. This example uses `entityUid`. Older hosts
+and the bundled `field-map.sh` use `contextUid` for the scope instead; use that helper only
+with a matching schema. Do not send both keys.
+
+```js
+list_fields({ entityUid: "<intended project uid>", targetType: "task" })
 ```
 
 Build two maps from the response: field name → `uid`, and per option field, option name → option
-`uid`. Everything below uses them.
+`uid`. Resolve these first, then query the intended project. Page through results with successive
+`offset` values and the supported `limit` until its result set is covered. Treat a task as blocked
+when its status is explicitly Blocked or it has an unresolved dependency. An unblocked task is not
+necessarily ready: if status is Doing or unknown, report its actual state rather than calling it
+startable.
 
 ```js
-query_entities({ repoType:"folder", repoUid:"all",
-  fieldFilters:{ "<Area>": ["<System>","<Hub>","<Runtime>"], "<BlockedBy>": null },
-  excludeFilters:{ "status": "<Done>" },
-  includeFields:["<BlockedBy>","<Area>","<Role>","<Artifact>"] })
+query_entities({ repoType:"project", repoUid:"<intended project uid>",
+  includeFields:["<Status>","<BlockedBy>","<Executor>","<Area>","<Role>","<Artifact>"],
+  offset:0, limit:50 })
 ```
 
 → `S1 — Approve R1–R7, freeze and activate RFC-001` is unblocked, Area System, Role Guardian.
@@ -31,21 +57,21 @@ query_entities({ repoType:"folder", repoUid:"all",
 get_entity({ entityUid:"<S1 uid>", includeFieldsMetadata:true })
 ```
 
-→ `Done when`: owner has read R1–R7 and accepted or corrected; corrections applied *before*
-activation; `forgeplan activate RFC-001` run and status reads active.
+→ `Done when`: owner has read R1–R7 and accepted or corrected; corrections applied before
+activation. The owner must approve the required gates and activation; the task-runner does not
+self-authorize artifact activation. An authorized orchestrator performs `forgeplan activate RFC-001`
+only after those gates pass, then verifies that its status reads active.
 
 ```js
-read_messages({ chatUid:"<S1 uid>" })
+read_messages({ entityUid:"<S1 uid>" })
 ```
 
-→ `{ messages: [...], hasMore: false }`. Nothing to page. Had `hasMore` been true, repeat with
-`beforeTimestamp: oldestTimestamp` until false.
-
-Check every message for `threadStats.messagesCount > 0` — a thread cannot be read and must be asked
-about.
+Follow the returned `nextPage` until `complete` is true. For each message with replies, read the
+thread using `threadUid` set to that parent message UID, and follow its pagination until complete.
+Ask a human only about replies the adapter cannot expose.
 
 ```js
-get_checklists({ chatUid:"<S1 uid>" })
+get_checklists({ entityUid:"<S1 uid>" })
 ```
 
 → `Steps (gate)`, three items, none ticked.
@@ -54,30 +80,82 @@ get_checklists({ chatUid:"<S1 uid>" })
 
 ## 2 — CLAIM
 
+Before execution, verify the identity of the Orchestra server/runtime and that it is the intended
+project/workspace. For this plugin, use the configured verifier before the first write:
+
+```bash
+${CLAUDE_PLUGIN_ROOT}/skills/orchestra-mcp/scripts/orch-verify.sh [role] [--json]
+```
+
+Stop on a non-zero result. The user's request to inspect or file a task alone is not authorization
+to execute or claim it.
+
 ```js
 update_entity({ entityUid:"<S1 uid>", fields:[
-  { fieldUid:"<Status>",   value:"doing" },
-  { fieldUid:"<Phase>",    value:"<Code>" },
-  { fieldUid:"<Executor>", value:"<CC>" },
-  { fieldUid:"<Model>",    value:"<Opus>" },
+  { fieldUid:"<Status>",   value:"<Doing option uid>" },
+  { fieldUid:"<Phase>",    value:"<Code option uid>" },
+  { fieldUid:"<Executor>", value:"<CC option uid>" },
+  { fieldUid:"<Model>",    value:"<Opus option uid>" },
 ]})
 ```
 
-Response carries `updatedFields`. Read `failedFields` — empty here. Had `Status` appeared there with
-`Missing or insufficient permissions`, that would mean the field already held `doing`, not a real
-error; confirm with a query rather than retrying.
+Inspect `updatedFields`, `unchangedFields`, and `failedFields` individually. A permission error does
+not prove the field already held the requested value. Read back the task with
+`get_entity({ entityUid:"<S1 uid>", includeFieldsMetadata:true })` and compare the actual fields
+before deciding whether the claim succeeded or whether any retry is appropriate.
 
 **Gate 2 passed:** the board shows Doing, and names the runtime and model.
 
 ## 3 — WORK
 
-Do the work. Tick each item the moment its proof exists, not at the end.
+Do the work. Tick each outcome item as its proof exists. Keep one checklist item per meaningful
+acceptance outcome or milestone, not per search, read, tool call, or small edit. Record ownership,
+a real blocker, a handoff, and completion promptly. If adjacent completed milestones can be recorded
+together by a supported tracker update without hiding a meaningful transition, combine those fields;
+still inspect the result for each field.
+
+
+First read the checklist and confirm proof exists for each item being ticked:
 
 ```js
-manage_checklist_item({ action:"update", checklistUid:"<Steps (gate)>", itemUid:"<item 1>", isChecked:true })
+get_checklists({ entityUid:"<S1 uid>" })
 ```
 
-If a step emerges that nobody anticipated, add it — never rewrite the list, never untick.
+This host supports batching adjacent proven item outcomes, up to 50 actions in one call. The `items`
+array is exclusive of the top-level `action`; each item carries its own action:
+
+```js
+manage_checklist_item({ checklistUid:"<Steps (gate) uid>", items:[
+  { action:"update", itemUid:"<item 1 uid>", isChecked:true },
+  { action:"update", itemUid:"<item 2 uid>", isChecked:true },
+]})
+```
+
+Inspect the returned `items` and `failed` outcomes, then read the checklist back with
+`get_checklists`. Repair only failed items whose proof exists; do not re-submit successful items.
+On older hosts that do not support `items`, use one `manage_checklist_item` call per item.
+
+Add only missing, authorized acceptance outcomes. Preserve existing items and ticks.
+
+For example, after a completed milestone, status and phase may be submitted together:
+
+```js
+update_entity({ entityUid:"<S1 uid>", fields:[
+  { fieldUid:"<Status>", value:"<Doing option uid>" },
+  { fieldUid:"<Phase>", value:"<Evidence option uid>" },
+]})
+```
+
+If the response reports Status in `updatedFields` but Phase in `failedFields`, read the task back:
+
+```js
+get_entity({ entityUid:"<S1 uid>", includeFieldsMetadata:true })
+```
+
+Report the partial state accurately. Reconcile only the failed field after resolving its reason;
+do not re-submit fields already reported updated or overwrite unrelated fields. A combined call is
+not an all-or-nothing guarantee.
+
 
 ```js
 manage_checklist_item({ action:"add", checklistUid:"<Steps (gate)>",
@@ -88,9 +166,12 @@ manage_checklist_item({ action:"add", checklistUid:"<Steps (gate)>",
 
 ## 4 — EVIDENCE
 
+The task-runner prepares evidence and confirms all required gates; it does not activate the artifact.
+Only the authorized orchestrator, with owner approval and passing gates, may activate it:
+
 ```bash
 forgeplan activate RFC-001
-forgeplan get RFC-001        # status reads active — the observable named in item 3
+forgeplan get RFC-001        # verify status reads active
 ```
 
 Artifacts go through the forgeplan CLI or MCP. Writing under `.forgeplan/` is blocked by a
@@ -100,8 +181,12 @@ fail-closed hook, by design.
 
 ## 5 — REPORT
 
+Send a message only when the user explicitly authorizes notifying the task discussion and both
+workspace policy and tracker permissions allow it. Without that
+authorization, return the report in the session; do not call `send_message`.
+
 ```js
-send_message({ chatUid:"<S1 uid>", content:
+send_message({ entityUid:"<S1 uid>", content:
 `## Что сделано
 R1–R7 приняты без правок. \`forgeplan activate RFC-001\` выполнен — статус active, R_eff 1.00.
 
@@ -113,9 +198,8 @@ H1 и R4 стали startable. R4 обязан определить миграц
 (RFC-001 R7) — если это пропустить, у Runtime останутся две семантические идентичности.` })
 ```
 
-This example assumes the operator has enabled chat writing for the workspace — the plugin default
-is **off**, in which case the report goes to the user in the session instead (SKILL.md Stage 5).
-Channels, groups and DMs are never written either way.
+Even when chat writing is enabled by project policy, send only with the user's explicit
+authorization. Post only in the task's own discussion. Channels, groups and DMs are never written.
 
 **Gate 5 passed:** the report names what was not done.
 
@@ -123,16 +207,25 @@ Channels, groups and DMs are never written either way.
 
 ```js
 update_entity({ entityUid:"<S1 uid>", fields:[
-  { fieldUid:"<Status>", value:"done" },
-  { fieldUid:"<Phase>",  value:"<Done>" },
+  { fieldUid:"<Status>", value:"<Status Done option uid>" },
+  { fieldUid:"<Phase>",  value:"<Phase Done option uid>" },
 ]})
 ```
 
 No `Branch` — this task was not branch-scoped.
 
 ```js
-get_checklists({ chatUid:"<S1 uid>" })   // all items ticked
+get_entity({ entityUid:"<S1 uid>", includeFieldsMetadata:true })
 ```
+
+Confirm the actual Status and Phase values, then read the checklist and verify its items:
+
+```js
+get_checklists({ entityUid:"<S1 uid>" })
+```
+
+A rejected write is not evidence that the requested value was already present; if the readback
+disagrees, report the failed close and reconcile only the fields that remain wrong.
 
 **Gate 6 passed:** status, phase and checklist agree with reality.
 
@@ -142,7 +235,7 @@ Had the owner been unavailable:
 
 ```js
 update_entity({ entityUid:"<S1 uid>", fields:[
-  { fieldUid:"<Status>", value:"<Blocked>" },
+  { fieldUid:"<Status>", value:"<Blocked option uid>" },
 ]})
 ```
 

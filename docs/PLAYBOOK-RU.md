@@ -12,16 +12,16 @@
 |---|---|---|
 | **Не знаю какую методологию применить / с чего начать** | `fpl-skills` | `/smith` — мета-роутер, читает состояние проекта и подсказывает следующую команду (см. [SMITH-RU.md](SMITH-RU.md)) |
 | Пустой проект, идеи ещё нет | `fpl-skills` | `/smith-bootstrap` (предполётная подготовка greenfield + scaffold) потом `/research <тема>` |
-| Пустой проект, есть сырая идея | `fpl-skills` + `forgeplan-workflow` | `/smith-bootstrap` → `/shape "<идея>"` → `/forge-cycle` |
+| Пустой проект, есть сырая идея | `fpl-skills` + `forgeplan-workflow` | `/smith-bootstrap` → `/forge-cycle PRD-NNN` по черновику bootstrap; запускай `/shape "<идея>"`, только если черновик не создан или нужно новое интервью |
 | Готовый проект, нужна новая фича | `fpl-skills` + `forgeplan-workflow` | `/forge-cycle "<задача>"` (одна команда, весь цикл) |
 | Готовый проект, хочу прогон на ночь | + `agents-sparc` + `agents-pro` | `/autorun "<задача>"` (вызывает `/forge-cycle`) |
 | Унаследованный код плюс старая документация | + `forgeplan-brownfield-pack` | `/smith` (режим по умолчанию маршрутизирует в brownfield) → Discover Agent → `/forge-cycle` |
 | План есть, но сыроват | `fpl-skills` | `/refine <план>` |
 | Нужно выбрать между вариантами | `fpf` | `/fpf-evaluate "А или Б"` |
-| Сложный баг | `fpl-skills` | `/diagnose "<симптом>"` |
+| Продовый баг | `fpl-skills` | `/smith-plan "<симптом>"` маршрутизирует в строку 4; ограниченная диагностика и фикс допустимы только если это разрешает политика проекта и есть убедительное воспроизведение; явно запрошенный полный `/riper` сохраняет все этапы и проверки |
 | Перед слиянием — проверить код | `fpl-skills` | `/audit` |
 | Есть дизайн-система / Figma / Pencil, нужны продакшен UI-компоненты | + `agents-canvas` | `/canvas-init` → `canvas-coordinator` (stack-agnostic — нативная генерация в одном фреймворке проекта, не Lit по умолчанию) |
-| Командная работа, «на чём остановились» | + `forgeplan-orchestra` | `/smith` (читает `forgeplan_health` + поднимает память + советует следующий шаг) или `/session` → `/sync` |
+| Командная работа, «на чём остановились» | + `forgeplan-orchestra` | `/smith` (читает `forgeplan_health` + при opt-in и настроенной Hindsight может поднять память + советует следующий шаг) или `/session` → `/sync` |
 
 ---
 
@@ -41,7 +41,7 @@
                                  # → рекомендует подходящую команду и объясняет почему
 ```
 
-Для свежего пустого репозитория канонический вход — `/smith-bootstrap`: он запускает предполётную подготовку greenfield, разворачивает `CLAUDE.md` + `AGENTS.md` + `.forgeplan/` и сразу диспатчит первый Brief.
+Для свежего пустого репозитория канонический вход — `/smith-bootstrap`: он запускает предполётную подготовку greenfield, разворачивает `CLAUDE.md` + `AGENTS.md` + `.forgeplan/` и сразу диспатчит первый Brief. Hindsight необязателен и включается по opt-in проекта; bootstrap не обещает настраивать банк или включать память.
 
 Полная справка: [SMITH-RU.md](SMITH-RU.md).
 
@@ -65,12 +65,12 @@ brew install ForgePlan/tap/forgeplan
 **Порядок действий**:
 ```
 /smith-bootstrap                 # Шаг 1: предполётная подготовка greenfield + scaffold (.forgeplan/, CLAUDE.md, AGENTS.md, docs/agents/)
-/shape "<твоя идея>"             # Шаг 2: интервью с нуля → черновик PRD
-/refine PRD-NNN                  # Шаг 3: довести до ума, добавить ADR на ключевые решения
-/forge-cycle "<уточнённая задача>"  # Шаг 4: автоматический цикл (route → build → evidence → activate)
+/forge-cycle PRD-NNN             # Шаг 2: продолжить первый PRD, созданный bootstrap
+# Используй /refine PRD-NNN, если черновик нужно уточнить.
+# Запускай /shape "<твоя идея>", только если bootstrap не создал PRD или нужно новое интервью.
 ```
 
-`/smith-bootstrap` заменяет старый `/fpl-init` для свежих репозиториев — поверх scaffold-а он добавляет предполётную подготовку greenfield (диспатч первого Brief, межсессионный шим `AGENTS.md`, проводку проектной памяти). Полная процедура bootstrap — в [SMITH-RU.md](SMITH-RU.md).
+`/smith-bootstrap` заменяет старый `/fpl-init` для свежих репозиториев — поверх scaffold-а он добавляет предполётную подготовку greenfield (диспатч первого Brief и межсессионный шим `AGENTS.md`). Hindsight необязателен и включается только по opt-in проекта; bootstrap не настраивает банк и не включает память. Полная процедура bootstrap — в [SMITH-RU.md](SMITH-RU.md).
 
 Если хочешь без интервью и сразу на автомат:
 ```

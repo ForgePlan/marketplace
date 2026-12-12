@@ -1,6 +1,6 @@
 {
   "name": "agents-sparc",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "SPARC methodology agents for one feature in an existing system. The coordinator plans the five phases and checks independent review gates. The main session dispatches workers by default; only an explicitly authorized delegate on a capable host can take over dispatch. Use when the design should be settled before coding, not for greenfield projects or tactical fixes. Full history in CHANGELOG.md.",
   "author": {
     "name": "ForgePlan"

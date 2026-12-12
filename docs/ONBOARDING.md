@@ -8,7 +8,7 @@
 
 ## What this is
 
-You're about to wire up three things to your Claude Code: a **marketplace** (a catalog of plugins, like a package registry for Claude), **smith** (a master-orchestrator that reads your project and tells you what to do next), and **Hindsight** (a memory layer so agents don't forget after each session ends). Together they turn Claude Code from a clever assistant into something that can run a real engineering loop.
+You'll connect a **marketplace** (a catalog of plugins, like a package registry for Claude) and **smith** (a master-orchestrator that reads your project and recommends what to do next) to Claude Code. **Hindsight is optional**: use it only when the project opts in and has a configured endpoint and verified bank. Bootstrap does not configure or enable it.
 
 The vocabulary in two lines:
 
@@ -42,11 +42,14 @@ After each `/plugin install`, you should see a short confirmation like `Installe
 > [!TIP]
 > If `/plugin install` says "already installed" but you don't see new commands → run `/plugin uninstall <name>` then re-install. This is a cache invalidation quirk in Claude Code; the workaround is reliable. Always re-run `/plugin install` after a `/plugin marketplace update` to pick up the new version.
 
-## Step 2 — Configure a read-only Hindsight pilot
+## Optional — Configure a read-only Hindsight pilot
 
 `fpl-hsmem` 3.7.0 is project-only and default-off. It requires Hindsight API **>=0.10.2 and
-<0.11.0** and has no implicit server URL or folder-derived bank. Pin 0.10.2 for a disposable local
-server; production migration needs the rehearsal/rollback controls in the plugin runbook.
+<0.11.0** and has no implicit server URL or folder-derived bank. The Docker and localhost example
+below is only for a user-selected disposable local pilot. For an existing or remote Hindsight
+service, use its actual configured endpoint and verified bank; do not start a local server or
+replace existing project configuration. Production migration needs the rehearsal/rollback controls
+in the plugin runbook.
 
 ```bash
 docker run -d --name hindsight -p 8888:8888 -p 9999:9999 \
@@ -55,7 +58,10 @@ docker run -d --name hindsight -p 8888:8888 -p 9999:9999 \
 
 /plugin install fpl-hsmem@ForgePlan-marketplace
 
-cat > .hindsight.json <<'JSON'
+if [ -e .hindsight.json ]; then
+  echo "Existing .hindsight.json found; review and merge configuration instead of overwriting."
+else
+  cat > .hindsight.json <<'JSON'
 {
   "url": "http://localhost:8888",
   "banks": ["existing-pilot-bank"],
@@ -71,12 +77,16 @@ cat > .hindsight.json <<'JSON'
   ]
 }
 JSON
+fi
 ```
 
-The token file must already exist inside this project and be excluded from git. For an
-unauthenticated disposable local server, remove `tokenFile`; for an authenticated server,
-provision it through your credential store before starting the client. A missing file makes
-the config invalid. Never put the token itself in `.hindsight.json`.
+For an existing or remote service, use its actual endpoint and verified bank in the project's
+reviewed config; do not run the local Docker/localhost setup. Include `tokenFile` only if the
+chosen endpoint requires authentication, and provision that file through your credential store.
+Never overwrite an existing `.hindsight.json`: review a diff and merge only the intended changes.
+A configured token file must already exist in the project and be excluded from git. Remove
+`tokenFile` for an unauthenticated disposable local server. A missing token file makes the config
+invalid; never put the token itself in `.hindsight.json`.
 
 Restart Claude Code in this project, then run `memory_get_current_bank` and `memory_status`. The
 bank must already exist. The client checks `/version` before bank traffic and refuses incompatible
@@ -88,6 +98,7 @@ write enablement require separate records; see
 [`plugins/fpl-hsmem/CONFIGURATION.md`](../plugins/fpl-hsmem/CONFIGURATION.md).
 
 ## Step 3 — Your first project (5 minutes)
+Hindsight is optional and project-opt-in; `/smith-bootstrap` does not configure a bank or enable memory. Continue with Step 3 whether or not you choose the Hindsight pilot.
 
 Time to actually use it. Pick a directory — empty or with some code already — and let smith bootstrap your forgeplan workspace.
 
@@ -146,8 +157,9 @@ Two real examples:
 
 # A bug
 /smith-plan "users report intermittent 504 on the /sync endpoint, started yesterday"
-# → Row 4 (non-trivial production bug). Methodology: RIPER-5 + 5 Whys.
-#   Dispatch: debugger → coder → tester → guardian. Evidence: reproducer + root cause.
+# → Row 4 (non-trivial production bug): RIPER is the full-method route.
+#   A decisive reproduction may support a bounded diagnosis/fix only when project policy permits.
+#   An explicitly requested full /riper keeps all phase gates and checks.
 
 # A design system → code port
 /smith-plan "generate the Pencil design system natively in our framework + Storybook"
