@@ -12,20 +12,16 @@ of "which skill do I call?"; the user says *what*, the orchestrator decides *how
 
 ---
 
-## Project context (read first)
+## Project context (load only what the selected task needs)
 
-`/do` is an orchestrator. It needs every available config source:
+`/do` routes requests to an appropriate existing skill or a small pipeline. Read configuration sources only when they materially inform the requested work:
 
-- `@docs/agents/paths.md` — where RFCs, TODOs, sources live
-- `@docs/agents/build-config.md` — build/test/lint commands
-- `@docs/agents/issue-tracker.md` — which tracker
-- `@CONTEXT.md` — domain glossary
+- `@docs/agents/paths.md` — relevant when a task needs locating project artifacts
+- `@docs/agents/build-config.md` — relevant when a task needs build/test/lint commands
+- `@docs/agents/issue-tracker.md` — relevant when the task uses the configured tracker
+- `@CONTEXT.md` — relevant when domain terms need clarification
 
-Check with `test -d docs/agents`. If present — sub-skills (`research`, `sprint`,
-`audit`, `briefing`, ...) pick up the specifics automatically through their own
-`@imports`; you just pass them the task. If `docs/agents/` is missing — sub-skills
-auto-detect through project files (glob, `package.json`, etc.).
-
+Do not make checking for these files, searching TODOs, recalling memory, or broad source discovery mandatory for a simple question or bounded request. If the task needs context, inspect the smallest relevant sources first; reuse sufficient current results instead of repeating searches or MCP calls.
 ---
 
 ## When to use
@@ -44,303 +40,140 @@ auto-detect through project files (glob, `package.json`, etc.).
 
 ## Workflow
 
-### Phase 1: UNDERSTAND — classification
+### Phase 1: UNDERSTAND — classify and route
 
-Parse `$ARGUMENTS` into one or more categories:
+Parse `$ARGUMENTS` into the requested outcome, scope, risk, and any named skill or workflow. Route to the smallest sufficient path:
 
-| Category | Signals | Pipeline |
+| Category | Signals | Default route |
 |---|---|---|
-| **research** | "разберись", "изучи", "что есть", "какой статус", "сравни" | research → report |
-| **documentation** | "напиши RFC", "сделай guide", "доку", "report", "ADR" | research → write-doc |
-| **feature** | "добавь", "реализуй", "implement", "создай фичу" | research → plan → wave-sprint → tests → docs |
-| **review** | "ревью", "review", "проверь код", "аудит" | audit (review squad) → report |
-| **bug** | "баг", "не работает", "сломалось", "investigate" | research → bug-hunt team → fix |
-| **refactor** | "рефакторинг", "refactor", "переделай", "migrate" | research → plan → wave-sprint (refactor) → tests |
-| **analysis** | "анализ", "analyze", "gap analysis", "state of" | research → write-doc (report) |
-| **status** | "статус", "что сделано", "прогресс" | lightweight research (3 explore) → report |
+| **research** | "разберись", "изучи", "что есть", "сравни" | Focused research → report; parallelize only when sources/domains are independent and volume warrants it |
+| **documentation** | "напиши RFC", "сделай guide", "доку", "ADR" | Correct documentation workflow; research only where needed |
+| **feature** | "добавь", "реализуй", "implement" | Existing plan/spec workflow or focused plan → implementation; team only for useful independent work |
+| **review** | "ревью", "review", "проверь код", "аудит" | Required audit/review workflow, preserving its full scope, reviewer count, and independent gates |
+| **bug** | "баг", "не работает", "сломалось" | Diagnose to the level needed; use parallel hypotheses only when competing explanations justify it |
+| **refactor** | "рефакторинг", "refactor", "migrate" | Relevant plan and implementation workflow; parallelize only disjoint work |
+| **analysis** | "анализ", "gap analysis", "state of" | Focused analysis → report |
+| **status** | "статус", "что сделано", "прогресс" | Focused status lookup → report; no fixed number of agents |
+| **simple / bounded** | Direct question, one-file task, clear single operation | Answer or perform directly; no pipeline, broad discovery, or team by default |
 
-**Multiple categories are fine**:
+Multiple outcomes may combine when the user requested them (for example, feature + documentation). A named skill or explicit workflow takes precedence over this default routing.
 
-- "design webhooks v2 and write an RFC" = research + documentation
-- "add SCIM and document it" = feature + documentation
+### Phase 2: CLARIFY ONLY CONSEQUENTIAL AMBIGUITY
 
-### Phase 2: RECALL
+Ask one focused question only when the ambiguity changes scope, risk, authorization, deliverable, or the workflow's required gates. Otherwise state a minimal reasonable interpretation and proceed. Never ask the user to select among routine process options that can be resolved from the request and available context.
 
-If memory is available — quick check:
+### Phase 3: SELECT CAPABILITIES AND PLAN
 
-```
-memory_recall("$TOPIC")
-memory_recall("$TOPIC architecture decisions")
-```
+For each needed operation, select only the tools/capabilities required, appropriate to the task, role/profile, and explicit authorization. Tool availability is not authorization. Check capability availability only when the selected route needs a capability; do not inventory tools for direct tasks.
 
-Often research was already done — can be skipped.
+- **Absent**: capability is not exposed. **Unavailable**: exposed but currently unusable. **Denied**: authorization or policy refused it. Report the observed state accurately.
+- Never bypass a denial through a different tool, CLI, identity, MCP server, or workflow. Escalate to the authorized owner; proceed with other independently authorized work where possible.
+- Avoid duplicate MCP calls and repeated reads/searches when a sufficient current result already exists. Do not retry a successful call merely for reassurance.
+- Preserve explicit workflow requirements: full audits stay full, minimum independent reviewers remain, and approval/security gates are not weakened by adaptive routing. If required capabilities or authorization are missing, stop that gated action and escalate rather than substituting a weaker process.
 
-### Phase 3: PLAN — build the pipeline
+Build a visible plan only for material multi-step work, consequential approval boundaries, or when the user requested a plan. Show the outcome, necessary steps, relevant approval gates, and any required team; do not force a pipeline-approval question for a simple request. Obtain approval where the selected workflow or user authorization requires it.
 
-Pick a template (see below) based on classification. Show the pipeline to the user
-**before** execution:
+For implementation, include the project's applicable hard constraints (for example, relevant `CLAUDE.md` / `AGENTS.md` rules) before assigning work. Give each delegate a bounded task, required context, acceptance criteria, role-appropriate authorized capabilities, verification expectations, and exclusive file ownership. Parallelize only independent work; simple questions and serial tasks do not require a team.
 
-```markdown
-## Task: $ARGUMENTS
+### Phase 4: EXECUTE AND HAND OFF
 
-Classified as: [{categories}]
-
-### Proposed Pipeline:
-
-Step 1: RESEARCH — multi-agent research (5 agents in parallel: code, docs, status, reference, knowledge)
-   → Output: Research Report
-
-Step 2: WRITE-DOC (RFC) — RFC based on research findings
-   → Output: RFC-XXX-WEBHOOKS-V2.md
-
-Step 3: SAVE — File + Memory + RFC-INDEX update
-
-Estimated agents: 7 (5 research + 2 doc)
-Approval checkpoints: after research, after draft
-
-Proceed? (yes / adjust pipeline / skip steps)
-```
-
-When the pipeline includes an implementation step (Template C), fold the
-project's hard constraints (red lines from `CLAUDE.md`/`AGENTS.md`) into
-the plan shown at this checkpoint — see [`sprint`](../sprint/SKILL.md)
-"Bake project red lines into the plan" (marketplace#169). Catching a
-spec-vs-constraint conflict at the plan-approval checkpoint is cheaper than
-catching it after Step 4 spawns teammates.
-
-Wait for the answer. The user can:
-
-- **"yes" / "давай" / "1"** → execute all
-- **"skip research"** → jump to step 2
-- **"only research"** → stop after step 1
-- Adjust any step
-
-### Phase 4: EXECUTE — step by step
-
-Run steps sequentially. Output of one step → input of the next (pass as a brief
-summary, not raw data — otherwise context overflows).
+Run only the selected steps. Pass concise, relevant summaries rather than raw tool output. At each required gate, report observed results and unresolved blockers; do not invent completions or silently skip a requirement.
 
 ---
 
 ## Pipeline Templates
 
-### Template A: RESEARCH → REPORT (pure research)
+### Template A: FOCUSED RESEARCH → REPORT
 
 **For**: "разберись", "изучи", "what's the status", "сравни"
 
 ```
-Step 1: RESEARCH
-  → [`research`](../research/SKILL.md), 5 agents
-  → Output: 5 reports
-
-Step 2: SYNTHESIZE
-  → Cross-reference, identify gaps, conflicts
-
-Step 3: DELIVER
-  → Present report
-  → memory_retain (if memory exists)
-
-Step 4: CLEANUP
+1. Research only the sources/domains needed. Delegate in parallel only when independent exploration materially helps.
+2. Synthesize evidence, gaps, and conflicts; verify unique consequential claims.
+3. Deliver the requested report. Save memory only when requested or required by an authorized workflow.
 ```
 
-### Template B: RESEARCH → WRITE-DOC (research + docs)
+### Template B: RESEARCH → WRITE-DOC (when needed)
 
 **For**: "write RFC", "make a guide", "report"
 
 ```
-Step 1: RESEARCH (like Template A) → research report
-
-Step 2: WRITE-DOC
-  → Determine doc type (RFC / guide / report / ADR)
-  → Determine path and next number (see [`rfc`](../rfc/SKILL.md))
-  → Write the doc, using research as input
-  → Follow the format from [`rfc`](../rfc/SKILL.md)
-
-Step 3: APPROVAL CHECKPOINT
-  → Show draft to user
-  → Wait: approve / edit / reject
-
-Step 4: SAVE (only after approval)
-  → Write file
-  → memory_retain summary
-  → Update RFC-INDEX (if RFC)
-  → Update TODO (if applicable)
-
-Step 5: CLEANUP
+1. Research only what the requested document requires.
+2. Select the correct document type and use [`rfc`](../rfc/SKILL.md) as a format/authoring reference. For this pre-approval stage, prepare the complete draft in the response or transient working context only; do not invoke any RFC persistence operation (`forgeplan_new`, `forgeplan_update`, CLI create/update, or file write).
+3. Present the full draft and obtain explicit user approval to approve, edit, or reject it. Only after approval, invoke the RFC workflow to persist the approved draft, using its MCP-first route and subsequent required validation/linking steps.
 ```
 
-### Template C: RESEARCH → PLAN → WAVE-SPRINT (feature implementation)
+### Template C: PLAN → IMPLEMENT (when requested)
 
 **For**: "add", "implement", "реализуй"
 
 ```
-Step 1: RESEARCH (like Template A, focused on implementation context)
-  → What exists, what's needed, reference patterns
-
-Step 2: PLAN
-  → Plan from research → via [`sprint`](../sprint/SKILL.md) Step 2
-  → File ownership map
-  → Task breakdown (5-6 per teammate)
-  → Dependencies
-
-Step 3: APPROVAL CHECKPOINT
-  → Show plan
-  → Wait approval
-
-Step 4: WAVE-SPRINT execute
-  → [`sprint`](../sprint/SKILL.md) Step 4 — wave-by-wave
-  → Backend, frontend, tests teammates with research context
-
-Step 5: VERIFY
-  → typecheck, build, tests (project-specific commands)
-
-Step 6: DOC (optional, if the task included docs)
-  → Update TODO with [x]
-  → memory_retain decisions
-  → Update RFC (Implementation Log + Insights)
-  → If a red-line conflict forced omitting part of the mandate, reconcile
-    the RFC/PRD (As-Built Reconciliation note) before doc step closes —
-    see [`sprint`](../sprint/SKILL.md) Step 6 (marketplace#169)
-
-Step 7: CLEANUP
+1. Read the applicable spec/plan and only the implementation context it needs.
+2. Select the suitable route: [`sprint`](../sprint/SKILL.md) when multiple independent tasks merit waves; otherwise the appropriate direct/specialist workflow. Do not start implementation or dispatch workers during route selection.
+3. Show the implementation plan, file ownership, dependencies, and constraints; obtain explicit user approval before implementation or dispatching a development team.
+4. Only after approval, execute the approved route: implement directly or dispatch the approved bounded tasks to the selected workflow.
+5. After implementation, present the actual diff summary and verification results and obtain explicit user approval at the final review checkpoint before closing the material pipeline.
+6. Add docs or update artifacts only when requested, required, and authorized.
 ```
 
-### Template D: AUDIT (code review)
+### Template D: FULL AUDIT (code review)
 
 **For**: "ревью", "review", "аудит"
 
 ```
-Step 1: SCOPE
-  → Determine review target (branch diff, files, PR)
-  → git diff main...HEAD for branch
-
-Step 2: AUDIT
-  → [`audit`](../audit/SKILL.md), 4-6 agents
-
-Step 3: SYNTHESIZE
-  → Cross-validate, prioritize Critical > High > Medium > Low
-
-Step 4: DELIVER
-  → Present audit report
-  → memory_retain key issues
-
-Step 5: CLEANUP
+1. Establish the full requested review scope and the appropriate audit targets.
+2. Delegate to [`audit`](../audit/SKILL.md) with its full required reviewer count (4-6 agents) and independent verification; do not reduce scope or headcount through adaptive routing.
+3. Cross-validate and prioritize Critical > High > Medium > Low findings.
+4. Deliver the complete requested audit report. Persist findings only when required and authorized.
 ```
 
-### Template E: RESEARCH → BUG HUNT (bug investigation)
+### Template E: BUG INVESTIGATION
 
 **For**: "bug", "doesn't work", "investigate"
 
 ```
-Step 1: RESEARCH (focused on the bug area)
-  → memory_recall known issues
-  → Read KNOWN-ISSUES.md
-  → Understand architecture around the bug
-
-Step 2: BUG HUNT TEAM
-  → Spawn 3-5 teammates, each with its own hypothesis:
-    · hypothesis-input: validation, parsing
-    · hypothesis-state: race condition, mutation
-    · hypothesis-config: env mismatch
-    · hypothesis-timing: async, ordering
-  → See [`team`](../team/SKILL.md), Recipe 3.
-
-Step 3: SYNTHESIZE
-  → Which hypothesis is confirmed? Root cause?
-
-Step 4: FIX (if simple)
-  → Apply fix, add test, verify
-
-Step 5: DOCUMENT
-  → Update KNOWN-ISSUES.md
-  → memory_retain root cause + fix
-
-Step 6: CLEANUP
+1. Inspect the reported behavior and the smallest relevant evidence. Read known-issue sources or memory only when relevant and accessible.
+2. Test competing hypotheses in parallel only when doing so is useful and authorized; otherwise diagnose serially.
+3. Confirm the root cause, then use the appropriate fix/test workflow. Documentation or memory updates are conditional on scope and authorization.
 ```
 
 ### Template F: LIGHTWEIGHT STATUS CHECK
 
 **For**: "status", "what's done", "progress"
 
-**No team** — parallel sub-agents:
-
-```
-Step 1: PARALLEL SEARCH (3 sub-agents without TeamCreate):
-  → Task(Explore): TODO files for topic
-  → Task(Explore): codebase for topic
-  → Task(Explore): memory_recall for topic (if memory exists)
-
-Step 2: SYNTHESIZE → status report
-
-Step 3: DELIVER
-```
+Check the relevant status source directly and report what it shows. Use parallel lookup only if independent sources genuinely need checking; do not spawn a fixed number of agents or search TODO, code, and memory by default.
 
 ---
 
 ## Decision Logic (template selection)
 
-```
-1. Parse $ARGUMENTS for signals (Phase 1).
+Combine templates only for outcomes the user requested. Use the smallest sufficient route, with the explicit audit and security gates above preserved. A simple, direct request uses no template pipeline.
 
-2. Multiple categories?
-   - research signals only → A
-   - research + doc → B
-   - feature → C
-   - review → D
-   - bug → E
-   - status → F
-   - feature + doc → C, then add doc step from B
-   - research + feature → A, then C with research as input
-
-3. If unclear — ask:
-   "I see you want {X}. Should I:
-    a) only research and report?
-    b) research, then write a doc?
-    c) research, plan, and implement?
-    d) something else?"
-```
+If a consequential ambiguity remains, ask a focused question about the outcome or scope. Do not ask the user to choose routine implementation mechanics or an agent count.
 
 ---
 
 ## Approval Checkpoints
 
-The orchestrator runs autonomously, but **must** pause at:
+For every **material multi-step pipeline**, `/do` must pause and obtain explicit user approval at the checkpoints that apply to its selected steps. This is `/do`'s own requirement, even when a delegated skill does not independently require the same pause:
 
 | Checkpoint | When | What we show |
 |---|---|---|
-| **Pipeline approval** | After Phase 3 | Proposed pipeline + estimated agents |
-| **Research review** | After research | Summary findings, proceed? |
-| **Draft review** | After doc/RFC | Full document, approve/edit/reject? |
-| **Implementation plan** | Before spawning dev team | File ownership, task breakdown |
-| **Final review** | After implementation | Diff summary, tests passing? |
+| **Pipeline approval** | Before executing any material multi-step pipeline | Proposed steps, outcome, required tools/team, and approval points |
+| **Research review** | After a research step and before proceeding | Summary findings, gaps, and whether to continue |
+| **Draft review** | Before any RFC/guide/document draft is persisted; first prepare a no-write draft, then show the full draft | Approve, edit, or reject; persist only after explicit approval |
+| **Implementation plan** | Before any implementation or development-team dispatch | Plan, file ownership, dependencies, acceptance criteria |
+| **Final review** | After implementation and verification, before closing the pipeline | Actual diff summary, checks/results, and remaining gaps |
 
-At each one the user can:
+Wait for the user's explicit answer at each applicable checkpoint. "Yes"/"давай" continues; "stop" aborts; "change X" adjusts and retries that step. A request to skip one checkpoint does not waive later checkpoints. The simple/direct exemption is separate: answer or perform a genuinely simple, bounded, single-step request directly without inventing a material pipeline or asking pipeline-approval questions. Any approval or authorization still required for the direct action itself remains in force.
 
-- **"давай" / "yes"** → continue
-- **"стоп"** → abort
-- **"пропусти"** → skip step
-- **"измени X"** → adjust + retry
-
----
+Never treat approval as granted for an action that was denied. Stop the denied operation and escalate to the authorized owner; do not route around the denial.
 
 ## Context passing between steps
 
-Output of one step → input of the next. Rules:
-
-- Pass **summary**, not raw data — otherwise context overflows.
-- Each step compresses its output for the next.
-- For long pipelines — save intermediate artifacts to files (`research/reports/X.md`)
-  and reference them instead of inlining into the prompt.
-
-```
-RESEARCH output (5 reports → summary)
-    ↓
-WRITE-DOC (uses summary for content)
-    ↓
-WAVE-SPRINT (teammates get research summary + doc as requirements)
-    ↓
-MEMORY (retain synthesis)
-```
+- Pass concise, relevant summaries and enough provenance to verify consequential claims; avoid dumping raw output.
+- Reuse existing current results rather than repeating reads, searches, or MCP calls.
+- Save intermediate files only when the task needs durable handoff or the selected workflow requires them; do not create reports or retain memory by default.
 
 ---
 
@@ -348,12 +181,14 @@ MEMORY (retain synthesis)
 
 | Situation | Action |
 |---|---|
-| Team agent fails | Retry once. If it fails again — self-verify (re-check the affected work independently) + sweep any claim it held (marketplace#169), then partial report, ask user |
-| Research empty | "Nothing found", ask to widen keywords |
-| Doc draft rejected | Get specific feedback, rewrite |
-| Implementation fails tests | Report failures, attempt fix; if blocked — ask user |
-| Pipeline drags on | Report progress between steps; user can abort |
-| Memory save failed | Report error, continue pipeline |
+| Capability absent | State that it is not exposed; continue only through an authorized, suitable alternative. |
+| Capability unavailable | State the observed failure; retry only if safe and permitted, otherwise escalate or report the blocked step. |
+| Operation denied | Stop that operation. Never retry through another tool, CLI, identity, MCP server, or workflow; escalate to the authorized owner. |
+| Team agent fails | Preserve the assignment and ownership. Retry only for a transient failure when permitted; do not retry denials. Otherwise verify what is safely verifiable and escalate/report incomplete work. |
+| Research yields no evidence | Report the scope actually checked and the result; widen only if needed and authorized. |
+| Draft rejected | Apply the requested feedback within the authorized scope. |
+| Verification fails | Report the exact failure; fix only when assigned and authorized, then rerun the relevant check. |
+| Pipeline delayed or blocked | Report the blocker and affected step; do not silently skip a required gate. |
 
 ---
 
@@ -363,13 +198,13 @@ The orchestrator doesn't implement logic itself — it delegates:
 
 | Step | Delegates to | How |
 |---|---|---|
-| RESEARCH | [`research`](../research/SKILL.md) | 5-agent team, same recipe |
-| WRITE-DOC | [`rfc`](../rfc/SKILL.md) | RFC format, index, log |
-| PLAN+EXECUTE | [`sprint`](../sprint/SKILL.md) | Wave-by-wave |
+| RESEARCH | [`research`](../research/SKILL.md) | Focused scope; parallel coverage only when warranted |
+| WRITE-DOC | [`rfc`](../rfc/SKILL.md) | RFC format and lifecycle as required |
+| PLAN+EXECUTE | [`sprint`](../sprint/SKILL.md) | Only for suitable multi-task parallel work |
 | BUILD from existing plan | [`build`](../build/SKILL.md) | IMPLEMENTATION-PLAN-driven |
-| REVIEW / AUDIT | [`audit`](../audit/SKILL.md) | 4-6 reviewers |
-| TEAM ops (foundation) | [`team`](../team/SKILL.md) | Mode A/B, cleanup |
-| BRIEFING / RECALL | [`briefing`](../briefing/SKILL.md) / [`restore`](../restore/SKILL.md) | Before/during pipeline |
+| REVIEW / AUDIT | [`audit`](../audit/SKILL.md) | Full audit; 4-6 reviewers and independent gates |
+| TEAM ops | [`team`](../team/SKILL.md) | Adaptive routing and authorized capabilities |
+| BRIEFING / RECALL | [`briefing`](../briefing/SKILL.md) / [`restore`](../restore/SKILL.md) | Only when requested or needed by the task |
 
 ---
 
@@ -379,109 +214,97 @@ The orchestrator doesn't implement logic itself — it delegates:
 
 ```
 Categories: research + documentation
-Template: B (research → write-doc)
-Pipeline:
-  1. research → webhook patterns, our code, references (n8n, trigger.dev)
-  2. rfc → RFC-XXX-WEBHOOKS-V2.md
-  3. SAVE → file + memory + RFC-INDEX
-Checkpoints: after research, after draft
+Pipeline, only if needed: inspect relevant requirements → prepare a full no-write RFC draft → show the draft and wait for explicit approval → only then invoke [`rfc`](../rfc/SKILL.md) persistence and its MCP-first validation/linking workflow
+Before approval, do not call RFC create/update tools or CLI commands and do not write the draft to a file.
 ```
 
 ### "what's the status on SSO SAML?"
 
 ```
 Categories: status
-Template: F (lightweight)
-Pipeline:
-  1. 3 parallel Explore sub-agents → TODO + code + memory
-  2. SYNTHESIZE → status report
-No team. Fast.
+Template: F
+Read the relevant status source and report it. No team or broad discovery unless independent sources need checking.
 ```
 
 ### "add SCIM provisioning — full cycle"
 
 ```
 Categories: feature + documentation
-Template: C + B hybrid
-Pipeline:
-  1. research → SCIM standards, our IAM, references
-  2. sprint Step 2 → plan
-  3. sprint Step 4 → backend-dev + test-writer
-  4. rfc → SCIM-INTEGRATION guide
-  5. SAVE → files + memory + TODO
-Checkpoints: research, plan, implementation, doc
+Template: C + B
+Use existing spec/plan and relevant implementation context. Use [`sprint`](../sprint/SKILL.md) only if parallel work is useful; preserve its approval, ownership, test, and review requirements. For the requested guide, follow Template B: draft without writes, obtain explicit approval, then invoke [`rfc`](../rfc/SKILL.md) to persist and complete its MCP-first validation/linking workflow.
 ```
 
 ### "security review of the current branch"
 
 ```
 Categories: review
-Template: D
-Pipeline:
-  1. SCOPE: git diff main...HEAD
-  2. audit → security + perf + tests focus
-  3. SYNTHESIZE → prioritized findings
-  4. SAVE → memory + KNOWN-ISSUES if bugs found
+Template: D — full audit
+Review the full requested branch scope through [`audit`](../audit/SKILL.md), retaining all 4-6 reviewers and independent verification. Deliver the complete findings; no memory or issue-file updates unless required and authorized.
 ```
 
 ---
 
 ## Tips
 
-1. **Be specific in the task** — "design webhooks for real-time event delivery with retry and DLQ" beats "do webhooks".
-2. **Say what you want at the end** — "and write an RFC" tells the orchestrator to add a doc step.
-3. **You can interrupt** — at any checkpoint adjust the pipeline.
-4. **Pipeline is always visible** — user sees the plan before execution.
-5. **Memory accumulates** — every next call on a related topic is faster.
-6. **Lightweight by default** — status checks don't spawn full teams.
+1. Be specific about the requested outcome.
+2. Keep the route proportionate to the work; direct questions and simple tasks need no team.
+3. Use only task-needed tools and relevant context, respecting role boundaries and explicit authorization.
+4. Reuse sufficient current results; avoid duplicate searches and MCP calls.
+5. Preserve every explicit audit, verification, approval, and escalation gate.
 
 ---
 
 ## Related skills
 
-- [`research`](../research/SKILL.md) — research step.
+- [`research`](../research/SKILL.md) — focused research when needed.
 - [`rfc`](../rfc/SKILL.md) — write-doc step.
-- [`sprint`](../sprint/SKILL.md) — implementation step.
-- [`build`](../build/SKILL.md) — when research is done and an IMPLEMENTATION-PLAN exists.
-- [`audit`](../audit/SKILL.md) — review step.
-- [`team`](../team/SKILL.md) — foundation for all team ops.
-- [`restore`](../restore/SKILL.md) — recall before a complex pipeline.
-- [`briefing`](../briefing/SKILL.md) — task-tracker briefing outside the code.
+- [`sprint`](../sprint/SKILL.md) — suitable multi-task implementation.
+- [`build`](../build/SKILL.md) — when an IMPLEMENTATION-PLAN exists.
+- [`audit`](../audit/SKILL.md) — full independent review.
+- [`team`](../team/SKILL.md) — adaptive team coordination.
+- [`restore`](../restore/SKILL.md) — context recovery when needed.
+- [`briefing`](../briefing/SKILL.md) — task-tracker briefing when requested.
 
 ## Anti-patterns
 
-- **Don't run a pipeline without approval** — the user must see the plan.
-- **Don't pass raw output between steps** — compress to summary.
-- **Don't orchestrate trivial tasks** — if one skill is enough, call it directly.
-- **Don't skip RECALL** — research is often already done.
-- **Don't forget cleanup** — every step must close cleanly (TeamDelete, memory_retain).
+- Do not force a pipeline, discovery pass, team, or approval checkpoint onto a simple request.
+- Do not weaken explicit full-audit reviewer counts, independent checks, or escalation requirements.
+- Do not use a capability beyond the caller/agent's authorization or route around a denial.
+- Do not repeat successful reads, searches, or MCP calls for reassurance.
+- Do not make memory retention or cleanup side effects mandatory when out of scope.
 
 ---
 
 ## Forgeplan integration
 
-If the `forgeplan` CLI is on `$PATH`, this skill is **forgeplan-aware** — interactive variant of `/autorun`. Like `/autorun`, it probes for `forgeplan-workflow` and delegates if found.
+Use ForgePlan only when the requested work needs its artifact lifecycle. Do not probe integrations or invoke MCP merely because the user said "do".
 
-### Probe at start
+If the user names a suitable skill, use that skill directly and honor its workflow. Do not route a named skill through `/forge-cycle` just to reach it.
 
-```bash
-command -v forgeplan
-ls ~/.claude/plugins/cache/marketplaces/ForgePlan-marketplace/plugins/forgeplan-workflow 2>/dev/null
-```
+When ForgePlan is needed, identify the available and authorized route once, using existing session/project context where sufficient. Prefer this order:
 
-| Detected | Behaviour |
+1. `/forge-cycle` when available and suitable for the requested full lifecycle, provided it can honor every applicable `/do` approval pause.
+2. When `/forge-cycle` is absent, delegate to the appropriate MCP-first workflow skill (`research`, `rfc`, `sprint`, `audit`, or another task-matched skill) and let it execute its full delegated MCP route.
+3. Use a CLI route only when the applicable delegated MCP workflow is absent or unavailable and the CLI operation is available and authorized.
+
+| Observed state | Behaviour |
 |---|---|
-| `forgeplan-workflow` plugin installed | Delegate to `/forge-cycle "<task>"` for full route → shape → build → evidence → activate. Keeps interactive checkpoints. |
-| `forgeplan` CLI but no `forgeplan-workflow` | Run the standard pipeline (research → sprint → audit) but **insert manual `forgeplan` calls between phases** — `forgeplan route` before research, `forgeplan new prd` before sprint, `forgeplan new evidence + activate` after audit. Pause for user confirmation at each. |
-| Neither | Standard pipeline without artifact lifecycle. Tell the user this once at the start. |
+| Named suitable skill is available and authorized | Invoke it directly; preserve its complete workflow and gates, including `/do`'s applicable approval pauses. |
+| `/forge-cycle` is available, suitable, and can honor `/do`'s pauses | Delegate to `/forge-cycle "<task>"`, explicitly carrying each applicable `/do` approval pause and waiting for user approval before crossing it. |
+| `/forge-cycle` is available but cannot honor an applicable pause | Do not delegate the whole cycle. Delegate only bounded steps that can stop at the required gate, then return to `/do` for the user's approval before continuing. |
+| `/forge-cycle` is absent; appropriate delegated MCP skill is available and authorized | Delegate to that skill for its full MCP-first route before considering CLI, while explicitly carrying applicable `/do` approval pauses. If it cannot pause, delegate only a bounded pre-gate step and resume through `/do` after approval. |
+| Applicable MCP workflow is absent or unavailable; CLI is available and authorized | Use only the artifact operations required by scope and follow their lifecycle and approvals. Do not create a default pipeline for a simple request. |
+| Required capability is absent or unavailable | Report the observed state; continue only independently authorized work, and escalate if a required gate is blocked. |
+| An operation is denied | Stop that operation and escalate to the authorized owner. Do not try another tool, CLI, identity, MCP server, or workflow to achieve the denied effect. |
+
+Never infer authorization from availability. A CLI fallback is valid only when the MCP route is genuinely absent or unavailable and the CLI is authorized; it must never evade a denial.
 
 ### Why `/do` differs from `/autorun`
 
-- `/do` pauses at every phase boundary for user approval.
-- `/autorun` runs end-to-end without checkpoints.
-- Both are forgeplan-aware in the same way (probe → delegate → fallback).
+- `/do` follows approval checkpoints required by the user or selected workflow; it does not pause at every phase by default.
+- `/autorun` follows its own authorization and gate contract; `/do` must not use it to bypass a denied operation or required approval.
 
-Use `/do` when you want to **review** the artifact lifecycle steps as they happen (and intervene if needed). Use `/autorun` when you trust the methodology to run unattended.
+Use `/do` when interactive checkpoints are useful or required. Use `/autorun` only when its unattended workflow is explicitly appropriate and authorized.
 
 ### Want this orchestrated for you?
 

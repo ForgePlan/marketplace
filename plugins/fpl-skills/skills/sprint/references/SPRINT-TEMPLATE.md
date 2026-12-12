@@ -1,44 +1,48 @@
 # Sprint Template Reference
 
-**This file is the TEMPLATE for `/sprint` command output.**
-The agent MUST follow this structure when generating sprint plans.
+Use this adaptable outline for `/sprint` output; include only sections needed to explain
+the task's independent work, dependencies, risks, ownership, and gates. Do not prescribe
+team sizes, wave counts, or artificial work splits.
 
 ---
 
-> **Terminology**: Feature = **Agent Teams**. Team creation = `TeamCreate` (tool). Team deletion = `TeamDelete` (tool). Env: `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`.
+> **Terminology**: A coordinated team uses `TeamCreate` / `TeamDelete` when available.
+> A serial task may use one authorized worker without creating a team.
 
-> **!!! CRITICAL — IRON RULE — READ BEFORE ANYTHING !!!**
+> **Execution rules**
 >
-> **`TeamCreate` — THE ONLY WAY TO LAUNCH. NO EXCEPTIONS.**
->
-> - `TeamCreate` — ALWAYS. `Task()` directly — NEVER.
-> - **Team-lead** = COORDINATION ONLY. DOES NOT WRITE CODE. DOES NOT EDIT FILES. PERIOD.
-> - **Teammates** = ALL the work. Each in its OWN process, its OWN context.
-> - Extra work → NEW teammate. DO NOT pile work onto existing ones.
-> - Before `TeamCreate` → CHECK old teams → ASK the user → `TeamDelete`.
-> - **DO NOT delete teams silently** — always ask the user!
->
-> **Violating this rule = sprint failure.**
+> - For a team, use `TeamCreate` when available (Mode A); use the team skill's Mode B
+>   fallback only when `TeamCreate` is unavailable or errors. Keep the team-lead
+>   coordination-only; teammates do the assigned work.
+> - For serial work, dispatch one authorized worker; do not make a coordinator the
+>   implementer or invent a team-lead role.
+> - Before any write, the authorized outer orchestrator confirms the implementation
+>   claim for a real parent. Refusal or unconfirmed acquisition blocks writes.
+> - Bind every worker to the verified checkout and workspace. Assign an integration
+>   owner; a serial writer may also integrate.
+> - A verifier other than the writer independently inspects the integrated diff and
+>   runs required checks. Preserve required approvals and review/evidence gates.
+> - Ask before `TeamDelete`; never delete a team silently or one you do not own.
 
 ---
 
 ## Template Structure
 
 ```
-# {Title} — Wave {N-M} Sprint
+# {Title} — Sprint/Wave Plan
 
 ## Context
 - Branch: `{branch}`
 - RFC: `{rfc-path}` (if applicable)
 - TODO: `{todo-path}` (line range if known)
 
-## Team Dispatch Binding
+## Execution Binding
 
 - Parent artifact: `{real PRD/RFC/SPEC ID or none — no claim required}`
 - Implementation claim owner: `{outer orchestrator; confirm claim only when a real parent exists}`
 - ForgePlan workspace: `{verified absolute path}`
 - Integration owner and checkout: `{authorized owner; verified absolute path}`
-- Each concurrent teammate's physical `checkout_root`: `{verified absolute path; distinct per writer}`
+- Each concurrent writer's physical `checkout_root`: `{verified absolute path; distinct per writer, or serialized}`
 
 ## What's already done
 ✅ {Phase/item 1} ({summary — LOC, tests, key deliverables})
@@ -62,18 +66,20 @@ The agent MUST follow this structure when generating sprint plans.
 
 ## Waves
 
-### Wave {N} — {Name}: {summary} ({M} agents in parallel)
+### Wave {N} — {Name}: {summary}
 
-**Agent {i}: `{kebab-name}`** (subagent_type: `{type}`)
+**Contributor: `{kebab-name}`** (subagent_type: `{type}`)
 - Files: {NEW/MODIFY}
-  - `{path}` (~{LOC})
-  - `{path}` (~{LOC})
+  - `{path}`
 - Task: {one-line summary}
-  - Study: {2-4 files to read FIRST}
-  - Build: {what to build — bullet points}
-  - Requirements: {constraints — 2-4 items}
+  - Study: relevant files and context
+  - Build: concrete outcomes
+  - Requirements: acceptance criteria and constraints
 
-### Wave {N+1} — ... (follows same pattern)
+### Additional waves
+
+Include only when dependencies, shared files, or verification require them. Use
+contributors only for independently useful work; show sequential ownership where needed.
 
 ## Dependencies
 
@@ -88,31 +94,30 @@ Wave N+1: [agent-d] [agent-e] — in parallel
 |------|-----|
 | `{path}` | {reason to study} |
 
-## !!! EXECUTION — IRON RULE !!!
+## Execution protocol — all modes
 
-> **⛔ FORBIDDEN**: Task() directly, team-lead writing code, teammate getting tasks meant for others
-> **✅ REQUIRED**: TeamCreate → team-lead (coordination) → teammates (code)
+The common gates below apply to every worker, including a serial authorized worker and
+Mode B sub-agents. Include them in each dispatch brief.
 
-### TeamCreate — THE ONLY way to launch. NO EXCEPTIONS.
-1. **Check** existing teams ("sprint-*", "wave-*"):
-   - Team exists → check state (finished? stuck? active?)
-   - **ASK the user** before deletion: "Team '{name}' — {status}. Delete?"
-   - User confirmed → **TeamDelete** | Refused → ask what to do
-2. **TeamCreate**: "sprint-{topic}" or "wave-{topic}"
-3. **Team-lead** = COORDINATION ONLY:
-   - Does NOT write code
-   - Does NOT edit files
-   - Does NOT run tsc/tests (asks teammates)
-   - ONLY: spawn → monitor → verify → report → next wave
-4. **Teammates** = ALL the work:
-   - Each in its OWN process, OWN context
-   - Owns ITS files only — no conflicts
-
-### Dynamic Teammates — NEW teammate for EVERY extra task
-- Found a bug, missing file, need a refactor? → NEW teammate
-- **FORBIDDEN** to add work to an existing teammate
-- New teammate = separate process, own context, own files
-- Team-lead waits for ALL teammates (original + new) before closing the wave
+1. **Mode and ownership:** use `TeamCreate` when available for coordinated teams (Mode A);
+   use Mode B only when `TeamCreate` is unavailable or errors. For serial work, dispatch
+   one authorized worker, not a team-lead. Preserve explicit team requests.
+2. **Claim:** before any write, the authorized outer orchestrator confirms the claim for
+   a real parent. Refusal or unconfirmed acquisition blocks writes; do not reclassify
+   work as chat-only. No claim is needed when no real parent exists from the outset.
+3. **Checkout and workspace:** give every worker verified absolute checkout and workspace
+   bindings; all reads, writes, and checks stay in that checkout. Concurrent writers use
+   distinct verified checkouts or work serially.
+4. **Integration and verification:** name an authorized integration owner. A serial
+   writer may integrate its own changes, but a verifier other than the writer must
+   inspect the actual integrated diff and run required checks. Record the revision,
+   commands, and outcomes; failures block dependent work.
+5. **Team-only rules:** when a team is used, the team-lead coordinates only, teammates
+   own their assigned work, files have one writer per wave, and extra work is assigned
+   only as a distinct bounded slice. Ask before `TeamDelete`; never delete silently.
+6. **Evidence and approval:** preserve required evidence and review gates. Do not mark
+   failed work ready, invent results, or activate without explicit user approval in the
+   current run.
 
 ## Rules
 
@@ -122,7 +127,7 @@ Wave N+1: [agent-d] [agent-e] — in parallel
 4. {sprint-specific rule 2}
 5. 0 new TS errors
 6. If a real parent exists, the authorized outer orchestrator confirms one implementation claim before writer dispatch. A refused/unconfirmed claim blocks the work; do not reclassify it as chat-only. If no real parent exists from the outset, no claim is required.
-7. Designate an authorized integration owner. After all writers finish, that owner integrates their changes into the integration checkout, records the integrated revision, and independently verifies its diff and relevant checks before evidence capture or dependent waves. Integration/check failures keep dependent waves blocked; an EvidencePack that reports failure, or failure to create/link required evidence, cannot mark the wave ready or unblock dependents.
+7. Designate an authorized integration owner. A serial writer may also integrate; a verifier other than the writer independently inspects the actual integrated diff and runs relevant checks before evidence capture or dependent work. Integration/check failures keep dependent work blocked; failed or unavailable EvidencePack creation/linking cannot mark work ready or unblock dependents.
 8. Before any progress update or pause, capture one EvidencePack per touched real artifact (`informs`) or one unlinked session-level EvidencePack for chat-only work, with no synthetic SESSION ID. Include `## Structured Fields` containing observed `verdict`, `congruence_level`, and `evidence_type`, plus revision, checks/outcomes, approvals, retries and blockers. Never invent passing results.
 9. Never activate without explicit user approval in the current run. Preserve all original red lines.
 
@@ -368,20 +373,14 @@ Wave 12: [keyboard-shortcuts] [polish-ui] [tests-docs] — in parallel
 | `shared/ui/command-palette.tsx`           | Existing ⌘K         |
 | `app/(dashboard)/layout.tsx`              | Dashboard layout    |
 
-## !!! EXECUTION — IRON RULE !!!
+## Execution gates for this example
 
-> **⛔ Task() directly = FORBIDDEN. Team-lead writing code = FORBIDDEN.**
-
-### TeamCreate (THE ONLY way to launch)
-
-1. Check existing teams → if any:
-   - Determine status (finished/stuck/active)
-   - **ASK the user**: "Team '{name}' — {status}. Delete via TeamDelete?"
-   - Only after confirmation → **TeamDelete** → **TeamCreate**: "sprint-rfc080-phase5"
-2. **Team-lead**: COORDINATION ONLY — does NOT write code, does NOT edit files, period
-3. **Teammates**: ALL the work — each in its OWN process, OWN context
-4. Extra work → NEW teammate (DO NOT pile work onto existing ones)
-5. Team-lead waits for ALL teammates before closing the wave
+This historical example used coordinated teams. For current work, apply the all-modes
+execution protocol above: use a team only when parallel coordination is useful or
+explicitly requested; serial work uses one authorized worker. Confirm the parent claim
+before writes, bind checkout/workspace, assign integration ownership, and have a
+different verifier inspect the integrated revision and run required checks. Preserve
+explicit approvals and all evidence gates.
 
 ## Rules
 

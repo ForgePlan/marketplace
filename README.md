@@ -6,13 +6,43 @@
 
 # ForgePlan Marketplace
 
-Official plugin marketplace for Claude Code from [ForgePlan](https://github.com/ForgePlan) — UX, workflow, engineering, and developer tools.
+Official plugin marketplace from [ForgePlan](https://github.com/ForgePlan), with UX, workflow, engineering, and developer tools for Claude Code and OMP.
 
 **24 plugins** | **45 marketplace-aware agents (98 total)** | **80+ skills** | **9+ knowledge bases**
 
-> **What is this, in one sentence?** A factory that can build, inspect itself, and honestly record where it went wrong — [docs/FACTORY.md](docs/FACTORY.md).
+## Get a read-only result
 
-> **ForgePlan ecosystem**: this marketplace + [`forgeplan` CLI](https://github.com/ForgePlan/forgeplan) (artifact lifecycle) + [`@forgeplan/web`](https://github.com/ForgePlan/forgeplan-web) (browser viewer with time-travel + graph). Three siblings; install what you need.
+Choose the client-specific read-only example below. Each reads a plugin’s reference material; neither runs an audit nor writes artifacts.
+
+**Claude Code** — run these commands in Claude Code; `/laws-of-ux:ux-law` is supplied by the `laws-of-ux` plugin:
+
+```text
+/plugin marketplace add ForgePlan/marketplace
+/plugin install laws-of-ux@ForgePlan-marketplace
+```
+
+Choose **User** for access across projects or **Project** to share the install with this repository. If the command is not available immediately, reload plugins or open a fresh Claude Code session before running it:
+
+```text
+/laws-of-ux:ux-law fitts
+```
+
+**OMP** — use the portable `structurizr-c4` skill. Run these commands in a terminal:
+
+```bash
+omp plugin marketplace add ForgePlan/marketplace
+omp plugin install --scope project structurizr-c4@forgeplan-marketplace
+```
+
+In a fresh OMP session, invoke the skill and ask for an explanation without file changes:
+
+```text
+/skill:structurizr-c4
+Explain the C4 levels without writing or modifying files.
+```
+
+The `/plugin` commands belong to Claude Code; `omp plugin` commands belong to the OMP CLI. `/laws-of-ux:ux-law` is supplied by `laws-of-ux`; OMP exposes the portable `structurizr-c4` skill through `/skill:structurizr-c4`.
+
 
 ## 📚 Documentation
 
@@ -40,19 +70,31 @@ Official plugin marketplace for Claude Code from [ForgePlan](https://github.com/
 
 ## Quick Start
 
+The read-only first-use example is at the top of this README. For setup details, see [OMP and cross-CLI setup](docs/CROSS-CLI.md).
+
+### Update
+
+Updating the marketplace refreshes its catalog; it does **not** update plugins already installed in a project. In Claude Code, run `/plugin marketplace update ForgePlan-marketplace`, then use **Update** for `laws-of-ux` in the `/plugin` UI. In OMP, refresh the catalog and preview the project-scoped upgrade before applying it:
+
 ```bash
-# 1. Add the ForgePlan marketplace
-/plugin marketplace add ForgePlan/marketplace
-
-# 2. Install your first plugin (works with any project, no dependencies)
-/plugin install dev-toolkit@ForgePlan-marketplace
-
-# 3. Reload to activate
-/reload-plugins
-
-# 4. Try it — run a code audit
-/audit
+omp plugin marketplace update forgeplan-marketplace
+omp plugin upgrade --dry-run --scope project structurizr-c4@forgeplan-marketplace
+omp plugin upgrade --scope project structurizr-c4@forgeplan-marketplace
+omp plugin doctor
 ```
+
+Use the same scope as the existing install. Confirm the installed version in the client’s plugin manager.
+
+### Verify
+
+After updating, start a fresh session and confirm the installed plugin version in the client’s plugin manager. To check the read-only examples, run `/laws-of-ux:ux-law fitts` in Claude Code; in OMP, invoke `/skill:structurizr-c4` and ask: “Explain the four C4 levels; do not modify files.” For contributors, run `./scripts/validate-all-plugins.sh` and follow the [contribution checks](CONTRIBUTING.md).
+
+### Migrate
+
+For existing `dev-toolkit` users, move to `fpl-skills` if `forgeplan` is installed; otherwise keep `dev-toolkit` or choose individual plugins such as `agents-core`. See the [migration guide](docs/MIGRATION-DEV-TOOLKIT-TO-FPL-SKILLS.md) for side-by-side installation, clean cutover, and rollback.
+
+More detail: [Onboarding](docs/ONBOARDING.md) · [OMP and cross-CLI setup](docs/CROSS-CLI.md) · [plugin catalog](#available-plugins) · [verification and contributing](CONTRIBUTING.md).
+
 
 ## Where to Start?
 
@@ -67,7 +109,7 @@ Official plugin marketplace for Claude Code from [ForgePlan](https://github.com/
 | Architect | fpl-skills + structurizr-c4 + fpf + agents-pro + agents-sparc | Thinking + SPARC + native C4 |
 | Multi-session / team | fpl-skills + forgeplan-orchestra | Coordination + Inbox Pattern |
 | Brownfield migration | fpl-skills + structurizr-c4 + forgeplan-brownfield-pack | Legacy ingest + native C4/DDD/research analyses |
-| Everything | All 23 plugins | Complete ecosystem |
+| Everything | All 24 plugins | Complete ecosystem |
 
 ## Available Plugins
 

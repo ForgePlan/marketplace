@@ -49,10 +49,10 @@ Probe availability once per run. Relay relevant server hints without treating re
 
 ## When to use
 
-- Big feature / RFC needing 5-8+ agents and 2-5 waves.
-- Refactor with clear dependency layers.
-- Milestone of many sub-tasks that can be partially parallelized.
-- User said: "sprint", "wave", "реализуй", "implement RFC-XXX", "запусти волны".
+- Multi-file or multi-step work with genuinely independent slices, risk that benefits from parallel execution, or coordination needs that exceed a single owner.
+- Refactors with clear dependency boundaries.
+- Milestones whose tasks can be sequenced or parallelized safely.
+- User explicitly asked for a sprint, wave, or team; preserve the request while sizing execution to the work.
 
 ## When NOT to use
 
@@ -66,8 +66,8 @@ Probe availability once per run. Relay relevant server hints without treating re
 
 | Mode | When | Step 1 | Step 2 |
 |---|---|---|---|
-| **Full Sprint** | Fresh task, empty or thin context | Research via [`research`](../research/SKILL.md) (3 parallel Explore agents) | Generate plan |
-| **Lightweight Wave** | Task already discussed, context is rich | Extract context from chat (skip research) | Generate plan |
+| **Full Sprint** | Fresh task, empty or thin context | Research only the independent sources needed, via [`research`](../research/SKILL.md) when useful | Generate plan |
+| **Lightweight Wave** | Task already discussed, context is rich | Extract context from chat; do simple lookups inline | Generate plan |
 
 All other steps are shared.
 
@@ -75,11 +75,14 @@ All other steps are shared.
 
 ## Iron Rules
 
-The six iron rules from [`team`](../team/SKILL.md) apply here without
-exception — `TeamCreate`-only, team-lead = coordinator, teammates do all
-the work, extra work spawns a new teammate, ask before `TeamDelete`,
-one-file-per-agent-per-wave. Read them in `team`; do not paraphrase
-them in plans (they drift).
+The six iron rules from [`team`](../team/SKILL.md) apply when coordinating a team:
+use `TeamCreate` when available (Mode A), with the team-lead coordinating only and
+teammates doing the work; use its Mode B fallback only when `TeamCreate` is unavailable
+or errors. For serial work, assign one authorized worker as the sole writer and
+integration owner; do not make a team-lead the worker. Create a team only when parallel
+coordination is useful or the user explicitly requests one. Preserve explicit team
+requests, one-file-per-agent-per-wave, and ask before `TeamDelete`. Read [`team`](../team/SKILL.md)
+for the full rules.
 
 **Sprint-specific application**: file ownership is enforced at the **wave
 level** — within a single wave, every file is owned by exactly one teammate;
@@ -92,26 +95,22 @@ the wave examples below for how this maps to a real plan.
 
 ### Full Sprint (default)
 
-3 parallel Explore agents:
+Research the context needed to plan safely. Answer straightforward lookups inline; delegate
+only independent source slices where parallel work materially improves coverage or
+reduces risk. The slices and number of researchers depend on the task. Avoid duplicating
+the same lookup across workers.
+
+Possible slices include:
 
 ```
-Agent R1: Read RFC + TODO
-  → Read referenced RFC (if any)
-  → Read relevant TODO sections (offset/limit)
-  → Extract: completed phases, remaining work, blockers
-
-Agent R2: Scan codebase
-  → Glob/Grep for files related to scope
-  → Map: existing, reusable, file ownership
-  → Note patterns from similar modules
-
-Agent R3: Memory + known issues
-  → memory_recall("{topic}") if available
-  → Read KNOWN-ISSUES.md
-  → Recent git log for context
+RFC / TODO: contract, completed work, remaining work, blockers
+Codebase: relevant implementation, reusable patterns, ownership boundaries
+Known issues / project context: only where they materially affect the task
 ```
 
-(Can delegate to [`research`](../research/SKILL.md) for the deep variant.)
+Add a slice only for a distinct, relevant question. Keep scopes non-overlapping and pass
+each researcher the relevant context and sources. Delegate a deeper research pass to
+[`research`](../research/SKILL.md) only when warranted.
 
 ### Lightweight Wave
 
@@ -146,31 +145,35 @@ Constraints: {from CLAUDE.md, RFC, user preferences}
 
 ## Step 2: Generate FULL TEXT PLAN
 
-### Sizing rules
+### Sizing and parallelism
 
-| Context | Waves | Agents total |
-|---|---|---|
-| Small (1-3 tasks) | 1-2 | 2-4 |
-| Medium (4-8 tasks) | 2-3 | 4-6 |
-| Large (9+ tasks) | 3-5 | 5-8 |
+Derive waves and contributors from the actual independent work, dependencies, risk,
+context limits, available checkouts, and verification gates. Serial work may be handled
+by one authorized worker (not a team-lead); parallel work uses only independently
+bounded contributors. Do not infer a team size from task count, LOC, or a size label.
 
-**Hard limits**:
+Parallelize only slices that can proceed independently with exclusive file ownership.
+Sequence work that shares files, depends on another result, or needs a single integrated
+decision. Leave a straightforward small lookup or cohesive change with one owner unless
+the user explicitly requests a team. For an explicit team request, preserve team
+coordination but keep assignments proportional and useful.
 
-- Max **5 waves**.
-- Max **5 agents per wave**.
-- Max **400 LOC per agent** (>400 — split into 2 agents).
-- Min **100 LOC per agent** (<100 — merge with another).
+There is no arbitrary LOC minimum or maximum per contributor. Split a task only when
+each resulting slice is independently useful and has clear boundaries; keep one owner
+for tightly coupled or small work. Honor runtime concurrency limits and any stricter
+project or team contract.
+### Contributor description format
 
-### Agent description format
+Describe only the contributors actually needed:
 
 ```
-**Agent {i}: `{kebab-name}`** (subagent_type: `{type}`)
+**Contributor: `{kebab-name}`** (subagent_type: `{type}`)
 - Files: NEW/MODIFY
-  - `{path}` (~{LOC})
+  - `{path}`
 - Task: {one-line}
-  - Study: {2-4 files FIRST}
-  - Create: {bullet points}
-  - Requirements: {2-4 constraints}
+  - Study: relevant files and context
+  - Create: concrete outcomes
+  - Requirements: acceptance criteria and constraints
 ```
 
 ### Subagent type selection
@@ -221,16 +224,11 @@ Within a wave — parallel. Between waves — sequential, dependencies flow thro
 - TODO: `{path}` (with line range if known)
 
 ## Already done
-✅ {item 1} ({summary — LOC, tests, deliverables})
-✅ {item 2} (...)
+- {verified completed item}
 
 ## Remaining work
 
-### {Category 1}: {name} (~{LOC})
-- {sub-task} (~{LOC})
-
-### {Category 2}: {name}
-- [ ] {task} (~{LOC}) — `{file-path}`
+List outcomes and files that remain, with actual dependencies and risks.
 
 ## Existing resources (study them!)
 
@@ -238,59 +236,21 @@ Within a wave — parallel. Between waves — sequential, dependencies flow thro
 |---|---|---|
 | `{path}` | {desc} | {how} |
 
-## Waves
+## Waves and ownership
 
-### Wave 1 — {Name}: {summary} ({M} agents in parallel)
+Include only the waves needed by actual dependencies. For each parallel contributor,
+name its independent scope, exact files, relevant context, acceptance criteria, and
+verification responsibility. Use sequential ownership for shared files or dependent work.
 
-**Agent 1: `{name}`** (subagent_type: `{type}`)
-- Files: NEW
-  - `{path}` (~{LOC})
-- Task: ...
-  - Study: ...
-  - Create: ...
-  - Requirements: ...
+## Constraints and gates
 
-**Agent 2: `{name}`** (...)
-...
+Include applicable project red lines verbatim, plus required approvals, checks,
+independent reviews, and evidence gates.
 
-### Wave 2 — ... (same pattern)
+## Dependencies and verification
 
-## File Ownership
-
-| Agent | Files (NEW/MODIFY) | Read-only deps |
-|---|---|---|
-| agent-1 | shared/types.ts (NEW) | — |
-| agent-2 | features/store.ts (NEW) | shared/types.ts |
-| agent-3 | features/page.tsx (NEW) | features/store.ts |
-
-(If two agents in the same wave touch one file — stop and replan.)
-
-## Dependencies
-
-Wave 1: [agent-a] [agent-b] [agent-c] — parallel
-                ↓
-Wave 2: [agent-d] [agent-e] — parallel
-       ↑ depends on {what from wave 1}
-
-## Key files
-
-| File | Why |
-|---|---|
-| `{path}` | reason |
-
-## Rules
-
-1. Each agent — ONLY its own files.
-2. Follow CLAUDE.md project rules.
-3. {sprint-specific rule from research / chat}
-4. 0 new type-check errors.
-
-## Effort Summary
-
-| Wave | Agents | LOC | Tests | Description |
-|---|---|---|---|---|
-| 1 | 3 | ~420 | 12 | Foundation |
-| 2 | 3 | ~810 | 18 | Features |
+Show actual dependencies and the checks required to unblock each next step. Do not
+invent agent, LOC, or test counts.
 ```
 
 After the plan — **ask**:
@@ -298,10 +258,10 @@ After the plan — **ask**:
 ```
 ---
 
-**Plan ready. {N} waves, {M} agents, ~{LOC} LOC, ~{tests} tests.**
+**Plan ready.** {Summarize actual waves, ownership, and gates; do not imply a fixed team size.}
 
 Options:
-1. ✅ Run it — TeamCreate → Wave 1
+1. ✅ Run it — use the coordination mechanism required by the team contract
 2. ✏️ Adjust — tell me what to change
 3. 📋 Save plan to file
 4. ❌ Cancel
@@ -315,18 +275,18 @@ Options:
 
 ### 4a. Setup
 
-```
-1. CHECK existing teams:
+1. CHECK existing teams only when a team is warranted or explicitly requested:
    - If a "sprint-*" / "wave-*" team exists — check state:
      · all teammates finished? → DONE
      · unresponsive / stuck? → HUNG
      · still working? → ACTIVE (wait or ask)
-   - ASK user: "Team '{name}' — {status}. TeamDelete it?"
-   - Confirmed → TeamDelete | Refused → ask what to do
-2. TeamCreate(team_name="sprint-{topic}" or "wave-{topic}")
-3. team-lead = coordination ONLY
-4. teammates = all the work
-```
+   - ASK user before TeamDelete; follow the team contract.
+2. For coordinated parallel work or an explicit team request, use TeamCreate when
+   available; use the team skill's Mode B fallback only when TeamCreate is unavailable
+   or errors.
+3. If work is serial, assign one authorized worker as writer and integration owner;
+   the coordinator does not implement.
+4. Team-lead coordinates only; teammates do the work.
 
 ### 4a-bis. ForgePlan dispatch
 
@@ -350,7 +310,44 @@ else:
 
 Give each teammate the parent's real artifact ID, implementation claim owner, verified checkout/workspace and exclusive file assignment. Do not assign the implementation parent claim to teammates; role-specific claims follow each role's contract.
 
-### 4b. Team-lead prompt
+### 4b. Common dispatch, claim, checkout, and verification gates (all modes)
+
+These gates apply to every writer, including a serial authorized worker and each Mode B
+sub-agent. Include them in each worker's dispatch brief; a team-lead prompt is not a
+substitute.
+
+1. **Confirm before writing.** If a real parent artifact exists, the authorized outer
+   orchestrator must confirm its implementation claim before any write dispatch.
+   Refusal or unconfirmed acquisition blocks all writes; never reclassify the work as
+   chat-only or bypass the claim through shell. If no real parent exists from the outset,
+   no claim is required; report chat-session attribution without inventing an artifact.
+2. **Bind the worker.** Supply the actual verified physical `checkout_root`, absolute
+   ForgePlan `workspace`, parent artifact (or chat-only attribution), and claim owner.
+   Every read, write, and check stays in that checkout; ForgePlan reads use the supplied
+   workspace, never an assumed MCP startup default. Concurrent writers use distinct
+   verified checkouts or are serialized.
+3. **Assign integration ownership.** Name an authorized integration owner and checkout.
+   The integration owner applies the completed work and records the integrated revision.
+   For serial work, the single authorized worker may own both writing and integration;
+   the verifier must still be a different person.
+4. **Independently verify integration.** A verifier other than the writer inspects the
+   actual integrated diff and runs required checks against that revision; worker reports
+   alone are not verification. Record exact commands and outcomes. Conflicts or failed
+   required checks block dependent work and evidence cannot mark a failed wave ready.
+   Keep any separately required reviewer or test-owner gate intact.
+5. **Preserve claim ownership.** The authorized outer orchestrator releases the
+   implementation claim after complete handoff; for incomplete, blocked, crashed, or
+   interrupted work it retains/renews or explicitly reassigns it. Before a same-artifact
+   role-specific claim, confirm parent release. Role-specific agents manage claims only
+   under their own contracts; never release or sweep another role's claim.
+6. **Report truthfully.** Preserve source/revision, changed files, checks and outcomes,
+   approvals, retries, evidence needs, and blockers. Deduplicate without losing evidence;
+   state omitted scope and provide an accessible full report at the same revision.
+
+### Team-lead prompt (coordinated teams only)
+
+Use the common gates above in every mode. This coordinator protocol applies only when
+the approved plan calls for a team.
 
 ```
 You are the team lead for "{title}".
@@ -390,7 +387,7 @@ For each Wave (sequential):
 
 4. INTEGRATE and VERIFY before evidence or any dependent wave:
    a) The designated integration owner merges/applies every completed writer's changes into the assigned integration checkout and records the integrated revision.
-   b) Independently inspect that integrated diff and run the wave's relevant checks there; record exact commands and outcomes. Teammate reports alone do not verify integration.
+   b) A verifier other than the writer and integration owner independently inspects that integrated diff and runs the wave's relevant checks there; record exact commands and outcomes. Teammate reports alone do not verify integration.
    c) Integration conflicts or failed required checks keep this and dependent waves blocked. Evidence reporting a failure, or failure to create/link required evidence, never marks the wave ready or unblocks dependents.
 
 5. CAPTURE mandatory wave EvidencePacks before progress updates or asking whether to continue:
@@ -412,7 +409,7 @@ After ALL waves:
 
 ### 4b-bis. Mandatory wave-close EvidencePack
 
-After each wave, the designated integration owner attempts to integrate all completed writers' changes into the assigned integration checkout. If integration succeeds, record its revision, inspect the integrated diff and run relevant checks there; teammate reports alone are not verification. If integration conflicts or checks fail, record the observed failure against the affected real artifact(s) when evidence operations are authorized. Capture one EvidencePack per touched real artifact and link it with `informs`, or one unlinked session-level EvidencePack for a chat-only wave, before the cumulative handoff or any continue/pause prompt. Enumerate distinct targets from teammate reports, the wave plan/ownership table, and commit references. Deduplicate findings without dropping evidence, approvals, retries or blocker state.
+After each wave, the designated integration owner attempts to integrate all completed writers' changes into the assigned integration checkout. If integration succeeds, record its revision; a verifier other than the writer and integration owner independently inspects the integrated diff and runs relevant checks there. Teammate reports alone are not verification. If integration conflicts or checks fail, record the observed failure against the affected real artifact(s) when evidence operations are authorized. Capture one EvidencePack per touched real artifact and link it with `informs`, or one unlinked session-level EvidencePack for a chat-only wave, before the cumulative handoff or any continue/pause prompt. Enumerate distinct targets from teammate reports, the wave plan/ownership table, and commit references. Deduplicate findings without dropping evidence, approvals, retries or blocker state.
 
 Each EvidencePack includes `## Structured Fields` with an observed `verdict`, `congruence_level`, and `evidence_type`, plus the source revision, checks actually run and outcomes, acceptance criteria covered when applicable, unresolved blockers, and approval/default decisions. Report integration conflicts and failed checks as observed concerns; never label a failed or incomplete wave as passing. Use authorized ForgePlan operations under applicable approval gates. An EvidencePack that reports failure, or failure to create/link required evidence, never marks the wave ready or unblocks dependents. If evidence creation or linking is unavailable or refused, report the exact omission and reason; never fabricate a placeholder. Excerpts state omitted scope and provide an accessible full report at the same revision. Independent reviewers inspect the actual integrated checkout/diff and run assigned checks.
 
@@ -465,13 +462,15 @@ Never auto-activate. Obtain explicit user approval in the current run before act
 Non-interactive callers report any unresolved activation approval; unattended mode does not imply consent.
 ## Wave Patterns Quick Reference
 
-| Type | Pattern | Waves | Agents |
-|---|---|---|---|
-| Full-stack feature | Stores/Types → Backend → Frontend → Tests | 4 | 8 |
-| UI-only | Stores/Hooks → Components → Pages → Tests | 3-4 | 6-8 |
-| Backend-only | Schema/Types → Services → Actions → Tests | 3 | 5-6 |
-| Refactor | Foundation → Migration → Integration → Cleanup | 3-4 | 6-8 |
-| Bug sprint | Research → Fixes → Verification → Docs | 2-3 | 4-6 |
+| Work shape | Possible dependencies |
+|---|---|
+| Full-stack feature | Identify actual seams among data, backend, frontend, integration, and tests |
+| UI-oriented work | Sequence shared state, components, and screens where dependencies require |
+| Backend-oriented work | Sequence schema, services, API, and tests where dependencies require |
+| Refactor | Separate only independent boundaries; integrate shared abstractions sequentially |
+| Bug work | Research, fix, verification, and docs only when the change warrants each |
+
+These are examples, not prescribed wave counts or team sizes.
 
 ---
 
@@ -479,14 +478,14 @@ Non-interactive callers report any unresolved activation approval; unattended mo
 
 | Anti-Pattern | Why | Do this instead |
 |---|---|---|
-| ⛔ `Task()` instead of `TeamCreate` | No coordination, no handoff | ALWAYS `TeamCreate` |
+| ⛔ `Task()` instead of `TeamCreate` when coordinating a team in Mode A | No coordination, no handoff | Follow the team skill: Mode A when available; Mode B fallback only when `TeamCreate` is unavailable or errors |
 | ⛔ Team-lead writes code | Roles blur, control lost | Team-lead = coordination ONLY |
-| ⛔ Extra work onto existing teammate | Overload, focus loss | NEW teammate per extra task |
-| ⛔ Two agents on one file | Conflicts, lost code | Strict file ownership |
+| ⛔ Extra work onto existing teammate | Overload, focus loss | Reassess ownership; add a contributor only for a distinct, bounded slice |
+| ⛔ Two agents on one file in a wave | Conflicts, lost code | Exclusive file ownership; sequence shared-file work |
 | Execute without user approval | Wrong plan, wasted tokens | ALWAYS show plan, wait for "go" |
-| >5 agents per wave | Token explosion | Split across more waves |
-| >400 LOC per agent | Quality drops | Split into 2 |
-| Ignoring stale teams | TeamCreate fails | TeamDelete the old ones first |
+| Over-parallelizing coupled work | Coordination cost and conflicts | Parallelize only independent slices; size for risk, context, and useful workload |
+| Arbitrary LOC-based splitting | Fragments cohesive work | Split only where each slice has a clear boundary and standalone outcome |
+| Ignoring stale teams | TeamCreate fails | Follow the team contract for existing-team disposition |
 | No cumulative handoff between waves | Lost context | Emit one status-and-decision handoff per wave after evidence disposition |
 | Ignoring token budget | Mid-sprint overflow | Check before every wave |
 | Duplicating CLAUDE.md rules | Wasted tokens | "Follow CLAUDE.md" + 3-4 specifics |

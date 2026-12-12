@@ -369,22 +369,32 @@ function syncClaude(content, catalog) {
 function buildReadmeHeaderRegex(pluginsWord, totalWord, skillsWord) {
   return new RegExp(
     `(\\*\\*)(\\d+)(\\s+${pluginsWord}\\*\\*\\s*\\|\\s*\\*\\*)`
-    + `(\\d+)(\\s+marketplace-aware\\s+\\S+\\s*\\()`
+    + `(\\d+)(\\s+marketplace-aware\\s+\\S+\\s+\\()`
     + `(\\d+)(\\s+${totalWord}\\)\\*\\*\\s*\\|\\s*\\*\\*)`
     + `(\\d+)(\\+?\\s+${skillsWord}\\*\\*)`,
     'i',
   );
 }
 
+function russianPluginNoun(count) {
+  const lastTwoDigits = Math.abs(count) % 100;
+  if (lastTwoDigits >= 11 && lastTwoDigits <= 14) return 'плагинов';
+
+  const lastDigit = Math.abs(count) % 10;
+  if (lastDigit === 1) return 'плагин';
+  if (lastDigit >= 2 && lastDigit <= 4) return 'плагина';
+  return 'плагинов';
+}
+
 const README_HEADER_EN = buildReadmeHeaderRegex('plugins', 'total', 'skills');
-const README_HEADER_RU = buildReadmeHeaderRegex('плагинов', 'всего', 'скиллов');
+const README_HEADER_RU = buildReadmeHeaderRegex('плагин(?:а|ов)?', 'всего', 'скиллов');
 
 function parseReadmeHeaderExpectations(content, catalog, regex, sourceLabel) {
   const match = content.match(regex);
   if (!match) {
     throw new Error(`${sourceLabel} is missing the header catalog summary`);
   }
-  return [
+  const expectations = [
     exact('plugins', Number(match[2]), `${sourceLabel} header`,
       () => catalog.counts.plugins),
     exact('forgeplan-aware agents', Number(match[4]), `${sourceLabel} header`,
@@ -395,6 +405,18 @@ function parseReadmeHeaderExpectations(content, catalog, regex, sourceLabel) {
     minimum('skills total', Number(match[8]), `${sourceLabel} header (skills floor)`,
       () => catalog.counts.skills),
   ];
+
+  if (sourceLabel === 'README-RU.md') {
+    const documentedNoun = match[3].match(/плагин(?:а|ов)?/i)?.[0];
+    expectations.push(exact(
+      'Russian plugin plural',
+      russianPluginNoun(Number(match[2])),
+      `${sourceLabel} header`,
+      () => documentedNoun,
+    ));
+  }
+
+  return expectations;
 }
 
 function syncReadmeHeader(content, catalog, regex, sourceLabel) {
@@ -405,7 +427,10 @@ function syncReadmeHeader(content, catalog, regex, sourceLabel) {
       // Skills is a documented floor ("N+ skills"): keep it when satisfied, lower it
       // only when over-claimed. The exact fields always take the disk count.
       const skills = resolveDocValue('minimum', Number(documentedSkills), catalog.counts.skills);
-      return `${p1}${catalog.counts.plugins}${p3}`
+      const pluginsMarker = sourceLabel === 'README-RU.md'
+        ? p3.replace(/плагин(?:а|ов)?/i, russianPluginNoun(catalog.counts.plugins))
+        : p3;
+      return `${p1}${catalog.counts.plugins}${pluginsMarker}`
         + `${catalog.counts.forgeplanAware}${p5}`
         + `${catalog.counts.agents}${p7}`
         + `${skills}${p9}`;
@@ -761,6 +786,7 @@ if (require.main === module) {
 
 module.exports = {
   buildCatalog,
+  buildReadmeHeaderRegex,
   createDocumentSpecs,
   createDocumentSpecsForRoot,
   evaluateExpectations,

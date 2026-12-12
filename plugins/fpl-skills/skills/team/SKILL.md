@@ -17,6 +17,19 @@ ownership, and recipes for typical tasks. Other multi-agent skills
 
 ---
 
+- Choose team coordination only after checking that the task has independent work that benefits from parallel execution, is explicitly requested, or is a dependency of a workflow whose contract requires it. A simple question, one-file change, or serial task does not become a team task just because this skill is available.
+- If the request is ambiguous in a way that changes scope, risk, or whether delegation is authorized, clarify that point before creating a team. Otherwise make the smallest reasonable routing decision and proceed; do not make users answer unnecessary process questions.
+- When a team is warranted, select the smallest topology that meets the task: Agent Teams for shared coordination when the required capabilities are available; independent sub-agents only as a permitted fallback. Respect the called workflow's minimum reviewer count, independent-verification gate, and explicit full-audit requirements; adaptive routing must not weaken them.
+
+## Capability and Authorization Check
+
+Before any delegation or tool call, identify the specific operation needed and select only the capabilities needed for it, considering the agent's role/profile and the caller's authorization. A tool existing in the environment does not grant permission to use it.
+
+- Check capability availability only after deciding a team is useful. Do not run generic tool discovery for a simple or serial request.
+- Distinguish **absent** (the capability is not exposed), **unavailable** (it is exposed but cannot currently be used, e.g. a failed service), and **denied** (authorization or policy refused it). State which happened; do not describe these as interchangeable.
+- Never retry a denied operation through another tool, CLI, identity, or route. Use an allowed alternative only when it performs the same task within the same authorization; otherwise stop the affected step and escalate to the authorized owner/user.
+- Avoid duplicate reads/searches/calls when a sufficient, current result is already available. Do not probe multiple equivalent MCPs or retry successful operations for reassurance.
+
 ## When to Use
 
 - The task is naturally parallel (research across multiple sources, review of
@@ -30,154 +43,92 @@ ownership, and recipes for typical tasks. Other multi-agent skills
 - The task is linear and fits in one context — single-thread is faster.
 - A change in one file / one function — coordination costs more than the work.
 - No independent blocks of work — every step depends on the previous one.
+- A simple question or request can be answered directly without delegation.
 
 ---
 
 ## Iron Rules (breaking any = failure)
 
-1. **`TeamCreate` is the only spawn path** when available. A direct `Task()` is
-   for fallback only (Mode B).
+1. **`TeamCreate` is the preferred spawn path only when available and authorized.** Use a permitted sub-agent route when it is absent or unavailable; a denial is not permission to bypass it.
 2. **Team-lead = coordination ONLY.** Doesn't write code, doesn't edit files,
-   doesn't run tests. Its job is spawn → monitor → verify → report → next wave.
-3. **Teammates do all the work.** Each in its own process, with its own context.
-4. **Additional work → a NEW teammate.** Never load it onto an existing one —
-   focus and context are lost.
-5. **Before `TeamCreate` — check existing teams.** Ask the user before
-   `TeamDelete`.
+  doesn't run tests. Its job is spawn → monitor → verify → report → next wave.
+3. **Teammates do the assigned work.** Each in its own process, with its own context.
+4. **Additional work → a NEW teammate** when independent and useful. Never load unrelated work onto an existing one.
+5. **Before creating a team, check for existing teams only if the platform exposes that capability and only as needed.** Ask the user before `TeamDelete`.
 6. **One file = one agent per wave.** Otherwise — conflicts and lost code.
 
 ---
 
-## Mode Selection (mandatory first step)
+## Mode Selection (only after deciding a team is warranted)
 
-Before spawning, check which mode is available:
+Choose a mode from actual available, authorized capabilities; do not assume a generic `ToolSearch` or any particular tool exists. Select only the discovery needed to establish the required spawn/coordination functions.
 
-### Mode A: Agent Teams (preferred)
+### Mode A: Agent Teams (preferred when suitable)
 
-**Signal**: `TeamCreate` / `TeamDelete` / `SendMessage` are available (verify via
-`ToolSearch({query: "select:TeamCreate"})`).
+**Signal**: authorized team creation, agent dispatch, and coordination capabilities are available.
 
-```
-1. TeamCreate(team_name="research-{topic}")
-2. Agent(prompt="...", team_name="research-{topic}", name="team-lead")
-3. team-lead spawns teammates: Agent(team_name=..., name=...)
-4. Coordination via SendMessage(to="...", content="...")
-5. After work: shutdown teammates → TeamDelete()
-```
+Use the platform's actual interfaces and follow their schemas. Do not invoke unexposed capabilities or exceed role permissions.
 
-Advantages: shared context, addressable agents, team-lead oversight.
+### Mode B: Independent sub-agents (permitted fallback)
 
-### Mode B: Sub-Agents fallback
+Use only when the necessary agent-dispatch capability is available and authorized, and the task can be split without shared-team coordination.
 
-**Signal**: `TeamCreate` not found or returned an error.
+No shared context — each agent needs a bounded brief with relevant context, ownership, acceptance criteria, and verification instructions.
 
-```
-Agent(prompt="...", name="agent-a", run_in_background=true)
-Agent(prompt="...", name="agent-b", run_in_background=true)
-# Wait for completion notifications, synthesize in main context.
-```
-
-No team-lead, no shared context — each agent gets the full context in its own prompt.
-
-**Rule**: if `TeamCreate` is available, Mode B is forbidden.
+**Rule**: Do not downgrade an explicit workflow contract. If it requires a particular team topology or independent gates and that cannot be met, stop and escalate rather than silently substitute.
 
 ---
 
+## Adaptive Workflow
+
+1. **Route first**: decide whether the request needs direct handling, one specialist, serial workflow, or parallel team. Honor user intent and named skills.
+2. **Clarify only consequential ambiguity**: ask before delegation when scope, risk, or authorization would change; otherwise proceed with a minimal reasonable interpretation.
+3. **Discover only what the selected route needs**: inspect relevant task inputs and capabilities, not every TODO, memory source, code area, or integration by default.
+4. **Delegate narrowly**: assign disjoint ownership and the specific role-appropriate tools, context, acceptance criteria, and checks each worker needs.
+5. **Preserve gates**: retain explicit approval, independent review, full audit, and escalation requirements of the selected workflow. Never skip or shrink them for convenience.
+6. **Synthesize and close**: verify work at the assigned gate, report missing/failed/denied capabilities accurately, and clean up only resources created for the task.
+
+---
 ## Workflow (5 Steps)
 
-### Step 1: RECALL & STUDY
+### Step 1: Scope and route
 
-Gather context before creating the team:
+Determine whether delegation is useful and authorized before gathering context. Direct questions and serial tasks stay in the current context. Clarify only consequential ambiguity; do not make discovery or team creation a prerequisite for simple work.
 
-#### 1a. Memory (if available)
+### Step 2: Gather task-relevant context
 
-Hindsight MCP (`memory_recall`), notes/, decisions/, ADR-*.md, or files
-referenced by CLAUDE.md.
+Read only sources needed for the assigned work: relevant requirements, code, docs, or known issues. Memory, TODOs, trackers, and reference implementations are optional inputs, not mandatory sweeps. Prefer existing sufficient results; avoid duplicate searches or MCP calls.
 
-#### 1b. TODO / Task tracker
+### Step 3: Choose the smallest authorized topology
 
-Find tracking files: `TODO.md`, `**/docs/TODO.md`, `KNOWN-ISSUES.md`. Large
-TODOs (>1000 lines) — read with `offset`+`limit` or delegate to a sub-task with
-`subagent_type: "Explore"`.
+Select actual available capabilities needed to coordinate the task. Use shared team coordination when independent work benefits from it; use an authorized independent sub-agent route only when suitable. Check tools only as needed for this decision. Record whether a required capability is absent, unavailable, or denied. A denial must not be bypassed through another interface.
 
-#### 1c. Source Code — ULTIMATE TRUTH
+### Step 4: Dispatch bounded work
 
-If TODO/memory contradicts code — **trust the code**. TODO goes stale, memory
-can be stale.
+For each worker, provide the relevant context, task and acceptance criteria, role-appropriate capabilities, verification expectations, and exclusive file ownership. Keep one writer per file per wave. Do not assign access beyond the worker's role or authorization. The existing recipes below are examples, not mandatory headcount; retain any explicit audit minimums or independent gates from the invoked workflow.
 
-Triangulation:
+### Step 5: Synthesize and close
 
-```
-1. TODO claims [x] feature X done
-2. memory_recall("X") confirms
-3. grep "X" src/ — VERIFY it actually exists
-   → no code = TODO is wrong, fix the TODO
-```
-
-### Step 2: CLASSIFY — pick a recipe
-
-| Recipe | When | Teammates | Cost |
-| --- | --- | --- | --- |
-| **Review Squad** | PR review, code audit | 3 (security + perf + tests) | Medium |
-| **Feature Build** | New feature by layer | 2–4 (backend + frontend + tests) | High |
-| **Bug Hunt** | Competing hypotheses | 3–5 (each tests a theory) | Medium |
-| **Research** | Architecture analysis | 2–3 (each — its own angle) | Low |
-| **Full-Stack Sprint** | E2E feature (DB → API → UI) | 3 (schema + API + frontend) | High |
-| **Refactor Wave** | Large refactor | 2–4 (each — its own package) | High |
-
-### Step 3: RESEARCH — collect context for teammates
-
-Sources in priority order:
-
-1. **TODO files** — what's done, what's left, what gaps exist.
-2. **RFC/design docs** — conventions, requirements. See [`rfc`](../rfc/SKILL.md).
-3. **Reference implementations** — `sources/`, `vendor/`, `node_modules/` of key libs.
-4. **Internal packages** — `packages/*/README.md`, `src/index.ts`. Don't reimplement
-   what already exists.
-5. **Library docs** — Context7 MCP instead of web browsing.
-6. **Memory** — past decisions, known bugs.
-
-### Step 4: SPAWN
-
-#### Mode A:
-
-```typescript
-// 1. Create team
-TeamCreate({ team_name: "feature-auth" });
-
-// 2. Spawn team-lead (COORDINATOR, NOT a coder)
-Agent({
-  prompt: TEAM_LEAD_PROMPT,
-  team_name: "feature-auth",
-  name: "team-lead",
-  mode: "plan", // requires plan approval
-});
-
-// 3. team-lead spawns teammates from within its own context:
-Agent({
-  prompt: BACKEND_DEV_PROMPT,
-  team_name: "feature-auth",
-  name: "backend-dev",
-  mode: "bypassPermissions",
-});
-
-// 4. Coordinate via messages:
-SendMessage({ to: "backend-dev", content: "Status?" });
-
-// 5. After work:
-// shutdown each teammate, then:
-TeamDelete();
-```
-
-#### Mode B:
-
-```typescript
-Agent({ prompt: PROMPT_A, name: "agent-a", run_in_background: true });
-Agent({ prompt: PROMPT_B, name: "agent-b", run_in_background: true });
-// Wait for notifications, synthesize.
-```
+Check actual deliverables and required independent gates, synthesize results, report unresolved blockers and capability failures precisely, and clean up only resources created for the task. Escalate authorization or design questions to the appropriate owner; do not improvise a bypass.
 
 ---
+## Team Recipes (examples, not defaults)
+
+Use only a recipe that matches the actual task. The headcounts are planning ranges, not mandates; explicit audit or workflow contracts take precedence.
+
+| Recipe | When warranted | Typical split |
+| --- | --- | --- |
+| **Review Squad** | User or workflow explicitly requires independent multi-angle review | Required reviewers by audit contract |
+| **Feature Build** | Independent layers can be implemented in parallel | Backend / frontend / tests, only if disjoint |
+| **Bug Hunt** | Competing hypotheses can be tested independently | One bounded hypothesis per worker |
+| **Research** | Distinct sources or domains need parallel exploration | One source/domain per worker |
+| **Full-Stack Sprint** | E2E feature has parallelizable components | Schema / API / UI, respecting dependencies |
+| **Refactor Wave** | Packages can be changed independently | One package per worker |
+
+If work is sequential, small, or directly answerable, use no team.
+
+---
+
 
 ## Teammate Prompt Template
 
@@ -186,17 +137,20 @@ Every teammate gets the same template, filled in with specifics:
 ```
 You are {role} on team "{team-name}".
 
-=== CONTEXT SOURCES (study BEFORE implementing) ===
+=== TASK-RELEVANT CONTEXT (include only what this role needs) ===
 
-1. CLAUDE.md (project root) — project rules, conventions, build commands.
-2. Memory (if available): recall("{your topic}") for past decisions.
-3. TODO files (large — read with offset/limit or via Task subagent): {paths}
-   - [x] = done items (learn patterns), [ ] = remaining (your tasks).
-4. RFCs / design docs: {relevant RFC paths or "ask user"}.
-5. Reference implementations: {paths in sources/ or vendor/}.
-6. Internal packages: {packages to study before implementing}.
-7. Library docs: prefer Context7 MCP over web search.
-8. Known issues: {KNOWN-ISSUES.md path}.
+- Requirements / RFC / SPEC: {relevant path or "none"}
+- Project rules and build commands: {relevant source}
+- Existing implementation / examples: {only relevant paths}
+- Optional memory, TODO, tracker, library docs: {include only if useful and available}
+
+Do not perform a broad discovery sweep by default. Do not repeat a sufficient current read/search or MCP call.
+
+=== CAPABILITIES AND AUTHORIZATION ===
+
+Required operations: {specific operations}
+Capabilities granted to this role: {only needed, authorized capabilities}
+If a needed capability is absent, unavailable, or denied, report which; never route around a denial through another tool, CLI, identity, or interface. Escalate authorization questions to the authorized owner.
 
 === DISPATCH BINDING (required before any write) ===
 Parent artifact: {real RFC/SPEC ID, or "none — chat coordination only"}
@@ -204,11 +158,12 @@ Authorized claim owner: {outer orchestrator identity}
 Physical checkout_root: {verified absolute path unique to this teammate when concurrent}
 ForgePlan workspace: {verified absolute path}
 
-If a real parent artifact exists, the authorized outer orchestrator confirms one implementation parent claim before dispatch. If acquisition is refused or unconfirmed, no writer is dispatched; record the owner/disposition and do not reclassify the task as chat-only or bypass through shell. If no real parent exists from the outset, no claim is required; coordinate without inventing an artifact. The orchestrator releases after complete handoff, or retains/renews/reassigns on incomplete, blocked, crashed or interrupted exits. Teammates do not acquire/release that implementation parent claim. Role-specific agents may manage separate claims only when their own contract authorizes it; those claims remain with their owners, same-artifact claims are serialized, and no agent releases another role's claim. For a same-artifact handoff, confirm the prior claim was released before the next role claims. Never invent a SESSION artifact or claim for chat-only work.
+If a real parent artifact exists, the authorized outer orchestrator confirms one implementation parent claim before dispatch. If acquisition is refused or unconfirmed, no writer is dispatched; record the owner/disposition and do not reclassify the task as chat-only or bypass through shell. If no real parent exists from the outset, no claim is required; coordinate without inventing an artifact. The orchestrator releases after complete handoff, or retains/renews/reassigns on incomplete, blocked, crashed or interrupted exits. Teammates do not acquire/release that implementation parent claim. Role-specific agents may manage separate claims only when their own contract authorizes it; those claims remain with their owners, same-artifact claims are serialized, and …
 
 Confirm each actual checkout/workspace binding before edits. Never guess a worktree path or use an MCP startup default. Assign every writable file to exactly one writer per wave. Concurrent writers require distinct verified checkouts or serialization; every read, write and check stays in the assigned checkout. Name one authorized integration owner and checkout; the team lead coordinates only, and final checks run against the integrated revision.
 
 Reports preserve evidence, approval decisions, retries and blockers while deduplicating repeated findings. Use a concise excerpt, state omitted scope, and give an accessible path/artifact ID for the full report at the same revision. Independent verification checks actual files/diff and runs assigned checks; a summary alone is not verification.
+
 === YOUR FILES (strict ownership) ===
 
 NEW:
@@ -240,25 +195,19 @@ Report back with:
 - Any blockers / issues / discovered tech debt
 - Whether type-check / build / tests pass
 
-Update relevant TODO files with [x] for completed items, add [ ] for discovered gaps.
-Save key learnings to memory if memory system is configured.
+Update TODOs, docs, memory, or artifacts only when the task requires it and the responsible role is authorized to do so. Never create follow-up work or persist memory merely because a team was used.
 ```
 
 ---
 
-## Step 5: SYNTHESIZE → RETAIN → CLEANUP
+## Team Closeout
 
-Once all teammates have finished:
+After assigned work finishes:
 
-1. **Synthesize** — collect reports, cross-validate (consensus = high confidence;
-   unique = verify).
-2. **Retain** — save key decisions and patterns to memory.
-3. **Update docs** — TODO files (add `[x]` + `Files Modified`), KNOWN-ISSUES.md,
-   the relevant RFC.
-4. **Cleanup** —
-   - Mode A: shutdown each teammate (`SendMessage(type="shutdown_request")`),
-     then `TeamDelete()`.
-   - Mode B: wait for completion, no extra steps.
+1. **Synthesize** deliverables, cross-checking unique claims against the actual work where required.
+2. **Preserve required independent review and audit gates**; do not treat team consensus as a substitute.
+3. **Update task artifacts, docs, or memory only when in scope and authorized.**
+4. **Clean up** only resources created for this task, following platform rules and any required approval.
 
 ---
 
@@ -332,7 +281,7 @@ tests after each milestone.
 | Read full TODO (>1000 lines) | Context overflow | offset/limit or sub-task |
 | Web browsing for library docs | Slow, noisy | Context7 MCP |
 | >5 teammates | Token explosion | 2-4 — sweet spot |
-| Skip saving learnings | Knowledge loss | memory_retain afterwards |
+| Skip saving learnings | Unnecessary memory noise or unauthorized write | Retain only when task scope requires it and the responsible role is authorized |
 | One giant task per teammate | No checkpoints | 5-6 small tasks |
 | Not cross-checking TODO vs code | TODO can lie | Triangulate (TODO + memory + grep) |
 
@@ -342,15 +291,14 @@ tests after each milestone.
 
 Once the team finishes:
 
-- [ ] Each teammate saved its learnings (memory, if configured).
+- [ ] Save teammate learnings to memory only if task scope requires it and the responsible role is authorized.
 - [ ] All teammates marked completed.
 - [ ] Shutdown requests sent to all.
 - [ ] All shutdowns confirmed.
 - [ ] `TeamDelete()` called (Mode A).
-- [ ] TODO files updated (`[x]` + `Files Modified`).
-- [ ] KNOWN-ISSUES.md updated if bugs were found.
-- [ ] Relevant RFC updated (Implementation Log + Phase Progress) — see
-      [`rfc`](../rfc/SKILL.md).
+- [ ] Update TODO files only if task scope requires it and the responsible role is authorized.
+- [ ] Update KNOWN-ISSUES.md only if bugs were found and the task calls for it.
+- [ ] Update the relevant RFC only if task scope requires it and the responsible role is authorized — see [`rfc`](../rfc/SKILL.md).
 - [ ] Changes ready for review (diff inspected).
 
 ---
