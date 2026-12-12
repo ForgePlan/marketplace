@@ -2,17 +2,17 @@
 # decay-reminder.sh — SessionStart hook for ADR Revisit Trigger surveillance.
 #
 # Authored Sprint Z2 (PRD-053) as part of Evidence Decay enforcement.
-# Runs at every SessionStart; silent if no triggers fired; one-line alert per
-# fired trigger otherwise. The alert points the user to /decay-watch for full
-# report.
+# Runs at every SessionStart and never blocks it. Reports fired-condition
+# observations and trigger-format findings; it does not decide ADR activation.
+# The alert points the user to /decay-watch for the full report.
 #
 # Exit codes:
 #   0  — always (we never block SessionStart)
 #
 # Output (stdout):
-#   silent (nothing) if no fired triggers
-#   "🔔 ADR-XXX trigger fired: <one-line>" per fired trigger
-#   final "Run /decay-watch for the full report." if anything fired
+#   silent if no trigger observations or format findings exist
+#   one alert per fired condition, malformed row, legacy section, or ambiguity
+#   final "Run /decay-watch for the full report." when findings exist
 
 set -uo pipefail
 
@@ -26,84 +26,248 @@ if [ ! -d ".forgeplan" ]; then
     exit 0
 fi
 
-# Pull active ADRs (JSON output piped through python for date parsing).
-# If the CLI call fails (uninitialized workspace, stale state) we still want
-# Layer 3 to run — it is filesystem-only — so do NOT exit on failure here.
-ACTIVE_ADRS=$(forgeplan list --type adr --status active --json 2>/dev/null || echo "[]")
-
-# Parse + check using python (POSIX-safe, no jq dependency). Any python error
-# is swallowed; Layer 3 below still runs (filesystem-only, no Python).
-python3 - "$ACTIVE_ADRS" <<'PYEOF' 2>/dev/null || true
+# Parse CLI responses in one Python pass so a failed list call cannot hide
+# NOTE-013 findings or prevent the filesystem-only Layer 3 scan below.
+python3 - <<'PYEOF' || echo "ADR scan partial: trigger scan unavailable; run /decay-watch."
 import json
 import re
 import subprocess
-import sys
 from datetime import datetime, date
+from time import monotonic
 
-raw = sys.argv[1] if len(sys.argv) > 1 else "[]"
-try:
-    payload = json.loads(raw)
-except json.JSONDecodeError:
-    sys.exit(0)
+# SessionStart allows five seconds total. Reserve time for Python startup,
+# flushing findings and the independent filesystem scan.
+deadline = monotonic() + 3.5
 
-# Payload shape may vary; try common variants
-adrs = payload if isinstance(payload, list) else payload.get("artifacts", [])
-if not adrs:
-    sys.exit(0)
-
-# Trigger patterns
-ADR_TRIGGER_RE = re.compile(r'^- \[([ x])\] \*\*Type\*\*:\s*(date|metric|event)\s*[—\-]\s*(.+)$', re.MULTILINE)
-# `finding` Kind is DELIBERATELY excluded from this alternation: machine findings
-# (the NOTE-013 `## Machine findings (auto-tracked)` section, RFC-019/RFC-020) are
-# written by /forge-insight and acted on by /forge-heal — they are NOT human
-# deferrals and must never fire a human-deferral alert here. Adding `finding` to
-# this regex would be a bug (it would re-surface churning machine rows as if a
-# human had deliberately deferred them).
-NOTE_DEFER_RE = re.compile(r'^- \[([ x])\] \*\*Kind\*\*:\s*(issue|metric|date|event)\s*[—\-]\s*(.+)$', re.MULTILINE)
-ISO_DATE_RE = re.compile(r'\b(\d{4}-\d{2}-\d{2})\b')
-ISSUE_NUM_RE = re.compile(r'(?:forgeplan)?#(\d+)')
-
-today = date.today()
 fired_lines = []
+partial_scan = False
+
+
+def mark_partial():
+    global partial_scan
+    if not partial_scan:
+        fired_lines.append("⚠️ ADR scan partial: timeout, unavailable command or invalid response")
+        partial_scan = True
+
+
+def read_json(args, *, optional=False):
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        mark_partial()
+        return None
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, timeout=remaining)
+        if proc.returncode:
+            if not optional:
+                mark_partial()
+            return None
+        return json.loads(proc.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        mark_partial()
+        return None
+
+
+adrs = read_json(["forgeplan", "list", "--type", "adr", "--status", "active", "--json"])
+if isinstance(adrs, dict):
+    adrs = adrs.get("artifacts")
+if not isinstance(adrs, list):
+    mark_partial()
+    adrs = []
+
+SECTION_RE = re.compile(
+    r"^#{1,6}\s+(?:revisit\s+triggers?\b|compliance(?:\s*$|\s*[/—–-]))",
+    re.I,
+)
+HEADING_RE = re.compile(r"^(#{1,6})\s+")
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+CANONICAL_TRIGGER_RE = re.compile(
+    r"^\s*-\s+\[([ xX])\]\s+\*\*Type\*\*:\s*(date|metric|event)\s*[-—–]\s*(.*?)\s*$",
+    re.I,
+)
+ATTEMPT_RE = re.compile(r"^\s*(?:(?:[-*+]|\d+\.)\s*)?(?:\[[^\]]*\]\s*)?\*\*Type\*\*(?:\s*:|\s+|$)", re.I)
+CHECKBOX_TRIGGER_RE = re.compile(
+    r"^\s*(?:[-*+]\s*)?\[[^\]]*\]\s*(?:\*\*)?(?:type|trigger|date|metric|event)\b",
+    re.I,
+)
+POLICY_RE = re.compile(
+    r"\b(?:when|if)\s+\*{0,2}(ANY|ALL)\*{0,2}\s+"
+    r"(?:(?:of\s+)?(?:the\s+)?(?:parseable\s+)?(?:unchecked\s+)?triggers?\b|"
+    r"of\s+the\s+following\s+conditions\s+(?:are\s+)?(?:true|met)\b)",
+    re.I,
+)
+INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+TABLE_CELL_RE = re.compile(
+    r"(?:^|\|)\s*(?:\*\*)?(?:type|triggers?|date|metric|event)(?:\*\*)?\s*(?:\||$)",
+    re.I,
+)
+ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+NOTE_DEFER_RE = re.compile(
+    r'^- \[([ x])\] \*\*Kind\*\*:\s*(issue|metric|date|event)\s*[—\-]\s*(.+)$',
+    re.MULTILINE,
+)
+ISSUE_NUM_RE = re.compile(r"(?:forgeplan)?#(\d+)")
+today = date.today()
+
+
+def trigger_report(adr_id, body):
+    sections = []
+    current = None
+    fence = None
+    for number, line in enumerate(body.splitlines(), 1):
+        fence_match = FENCE_RE.match(line)
+        if fence is not None:
+            if (
+                fence_match
+                and fence_match.group(1)[0] == fence[0]
+                and len(fence_match.group(1)) >= fence[1]
+            ):
+                fence = None
+            continue
+        if fence_match:
+            fence = (fence_match.group(1)[0], len(fence_match.group(1)))
+            continue
+
+        heading = HEADING_RE.match(line)
+        if heading:
+            level = len(heading.group(1))
+            if current and level <= current[2]:
+                sections.append(current)
+                current = None
+            if current is None and SECTION_RE.match(line):
+                current = (number, [], level)
+            elif current is not None:
+                current[1].append((number, line))
+        elif current is not None:
+            current[1].append((number, line))
+    if current is not None:
+        sections.append(current)
+
+    for heading_line, section_lines, _section_level in sections:
+        visible_lines = [(number, line, INLINE_CODE_RE.sub("", line))
+                         for number, line in section_lines]
+        policy_words = {
+            match.group(1).upper()
+            for _, _, text in visible_lines
+            if not ATTEMPT_RE.match(text) and not CHECKBOX_TRIGGER_RE.match(text)
+            and "|" not in text
+            for match in POLICY_RE.finditer(text)
+        }
+        if len(policy_words) > 1:
+            fired_lines.append(
+                f"⚠️ {adr_id} trigger semantics ambiguous at line {heading_line}: "
+                "both ANY and ALL are stated; review the ADR"
+            )
+        semantics_missing = not policy_words
+        parsed = []
+        malformed = []
+        for line_number, line, visible_line in visible_lines:
+            table_attempt = "|" in visible_line and TABLE_CELL_RE.search(visible_line)
+            checkbox_attempt = CHECKBOX_TRIGGER_RE.match(visible_line)
+            if not ATTEMPT_RE.match(visible_line) and not checkbox_attempt and not table_attempt:
+                continue
+            match = CANONICAL_TRIGGER_RE.match(line)
+            if not match:
+                reason = "malformed trigger syntax"
+                label_before_dash = re.match(
+                    r"^\s*-\s+\[[ xX]\]\s+\*\*Type\*\*:\s*(?:date|metric|event)\s+\([^)]+\)\s*[-—–]",
+                    line,
+                    re.I,
+                )
+                if label_before_dash:
+                    reason = "label before dash is invalid"
+                malformed.append((line_number, reason, table_attempt))
+                continue
+            checked, kind, desc = match.groups()
+            desc = desc.strip()
+            if not desc:
+                malformed.append((line_number, "missing trigger description", False))
+                continue
+            trigger_date = None
+            if kind.lower() == "date":
+                date_match = re.match(
+                    r"^(?:\*\*(\d{4}-\d{2}-\d{2})\*\*|(\d{4}-\d{2}-\d{2}))(?=$|\s|[.,;:—–])",
+                    desc,
+                )
+                if not date_match:
+                    reason = "date trigger must start with a valid YYYY-MM-DD date"
+                    if checked.lower() == "x":
+                        reason += "; checked but date is malformed"
+                    malformed.append((line_number, reason, False))
+                    continue
+                try:
+                    trigger_date = date.fromisoformat(date_match.group(1) or date_match.group(2))
+                except ValueError:
+                    reason = "invalid calendar date; use YYYY-MM-DD"
+                    if checked.lower() == "x":
+                        reason += "; checked but date is malformed"
+                    malformed.append((line_number, reason, False))
+                    continue
+            is_fired = checked.lower() == "x"
+            if trigger_date is not None and trigger_date <= today:
+                is_fired = True
+            parsed.append((line_number, kind.lower(), desc, is_fired, trigger_date))
+
+        for line_number, reason, table_attempt in malformed:
+            tip = "repair as `- [ ] **Type**: date|metric|event — description`"
+            if table_attempt:
+                tip += "; use checkbox rows, not a table"
+            if "label before dash" in reason:
+                tip += "; place labels after the separator and after the ISO date for date triggers"
+            fired_lines.append(
+                f"⚠️ {adr_id} MALFORMED trigger at line {line_number}: {reason}; {tip}"
+            )
+        if not parsed and not malformed:
+            if any(text.strip() for _, _, text in visible_lines):
+                fired_lines.append(
+                    f"⚠️ {adr_id} LEGACY-FORMAT (CONCERNS) at line {heading_line}: "
+                    "prose-only trigger section needs manual review"
+                )
+            continue
+        if semantics_missing:
+            fired_lines.append(
+                f"⚠️ {adr_id} trigger semantics ambiguous at line {heading_line}: "
+                "manual review required; do not infer the combination policy"
+            )
+        if not parsed:
+            continue
+
+        fired = [trigger for trigger in parsed if trigger[3]]
+        for line_number, kind, desc, is_fired, trigger_date in fired:
+            desc_short = desc[:60]
+            if trigger_date is not None and trigger_date <= today:
+                fired_lines.append(
+                    f"🔔 {adr_id} date trigger past due ({trigger_date.isoformat()}) "
+                    f"at line {line_number}: {desc_short}"
+                )
+            elif is_fired:
+                fired_lines.append(
+                    f"🔔 {adr_id} trigger fired ({kind}) at line {line_number}: {desc_short}"
+                )
+
 
 # Layer 1 — ADR Revisit Triggers (Sprint Z2)
 for adr in adrs:
-    adr_id = adr.get("id") or adr.get("id_display", "ADR-???")
-    try:
-        body_proc = subprocess.run(
-            ["forgeplan", "get", adr_id, "--json"],
-            capture_output=True, text=True, timeout=10,
-        )
-        body_payload = json.loads(body_proc.stdout)
-        body = body_payload.get("body", "")
-    except Exception:
+    if monotonic() >= deadline:
+        mark_partial()
+        break
+    if not isinstance(adr, dict):
+        mark_partial()
         continue
+    adr_id = adr.get("id") or adr.get("id_display")
+    adr_key = adr.get("canonical_key") or adr_id
+    if not isinstance(adr_key, str) or not adr_key:
+        mark_partial()
+        continue
+    record = read_json(["forgeplan", "get", adr_key, "--json"])
+    if isinstance(record, dict) and isinstance(record.get("body"), str):
+        trigger_report(adr_id or adr_key, record["body"])
+    else:
+        mark_partial()
 
-    for match in ADR_TRIGGER_RE.finditer(body):
-        checked, kind, desc = match.groups()
-        desc_short = desc.strip()[:60]
-
-        if checked == 'x':
-            fired_lines.append(f"🔔 {adr_id} trigger fired ({kind}): {desc_short}")
-        elif kind == "date":
-            iso_match = ISO_DATE_RE.search(desc)
-            if iso_match:
-                try:
-                    trig_date = datetime.strptime(iso_match.group(1), "%Y-%m-%d").date()
-                    if trig_date <= today:
-                        fired_lines.append(f"🔔 {adr_id} date trigger past due ({iso_match.group(1)}): {desc_short}")
-                except ValueError:
-                    pass
-
-# Layer 2 — NOTE-013 deferred items (Sprint Z5 PRD-056)
-try:
-    note_proc = subprocess.run(
-        ["forgeplan", "get", "NOTE-013", "--json"],
-        capture_output=True, text=True, timeout=10,
-    )
-    note_payload = json.loads(note_proc.stdout)
-    note_body = note_payload.get("body", "")
-except Exception:
+# Layer 2 — NOTE-013 is optional; most workspaces do not have this note.
+note = read_json(["forgeplan", "get", "NOTE-013", "--json"], optional=True)
+note_body = note.get("body") if isinstance(note, dict) else None
+if not isinstance(note_body, str):
     note_body = ""
 
 for match in NOTE_DEFER_RE.finditer(note_body):
@@ -126,16 +290,9 @@ for match in NOTE_DEFER_RE.finditer(note_body):
         issue_match = ISSUE_NUM_RE.search(desc)
         if issue_match:
             issue_num = issue_match.group(1)
-            try:
-                gh_proc = subprocess.run(
-                    ["gh", "issue", "view", issue_num, "--repo", "ForgePlan/forgeplan", "--json", "state"],
-                    capture_output=True, text=True, timeout=10,
-                )
-                gh_data = json.loads(gh_proc.stdout) if gh_proc.stdout else {}
-                if gh_data.get("state") == "CLOSED":
-                    fired_lines.append(f"🔔 NOTE-013 deferred issue CLOSED — forgeplan#{issue_num}: {desc_short}")
-            except Exception:
-                pass
+            gh_data = read_json(["gh", "issue", "view", issue_num, "--repo", "ForgePlan/forgeplan", "--json", "state"])
+            if isinstance(gh_data, dict) and gh_data.get("state") == "CLOSED":
+                fired_lines.append(f"🔔 NOTE-013 deferred issue CLOSED — forgeplan#{issue_num}: {desc_short}")
 
 if fired_lines:
     for line in fired_lines:
@@ -198,9 +355,9 @@ if [ -d ".forgeplan/adrs" ]; then
             /^### MODIFIED/ { had_delta = 1 }
             /^### REMOVED/ { had_delta = 1 }
             /^### UNCHANGED/ { had_delta = 1 }
-            /^created:/ {
+            /^created(_at)?:/ {
                 v = $0
-                sub(/^created:[[:space:]]*/, "", v)
+                sub(/^created(_at)?:[[:space:]]*/, "", v)
                 gsub(/["[:space:]]/, "", v)
                 # YYYY-MM-DD prefix (split on T for ISO timestamps).
                 n = split(v, parts, "T")

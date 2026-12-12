@@ -48,7 +48,7 @@ Legend: ⚙ = forgeplan-aware (B2 paradigm — `disallowedTools` denylist + cano
 | `evidence-recorder` ⚙ | B (fallback) | Generic Profile B EVIDENCE recorder for phases without kind-specialist |
 | `evidence-gatherer` ⚙ | B (research) | Evidence collector for Trust Calculus — scores each inspected source with F+G+R, records provenance, aggregate and contradictions, and creates a linked, validated EVIDENCE draft; no fixed source-count or category quota |
 | `goal-planner` ⚙ | A | GOAP decomposition — PRD/EPIC → RFC task plan, primarily via `forgeplan_decompose` with local analysis when unavailable |
-| `guardian` ⚙ | B-gate | Pre-activation gate — binary verdict PASS/CONCERNS/BLOCKER from full EVID chain |
+| `guardian` ⚙ | B-gate | Reviews the full evidence chain before activation. Checks [ADI evidence](../fpl-skills/templates/evidence/README.md) and ADR revisit conditions. Returns PASS, CONCERNS or BLOCKER, not activation authority. |
 | `research-analyst` ⚙ | C (read-only) | Read-only research — internal context + external prior art, never persists state |
 | `security-expert` ⚙ | B | Security audit — OWASP/STRIDE/CWE findings as EVIDENCE artifact |
 | `system-dev` ⚙ | B (staff) | Staff/principal-level final auditor — long-term maintainability, blast radius, system-wide review |

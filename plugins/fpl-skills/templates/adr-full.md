@@ -1,6 +1,6 @@
 # ADR Full Template (MADR 3.0)
 
-> **Use this template when**: decision touches ≥3 modules, OR ADI surfaces ≥3 unresolved trade-offs, OR decision supersedes another ADR, OR user said "full ADR" / "major decision".
+> **Use this template for a new decision** touching ≥3 modules, with ≥3 unresolved ADI trade-offs, or when requested as a full ADR. For replacements use `/supersede` and `adr-supersede.md` instead, preserving applicable architecture checks.
 > For routine choices (lib X vs Y, single-config decision) — use `adr-light.md` instead. Keep this one for the big stuff.
 > **No hard line limit**, but typical full ADR is 800-2000 lines. ADR-006 is a real-world example (~3000 lines, multi-sprint context).
 > **9 sections, Context / Drivers / Options / Outcome / Consequences / Compliance MUST. Invariants / Open Questions / References SHOULD.**
@@ -16,7 +16,6 @@
 | Depth | Standard or Deep |
 | Decision drivers | <comma-separated keywords — risk, compliance, performance, cost> |
 | Decision-makers | <human or agent — autonomous orchestrator + named user> |
-| Supersedes | <ADR-XXX or None> |
 | Superseded-by | (open) |
 
 ## Context
@@ -89,18 +88,15 @@ The decision is **reversible / irreversible** by design (one-liner: how to back 
 
 ## Compliance / Revisit Trigger — MUST
 
-**This decision MUST be re-opened** when ALL of the parseable triggers below fire. Use the same syntax as `adr-light.md` for `/decay-watch` skill compatibility:
+Re-open this ADR when ANY of the triggers below fires.
 
-- [ ] **Type**: date — <e.g., "2027-01-01" or "+6 months from creation">
-- [ ] **Type**: metric — <e.g., "p99 latency drops below 50ms", "records > 100k">
-- [ ] **Type**: event — <e.g., "upstream forgeplan#XXX closes", "production incident X happens">
+- [ ] **Type**: date — <YYYY-MM-DD> <clear date-trigger condition>
+- [ ] **Type**: metric — <clear measurable condition and context>
+- [ ] **Type**: event — <clear event condition>
 
-For full ADRs the trigger list MAY include additional context per trigger:
+Replace every angle-bracket placeholder before using the template. Each trigger must be a separate checkbox line with exactly one supported type (`date`, `metric`, or `event`) and a nonempty single-line description. The separator may be an em dash (`—`), en dash (`–`), or hyphen (`-`). For `date`, begin the description with a valid ISO calendar date (`YYYY-MM-DD`); a due date on or before the scan date is fired. Use `metric` or `event` for conditions that are not calendar dates. Trigger tables, prose-only conditions, missing descriptions, and invalid dates are not parseable.
 
-- **Verification step** — what observation confirms the trigger has actually fired (avoid false positives).
-- **Next-action** — what artifact to create when re-opening (typically ADR-N+1 with `supersedes` link).
-
-**Mark `[x]` to flag a trigger as fired.** Guardian agent will BLOCKER any artifact relying on an ADR with `[x]` triggers until either the ADR is superseded OR the trigger is unchecked with justification.
+Full ADRs may add verification steps or next actions on separate lines, but keep the checkbox trigger itself in the required shape. Mark `[x]` only when a trigger has fired. A genuinely fired trigger blocks reliance under this ANY policy until the decision is revisited; unchecking does not resolve it, and elapsed dates remain fired. Correct a checkbox only when it was marked by mistake, documenting the correction and its basis.
 
 **Operational support**:
 
@@ -140,5 +136,5 @@ What this decision INTENTIONALLY does not answer:
 2. Create the ADR artifact: `forgeplan_new kind=adr title="..."` then `forgeplan_update body=<this filled template>`.
 3. Apply FPF ADI (Abduction → Deduction → Induction) BEFORE filling the Considered options section. Use `forgeplan_reason` or `/fpf-reason`.
 4. For each option, score F+G+R per the underlying evidence. If chosen option's sum <14 (full ADR bar higher than light), dispatch `evidence-gatherer` agent (Sprint Z4 PRD-055) for more rigorous evidence.
-5. Compliance section is MUST — not optional. Decisions without revisit triggers become memorials.
-6. Activate after EVID linked: create EVID with verification, link `informs`, activate EVID first, then ADR.
+5. Compliance section is MUST — not optional. New ADRs use ANY trigger-combination semantics. Do not silently change an existing ADR's explicit ALL policy; route missing or ambiguous legacy semantics to manual review.
+6. Link verification evidence with `informs`. Leave artifacts in draft until validation, applicable independent reviews and explicit current-run approvals succeed. Only the orchestrator activates, evidence first, then the ADR after its own gates and approval.

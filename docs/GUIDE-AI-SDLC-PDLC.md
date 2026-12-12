@@ -345,24 +345,27 @@ blocks 0% of that sample.
 
 The three-row base table, "no exceptions, no judgement-soft":
 
-- any unresolved BLOCKER in any linked EVID, or a project-config signal → **BLOCKER**
-- no BLOCKER, but unresolved high-severity CONCERNS, skipped or failed validation, or an
-  unsatisfied activation policy → **CONCERNS**
-- everything green → **PASS**
+- any unresolved blocker or a blocking gate → **BLOCKER**
+- otherwise, an unresolved concern, skipped or failed validation, or an unmet activation requirement → **CONCERNS**
+- all required checks passed and no unresolved findings → **PASS**, not permission to activate
 
-On top of it — **22 verdict-modifier rows**. The most load-bearing:
+Track each finding separately. A fix closes only the finding its evidence addresses. Keep Standard+ activation on hold until Guardian returns PASS. For CONCERNS, name the missing proof or manual check instead of repeating an unchanged review.
+
+Examples from the verdict matrix:
 
 | Row | What it catches | Verdict |
 |---|---|---|
-| no passing Profile B audit | zero reviewer EVIDs | BLOCKER |
+| missing independent Profile B audit | no eligible review of the current Standard+ candidate | BLOCKER |
 | empty evidence chain | activation without evidence | BLOCKER |
-| FPF ADI discipline missing | <3 hypotheses at Standard+ | BLOCKER |
+| missing Standard+ ADI analysis | no linked evidence of three distinct hypotheses, source checks and a supported choice; a label alone does not count | BLOCKER |
 | ground-truth discipline (ML-13) | an EVID claims a code change with no verification section, or DELTA=EMPTY | BLOCKER |
-| a linked ADR with a FIRED Revisit Trigger | the decision is overdue | BLOCKER |
-| BMAD: zero findings at Standard+ | the reviewer was not adversarial enough | CONCERNS |
+| linked ADR requires review | one trigger fires under ANY (new default), or all fire under explicit ALL | BLOCKER |
+| malformed trigger attempt | repair the reported line; a valid sibling does not clear it | BLOCKER |
+| older prose or ambiguous trigger policy | verify manually; do not silently rewrite the decision | CONCERNS pending verification |
+| independent review with zero findings | report honestly under ADR-013; never manufacture a finding | CONCERNS at review |
 | discovery discipline (ADR-023 D4) | a Standard+ PRD with empty Non-Goals or no user job | CONCERNS |
 | C4 diagrams for ≥3-module decisions | inter-module flow in prose with no diagram | CONCERNS |
-| OpenSpec delta-spec missing on a supersede | the supersede history loses context | CONCERNS |
+| OpenSpec delta-spec missing on a supersede | replacement created on or after 2026-05-25 | BLOCKER (earlier: CONCERNS) |
 | NFR / DDD / STRIDE disciplines | modelled on the C4 row | CONCERNS |
 
 Plus two HARD RULES that are not about content: **blast-radius downgrade** and **no rubber-stamp

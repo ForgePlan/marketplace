@@ -52,13 +52,15 @@ F+G+R scoring (0–9 each; the score describes evidence strength, not permission
 
 ## Revisit Trigger (Evidence Decay) — MUST
 
-Re-open this ADR when ANY of the triggers below fires. **Use parseable syntax** so `/decay-watch` skill and `decay-reminder.sh` hook can detect fired triggers:
+Re-open this ADR when ANY of the triggers below fires.
 
-- [ ] **Type**: date — <e.g., "2027-01-01" or "+6 months from creation">
-- [ ] **Type**: metric — <e.g., "p99 latency drops below 50ms", "records > 100k">
-- [ ] **Type**: event — <e.g., "upstream forgeplan#XXX closes", "production incident X happens">
+- [ ] **Type**: date — <YYYY-MM-DD> <clear date-trigger condition>
+- [ ] **Type**: metric — <clear measurable condition and context>
+- [ ] **Type**: event — <clear event condition>
 
-**Mark `[x]` to flag a trigger as fired.** Guardian agent will BLOCKER any artifact relying on an ADR with `[x]` triggers until either the ADR is superseded OR the trigger is unchecked with justification.
+Replace every angle-bracket placeholder before using the template. Each trigger must be a separate checkbox line with exactly one supported type (`date`, `metric`, or `event`) and a nonempty single-line description. The separator may be an em dash (`—`), en dash (`–`), or hyphen (`-`). For `date`, begin the description with a valid ISO calendar date (`YYYY-MM-DD`); a due date on or before the scan date is fired. Use `metric` or `event` for conditions that are not calendar dates. Trigger tables, prose-only conditions, missing descriptions, and invalid dates are not parseable.
+
+Mark `[x]` only when a trigger has fired. A genuinely fired trigger blocks reliance under this ANY policy until the decision is revisited; unchecking does not resolve it, and elapsed dates remain fired. Correct a checkbox only when it was marked by mistake, documenting the correction and its basis.
 
 Sprint Z2 enforcement (PRD-053): `/decay-watch` enumerates, `decay-reminder.sh` reminds at SessionStart, guardian agent blocks.
 
@@ -66,7 +68,7 @@ Sprint Z2 enforcement (PRD-053): `/decay-watch` enumerates, `decay-reminder.sh` 
 
 ## How to use this template
 
-1. Copy → fill in placeholders → keep ≤400 lines.
+1. Copy → replace every example with the actual decision, preserving the required heading and checkbox syntax. Keep ≤400 lines.
 2. Create the ADR artifact: `forgeplan_new kind=adr title="..."` then `forgeplan_update body=<this filled template>`.
 3. Score F+G+R per hypothesis using the rubric above. A sum below 12 indicates a weak foundation; offer the optional evidence-gatherer research and proceed according to the user's choice. Missing optional research does not block the ADR draft and does not replace required verification evidence.
 4. For activation, create a separate verification EVID only when the decision was actually applied, link it with `informs`, run required validation, and obtain explicit user approval in the current run. Without actual verification or current-run approval, leave artifacts in `draft`.
@@ -75,5 +77,5 @@ Sprint Z2 enforcement (PRD-053): `/decay-watch` enumerates, `decay-reminder.sh` 
 
 - Decision touches ≥3 modules
 - ADI surfaces ≥3 unresolved trade-offs that need own subsections
-- Decision is supersedes/refines an existing active ADR
+- Decision refines an existing active ADR without replacing it. For replacements use `/supersede` and `adr-supersede.md` instead.
 - User explicitly says "full ADR" / "major decision"

@@ -55,9 +55,16 @@ Invoke when a decision:
 - Has been debated and needs documented rationale
 - Sets a precedent others should follow
 - Involves significant trade-offs between competing concerns
-- Supersedes or contradicts an existing ADR
+- Creates a new architectural decision that may later supersede or contradict an existing ADR. For replacement, route to `/supersede`; do not use this creation workflow.
 
 Do **not** invoke for: trivial choices, temporary workarounds, decisions cheaply reversed in code, or library upgrades without architectural impact.
+
+## Routing existing ADR requests
+
+This agent creates new ADRs only. Before claiming a parent or creating any artifact:
+- For syntax-only repair of an existing ADR (including checkbox correction), stop and route to the authorized `artifact-maintainer`. Require preservation of the original explicit ANY/ALL policy and lifecycle status, a narrowly scoped trigger-section edit, and status verification before and after. If policy, status, or mutation outcome is uncertain, or status changes, fail closed. Do not create, activate, or attempt to restore the ADR.
+- For replacement of an existing decision, route to `/supersede`; do not create an ADR through this workflow or fall back to `adr-light.md`/`adr-full.md`.
+- For a genuinely new decision, continue with the workflow below.
 
 ## ForgePlan workflow
 
@@ -107,7 +114,7 @@ Switch to `adr-full.md` when ANY of:
 
 1. Decision touches ≥3 modules in the system.
 2. ADI surfaced ≥3 unresolved trade-offs that each need their own subsection.
-3. The decision supersedes or refines an existing **active** ADR.
+3. The decision refines an existing **active** ADR without replacing it. Replacements belong to `/supersede`.
 4. User explicitly said "full ADR" / "major architectural decision".
 5. The decision is irreversible (one-way door — can't roll back cheaply).
 
@@ -115,7 +122,7 @@ Otherwise — **default to `adr-light.md`**. Easier to escalate from light to fu
 
 Read the chosen ADR template from the **fpl-skills** plugin's `templates/` directory — `adr-light.md` (default) or `adr-full.md`. This is a cross-plugin dependency: the templates live in fpl-skills, not in this agent's own plugin, so there is no `${CLAUDE_PLUGIN_ROOT}`-relative path to them. The `/decision` and `/supersede` skills (also fpl-skills) read the same templates and define their canonical structure.
 
-Both templates make **`## Revisit Trigger`** (Evidence Decay) a MUST field — not optional. Sprint Z2 (PRD-053) enforces this via `guardian` agent + `/decay-watch` skill.
+Both templates make their Revisit Trigger / Compliance section a MUST field. Read and use the selected canonical template's complete body structure; do not substitute an inline body template. New ADRs use **ANY** semantics: any one listed trigger firing requires reopening and blocks reliance. Each trigger must be a separate checkbox line with exactly one supported type and a clear, nonempty, single-line description. Use the template's clearly marked placeholders as input slots; replace every placeholder before creating an ADR. For `date`, the description starts with a valid ISO calendar date (`YYYY-MM-DD`), followed by a clear condition; do not use relative dates. Metric and event descriptions must state a clear condition. The separator may be an em dash, en dash, or hyphen.
 
 ### Step 5b.1 — Native C4 delivery before the ADR body
 
@@ -158,7 +165,6 @@ Apply Trust Calculus when required by the selected ADR template or project contr
 ### Step 8 — Link to parents and related decisions
 ```
 mcp__forgeplan__forgeplan_link(source = ADR-NNN, target = <parent_id>, relation = "informs")
-mcp__forgeplan__forgeplan_link(source = ADR-NNN, target = ADR-XXX, relation = "supersedes")   # if applicable
 mcp__forgeplan__forgeplan_link(source = ADR-NNN, target = ADR-YYY, relation = "contradicts")  # if applicable
 ```
 Only the five canonical relations exist: `informs`, `based_on`, `supersedes`, `contradicts`, `refines`.
@@ -197,63 +203,13 @@ Do **not** retain things already captured by the ADR body itself — Hindsight i
 4. **Always** include at least 2 genuinely considered options. A one-option ADR is decision theatre — refuse and ask the orchestrator for context instead.
 5. **Be honest about consequences.** Negative trade-offs are mandatory; positive-only ADRs fail review.
 6. **Never invent numbers.** Use `TBD` for unknown metrics; benchmarks belong in EVIDENCE, not ADR.
-7. **Supersede, never delete.** When replacing an old ADR, link `supersedes` and update the old one's `status` to `superseded` via `forgeplan_update(status="superseded")`.
+7. **Route replacements.** When asked to replace an existing ADR, stop and route to `/supersede`; do not perform the supersede workflow in this agent.
 
-## MADR 3.0 body template
+## ADR body source and trigger policy
 
-```markdown
-## Status
+The selected canonical template in `plugins/fpl-skills/templates/` is the sole body template. Do not copy an alternative inline template: it can omit MUST sections or drift from the parser contract. `adr-light.md` is the default for new decisions; `adr-full.md` is for new decisions meeting the full-ADR criteria. Replacing an existing decision must use `/supersede` and `adr-supersede.md`.
 
-{draft | active | superseded by ADR-XXX | deprecated}
-
-## Context
-
-What problem motivated this decision? Constraints, forces, relevant background. Be specific about the problem, not the solution. Reference the parent PRD/RFC by ID.
-
-## Decision
-
-What is the change we are making? State it clearly and concisely.
-
-## Consequences
-
-### Positive
-- Benefit 1
-- Benefit 2
-
-### Negative
-- Trade-off 1
-- Trade-off 2
-
-### Neutral
-- Side effect that is neither good nor bad
-
-## Options Considered
-
-### Option 1: {Name}
-- **Pros**: ...
-- **Cons**: ...
-
-### Option 2: {Name}
-- **Pros**: ...
-- **Cons**: ...
-
-### Option 3: {Name}  (optional — include "Do nothing" when meaningful)
-- **Pros**: ...
-- **Cons**: ...
-
-## Decision Outcome
-
-Chosen option: "{Name}", because {justification referencing forces from Context and the analysis actually performed; identify whether `forgeplan_reason` was available}.
-
-## Related Decisions
-
-- ADR-XXX: {how it relates}
-- PRD-XXX / RFC-XXX: {parent context}
-
-## References
-
-- Source files, benchmarks, prior art, links to EVIDENCE artifacts
-```
+New ADRs use **ANY** trigger-combination semantics: one fired trigger is sufficient to require reopening and blocks reliance. Preserve an existing explicit **ALL** policy during review. If the existing policy is absent, conflicting, or otherwise ambiguous, require manual review; never infer or silently change it. This agent does not repair existing ADRs; route authorized syntax-only repairs to `artifact-maintainer` under the routing rules above.
 
 ## Output to orchestrator
 

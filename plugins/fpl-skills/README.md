@@ -86,6 +86,7 @@ Fix HIGH issues now? [y/n]
 | `/research` | 5-agent parallel research (code · docs · status · references · memory) → `research/reports/`. |
 | `/refine` | Interview-driven refinement of plans/RFCs — sharpens terminology, surfaces contradictions, lazy-creates CONTEXT.md/ADRs. |
 | `/rfc` | Create / read / update RFCs and ADRs (canonical structure, phase progress, ADR format). |
+| `/decay-watch` | Inspect ADR revisit conditions. New ADRs use `ANY`; an existing explicit `ALL` still requires every condition. `MALFORMED` identifies a broken entry by line; `LEGACY-FORMAT` asks for a manual check of older prose. |
 | `/sprint` | Wave-based feature execution with strict file ownership and inter-wave dependencies. |
 | `/audit` | Multi-expert code review (≥4 reviewers — logic, architecture, types, security; +ux-reviewer if installed). |
 | `/diagnose` | 6-phase disciplined debug loop. Phase 1 ("build a feedback loop") is the entire skill. |

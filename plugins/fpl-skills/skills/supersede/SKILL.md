@@ -22,19 +22,22 @@ is ADDED, MODIFIED, REMOVED, and UNCHANGED relative to the predecessor.
 ## When to invoke
 
 - User wants to replace an existing ADR with an updated decision.
-- A Revisit Trigger fired (`[x]` in the ADR body, or `/decay-watch` reported FIRED / DATE-FIRED).
+- A Revisit Trigger condition was reported FIRED / DATE-FIRED; investigate the applicable ANY/ALL policy. An individual fired observation under ALL does not by itself establish that the policy is satisfied or authorize replacement.
 - Upstream event (issue closed, sprint decision, empirical finding) makes the predecessor obsolete.
 - User says: «supersede ADR-XXX», «replace ADR-XXX with new decision», «update ADR-XXX».
 
 ## Core principle
 
-> «Supersede is for evolutionary refinement, not replacement.»
->
-> If the new decision has NO relationship to the old one, write a standalone ADR (use
-> `adr-light.md` or `adr-full.md`). Supersede is only correct when the old decision is
-> still the right *context* but the *conclusion* has evolved due to new information.
+> Use `/supersede` when a new conclusion replaces the governing decision on the same subject.
+> An unrelated decision stands alone and leaves the existing ADR in force.
 
 ---
+
+## Routing existing ADR requests
+
+`/supersede` is for replacing an existing decision, not repairing its trigger syntax. For a syntax-only repair or correction of a mistaken checkbox, stop before reading for supersede and route the request to the authorized `artifact-maintainer`. Require preservation of the original explicit ANY/ALL policy and lifecycle status, a narrowly scoped trigger-section edit, and status verification before and after. If status, policy, or mutation outcome is uncertain or status changes, fail closed; do not create, activate, or attempt to restore the ADR.
+
+A new standalone decision belongs in `/decision` or `adr-architect`, not this workflow. Never use a light/full template as fallback for a supersede.
 
 ## Procedure
 
@@ -51,16 +54,14 @@ Print title, status, and decision section to the user so you both share the same
 ```python
 if old_adr.status != "active":
     raise Error(f"Cannot supersede ADR-{N}: status is '{old_adr.status}'. "
-                "Only active ADRs can be superseded. "
-                "If status is 'draft', activate it first or write a new ADR instead.")
+                "Only active ADRs can be superseded. Stop; do not activate it or create a replacement.")
 ```
 
 Halt if not active. Report status and stop — do NOT proceed with a non-active predecessor.
 
 ### Step 3 — Compute delta in working memory
 
-Before writing anything, enumerate the delta between what the user wants to decide and what
-ADR-NNN currently says. Answer all four questions explicitly:
+Before creating anything, identify the predecessor's trigger-combination policy and enumerate the delta between what the user wants to decide and what ADR-NNN currently says. New ADRs use ANY semantics. If the predecessor explicitly says ALL, this replacement changes it to ANY: obtain the user's explicit consent to that semantic change before creating the new ADR, and record the ALL → ANY change under MODIFIED with exact before/after wording. A request to supersede alone is not consent to change ALL to ANY. If consent is absent, stop before creation. If the predecessor has no clear policy or contains conflicting wording, stop for manual review; do not infer a policy or treat format repair as authorization to change semantics. Answer all four delta questions explicitly:
 
 | Question | Answer |
 |---|---|
@@ -73,27 +74,31 @@ ADR-NNN currently says. Answer all four questions explicitly:
 across ADDED + MODIFIED + REMOVED, this is not a supersede — it's either a new decision or a
 correction. Stop and clarify with the user.
 
-**Hard rule**: If REMOVED covers more than ~50% of the predecessor's substance, reconsider:
-this may be a wholesale replacement, not an evolution. Recommend a new standalone ADR instead.
-Present the concern to the user before proceeding.
+If REMOVED covers more than half the predecessor's substance, confirm the scope with the user before proceeding. Size alone does not determine the route. A replacement on the same subject still needs the full delta and `/supersede`; only an unrelated decision takes the standalone route.
 
 ### Step 4 — Read the adr-supersede template
 
 ```python
-template = read_file("templates/adr-supersede.md")
+template = read_file("${CLAUDE_PLUGIN_ROOT}/templates/adr-supersede.md")
 ```
 
-Use this as the structural reference for the new ADR body. Fill all sections including the
-four delta sub-sections. Never leave any delta sub-section blank — write «no items» explicitly
-if a category genuinely has nothing.
+Use `adr-supersede.md` as the required body template; never fall back to `adr-light.md` or
+`adr-full.md`. Fill all sections including the four delta sub-sections. Never leave any delta
+sub-section blank — write «no items» explicitly if a category genuinely has nothing.
+
+Preserve all other applicable ADR creation gates. If the replacement affects three or more
+modules, obtain or reuse and verify the required native C4 delivery before creating the ADR
+body, following `adr-architect` Step 5b.1 and its canonical `structurizr-c4` contract. The
+supersede template does not waive C4 requirements.
 
 ### Step 5 — Create the new ADR artifact
 
+Proceed only after the predecessor is confirmed active, the delta is complete, any required
+C4 delivery is verified, and explicit consent has been obtained for an ALL → ANY change.
 ```python
 new_adr = forgeplan_new(
     kind="adr",
     title="<descriptive title reflecting the evolved decision>",
-    depth="standard",   # or "deep" if decision touches ≥3 modules
 )
 ```
 
@@ -103,7 +108,7 @@ The body MUST contain:
 - `## Why supersede` section
 - `## Delta-spec (OpenSpec format) — MUST` with all four sub-sections
 - `## Predecessor reference` citing the old ADR's exact decision text
-- `## Revisit Trigger (Evidence Decay) — MUST` with parseable syntax
+- `## Revisit Trigger (Evidence Decay) — MUST` with parseable syntax and the new ADR's ANY semantics
 
 ### Step 6 — Fill body with delta-spec — never empty
 
@@ -122,7 +127,7 @@ for section in ["### ADDED", "### MODIFIED", "### REMOVED", "### UNCHANGED"]:
     idx = body.index(section)
     next_section = body.find("###", idx + len(section))
     content = body[idx:next_section if next_section != -1 else len(body)]
-    assert len(content.strip()) > len(section) + 10, \
+    assert content[len(section):].strip(), \
         f"Delta sub-section {section} appears empty — write 'no items' if none"
 ```
 
@@ -141,7 +146,11 @@ Anomaly #15 (Sprint L) — inversion is silently accepted by forgeplan but seman
 
 Verify with `forgeplan_get(id=new_adr.id)` that `supersedes` link appears in dependency_links.
 
-### Step 8 — Mark old ADR as superseded
+### Step 8 — Verify the replacement before retiring the predecessor
+
+Record verified evidence of the change and its justification, linked `informs` to the successor. Validate both the evidence and the successor. Keep the predecessor active if evidence is missing, validation fails, or any required review or approval is outstanding. Activation is a separate orchestrator action subject to the applicable independent gates and explicit current-run approval. Consent to a policy change is not activation approval.
+
+Only after confirming the approved successor is active, re-read both decisions and verify their identities, the new → old link and the predecessor's unchanged active state. If anything differs, stop and report the discrepancy. With authorization to retire that predecessor:
 
 ```python
 forgeplan_update(
@@ -155,17 +164,13 @@ rejects the transition, surface the error — do NOT silently proceed.
 
 ---
 
-## Post-supersede checklist
-
-After the 8 steps complete:
-
-1. Create EVID: `forgeplan_new(kind="evidence", parent_id=new_adr.id)` — documents the
-   trigger + justification for the supersede decision.
-2. Link EVID: `forgeplan_link(source=EVID-NNN, target=new_adr.id, relation="informs")`.
-3. Activate new ADR: `forgeplan_activate(id=new_adr.id)`.
-4. Run `/decay-watch` — confirms Step 2e sees the new ADR's delta-spec as HAS-DELTA.
+Confirm both final statuses and the link from the selected workspace. Report incomplete transitions explicitly. If requested, use `/decay-watch` Step 2e to check the delta without editing either ADR.
 
 ---
+
+## Existing-ADR format repair and migration
+
+A syntax-only repair is routed to `artifact-maintainer` before this workflow; it does not create an ADR or change lifecycle status. For a replacement, a clear explicit ALL policy may change to the new ADR's canonical ANY policy only after the user explicitly consents before creation and the transition is recorded in MODIFIED. Missing or ambiguous policy requires manual review.
 
 ## Hard rules
 
@@ -173,8 +178,7 @@ After the 8 steps complete:
 2. **Delta-spec is non-negotiable.** Supersede without delta-spec = implicit empty delta =
    history loss. `/decay-watch` Step 2e will flag it as MISSING-DELTA or NO-DELTA-WHEN-REQUIRED.
 3. **Write «no items» — never blank.** Implicit empty is the violation; explicit «no items» is fine.
-4. **Check REMOVED > 50% rule.** If you're removing more than half the predecessor, recommend
-   a new standalone ADR. Surface this to the user; don't proceed without acknowledgment.
+4. **Large removals require scope confirmation** per Step 3, not an exemption from the replacement procedure.
 5. **Link direction: new → old.** `forgeplan_link(source=NEW, target=OLD, relation="supersedes")`.
    Inversion is silently accepted upstream but semantically wrong (Anomaly #15).
 6. **Cite Sprint Z8 PRD-058 + EPIC-001 S12** in the new ADR's References section so reviewers
@@ -195,8 +199,8 @@ After the 8 steps complete:
 - **`templates/adr-supersede.md`** — structural template used in Step 4 / Step 6.
 - **`/decay-watch` Step 2e** — scans every active artifact with `supersedes` link to verify
   delta-spec presence (HAS-DELTA / MISSING-DELTA / NO-DELTA-WHEN-REQUIRED).
-- **`guardian` agent** — may surface CONCERNS on supersede chains missing delta-spec during
-  pre-activation review.
+- **`guardian` agent** — missing delta-spec is BLOCKER for replacements created on or after
+  2026-05-25 and CONCERNS for earlier ones.
 - **EPIC-001 S12 OpenSpec layer** — authority for this discipline.
 
 ---

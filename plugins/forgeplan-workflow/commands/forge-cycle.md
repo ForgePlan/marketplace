@@ -147,7 +147,7 @@ may add targeted checks, but they do not replace or weaken required independent 
 
 ## Step 6.5: BMAD adversarial review (Standard+)
 
-Dispatch distinct Profile B `agents-pro:artifact-reviewer` per configured artifact-review dispatch. Require actual EVIDENCE with `## Findings` and verdict. Honest zero findings are `review_verdict: CONCERNS`, explained in two concrete sentences; do not pad/retry to manufacture findings. Profile B PASS is required for activation. This differs from Step 6.6 code audit. Tactical skips.
+Dispatch distinct Profile B `agents-pro:artifact-reviewer` per configured artifact-review dispatch. Require actual EVIDENCE with reviewer identity, checked scope, candidate revision or digest, `## Findings` and verdict. The reviewer must be independent of the author. Recheck scopes invalidated by changes and their dependents; carry forward only demonstrably unchanged coverage. Honest zero findings are `review_verdict: CONCERNS`, explained in two concrete sentences; do not pad/retry to manufacture findings. Profile B PASS is required for activation. This differs from Step 6.6 code audit. Tactical skips.
 
 ## Step 6.6: Multi-Reviewer Audit (Standard+)
 
@@ -181,7 +181,7 @@ If red line prevented mandated work, leave artifact draft, record behavior/reaso
 
 ### 8a — Guardian gate (Standard+)
 
-Dispatch independent `agents-pro:guardian` per configured activation dispatch. It reads artifact and full EVIDENCE chain, records linked PASS/CONCERNS/BLOCKER, and does not activate. PASS proceeds; CONCERNS requires fix, independent review, re-gate; BLOCKER halts. Missing skill/inline fallback cannot skip this required gate. Tactical no-artifact skips.
+Dispatch independent `agents-pro:guardian` per configured activation dispatch. It reads the artifact and full EVIDENCE chain, records PASS/CONCERNS/BLOCKER, and does not activate. Forge-cycle's optional Step 0 memory bootstrap does not waive guardian Step 3's mandatory `mm-gate-failures` recall and mental-model read. For Standard+, target activation stays held until guardian returns PASS. A CONCERNS handoff names the specific new evidence or manual verification required; it does not trigger an equivalent retry. Re-run the gate only after that proof changes or the manual check is complete. BLOCKER halts reliance. Missing skill/inline fallback cannot skip this required gate. Tactical no-artifact skips.
 
 ### 8b — Review and activate (orchestrator)
 

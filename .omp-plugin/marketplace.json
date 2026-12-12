@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Official ForgePlan plugin marketplace for Claude Code — UX, frontend, workflow, and developer tools",
-    "version": "1.194.0"
+    "version": "1.195.0"
   },
   "plugins": [
     {
@@ -53,7 +53,7 @@
         "claude-code"
       ],
       "description": "Flagship workflow plugin of the ForgePlan ecosystem — the skills, templates and authoring contract the rest of the marketplace is written against: the smith methodology router (14 contexts), the agent-authoring guide every forgeplan-aware agent follows, and the gate, cleanup and insight skills that keep a pipeline honest. Use when you want the methodology itself rather than one specialist — deciding how to approach a task, gating an artifact before activation, or authoring a new agent to the house canon. Full history in CHANGELOG.md.",
-      "version": "2.5.0",
+      "version": "2.6.0",
       "category": "developer-tools",
       "requires": {
         "cli": [
@@ -178,7 +178,7 @@
         "claude-code"
       ],
       "description": "Structured engineering workflow for forgeplan users: `/forge-cycle` drives one artifact through the full pipeline to activation with the quality gates enforced at each stage, and `/forge-audit` reviews what came out. Use when a piece of work is Standard depth or above and should not reach activation without evidence, a review and a gate — the cycle refuses to advance rather than letting a stage be skipped quietly. Full history in CHANGELOG.md.",
-      "version": "1.26.0",
+      "version": "1.27.0",
       "category": "workflow",
       "requires": {
         "cli": [
@@ -423,7 +423,7 @@
         "claude-code"
       ],
       "description": "Professional specialist agents: security and prompt-injection review, PII detection, architecture and staff-level system review, the pre-activation guardian gate, ADR and specification authors, research analysts and infrastructure roles. Use when a task needs a named expert rather than a generalist — an OWASP/STRIDE pass, an architectural fitness review, a decision recorded as an ADR, or the last gate before an artifact is activated. Full history in CHANGELOG.md.",
-      "version": "1.35.0",
+      "version": "1.36.0",
       "category": "developer-tools",
       "author": {
         "name": "ForgePlan"
