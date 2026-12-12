@@ -2,6 +2,11 @@
 
 All notable changes to `dev-toolkit` are documented here.
 
+## [1.12.0] — 2026-12-12
+
+### Fixed
+- The development advisor suggests `/sparc` directly instead of relying on a Deep `/sprint` to start it.
+
 ## [1.10.0] — 2026-12-08
 
 ### Fixed

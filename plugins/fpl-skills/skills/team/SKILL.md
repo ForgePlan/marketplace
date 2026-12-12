@@ -30,6 +30,22 @@ Before any delegation or tool call, identify the specific operation needed and s
 - Never retry a denied operation through another tool, CLI, identity, or route. Use an allowed alternative only when it performs the same task within the same authorization; otherwise stop the affected step and escalate to the authorized owner/user.
 - Avoid duplicate reads/searches/calls when a sufficient, current result is already available. Do not probe multiple equivalent MCPs or retry successful operations for reassurance.
 
+### Shared decisions and handoffs
+
+When a shared interface, acceptance criterion or exception changes, the parent
+orchestrator names the decision it replaces and sends the same authoritative delta to
+all affected owners. A handoff carries forward current constraints, exceptions and
+unresolved conflicts; workers should not guess which of two contradictory instructions
+is authoritative. State whether each blocker affects implementation, verification,
+admission or release, and pause only work it actually blocks.
+
+For example, if Run received R1 allowing a local admission exception and Manifest
+later requires real old/new builds, send both owners R2 explicitly superseding that
+exception. If the generator interface is already defined, missing archives may block
+admission or verification without blocking implementation of that interface's input
+checks. If the shared interface itself is undefined, its consumers remain blocked;
+unrelated ready work can continue.
+
 ## When to Use
 
 - The task is naturally parallel (research across multiple sources, review of
@@ -105,6 +121,8 @@ Select actual available capabilities needed to coordinate the task. Use shared t
 
 ### Step 4: Dispatch bounded work
 
+On re-entry reconcile live attempts, claims, journal and expected outputs before assigning work. Preserve verified results, block unknowns and wait for live attempts. Assign only confirmed missing work, repairs and outstanding verification, keeping reviewers independent. If the host can only resume the entire author batch, reassign just the outstanding units instead.
+
 For each worker, provide the relevant context, task and acceptance criteria, role-appropriate capabilities, verification expectations, and exclusive file ownership. Keep one writer per file per wave. Do not assign access beyond the worker's role or authorization. The existing recipes below are examples, not mandatory headcount; retain any explicit audit minimums or independent gates from the invoked workflow.
 
 ### Step 5: Synthesize and close
@@ -158,7 +176,9 @@ Authorized claim owner: {outer orchestrator identity}
 Physical checkout_root: {verified absolute path unique to this teammate when concurrent}
 ForgePlan workspace: {verified absolute path}
 
-If a real parent artifact exists, the authorized outer orchestrator confirms one implementation parent claim before dispatch. If acquisition is refused or unconfirmed, no writer is dispatched; record the owner/disposition and do not reclassify the task as chat-only or bypass through shell. If no real parent exists from the outset, no claim is required; coordinate without inventing an artifact. The orchestrator releases after complete handoff, or retains/renews/reassigns on incomplete, blocked, crashed or interrupted exits. Teammates do not acquire/release that implementation parent claim. Role-specific agents may manage separate claims only when their own contract authorizes it; those claims remain with their owners, same-artifact claims are serialized, and …
+For a real parent, the authorized outer orchestrator confirms one implementation claim before dispatching writers, including repairs. If acquisition is refused or unconfirmed, block writes and report the owner and disposition. Never bypass via shell or reclassify the work as chat-only. If no real parent exists from the outset, coordinate without inventing an artifact.
+
+Once writes and integration are complete, hand off the integrated revision and outstanding checks. The orchestrator releases its implementation claim at that point, not at wave close. Review-only recovery does not acquire a writer claim. If implementation is incomplete or interrupted, its owner retains, renews or explicitly reassigns the claim. Confirm release before another authorized role claims the same artifact. No teammate releases another role's claim. Release is not verification.
 
 Confirm each actual checkout/workspace binding before edits. Never guess a worktree path or use an MCP startup default. Assign every writable file to exactly one writer per wave. Concurrent writers require distinct verified checkouts or serialization; every read, write and check stays in the assigned checkout. Name one authorized integration owner and checkout; the team lead coordinates only, and final checks run against the integrated revision.
 

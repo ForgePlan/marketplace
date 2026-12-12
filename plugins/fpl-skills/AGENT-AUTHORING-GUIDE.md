@@ -18,6 +18,14 @@ Canonical pattern for **forgeplan-aware agents** in ForgePlan marketplace. Requi
 
 ## CRUD-R-A matrix — canonical operations on forgeplan artifacts
 
+A missing `disallowedTools` field does **not** imply a default profile. Check the
+agent's actual tool surface and assignment. An explicit `tools` list can support
+a narrower role: SPARC `pseudocode` and `refinement` are local writers
+(`C-coder`), not artifact authors. On a read-only assignment, a write-capable
+specialist still cannot edit. Agents without a declared, supported role are
+outside the matrix. Neither frontmatter key is a portable sandbox: state the
+limits in the handoff and never use shell access to bypass them.
+
 Every forgeplan artifact (PRD/RFC/ADR/EPIC/SPEC/PROBLEM/SOLUTION/EVIDENCE/NOTE/REFRESH) has a five-operation lifecycle. Each operation has a designated agent profile:
 
 > **`memory` is NOT one of these 10 kinds — it is a separate facility.** `forgeplan remember "<fact>"` / `forgeplan recall "<query>"` (categories: fact / convention / procedure / **insight**; `--list` / `--forget`) store **non-expiring** notes under `.forgeplan/memory/` — committed and shared, but a **flat store, NOT a decision-graph node**: a memory **cannot be linked** (`informs` / `based_on`) into an ADR/decision, its author is recorded only as `cli` (no per-user attribution), and it surfaces **only via explicit `recall`**, never automatically when someone reads a decision.
@@ -290,7 +298,7 @@ disallowedTools: Write, Edit, NotebookEdit, mcp__forgeplan__forgeplan_activate, 
 
 9. **When composed under a forced output schema (Workflow `StructuredOutput`), the schema instruction wins over the EVIDENCE-writing default.** A Profile B reviewer's native default is to author an EVID artifact and return a prose handoff. When the dispatch carries a structured-output contract and the harness reads ONLY the final `StructuredOutput` call, the agent MUST run its full EVID chain AND then emit `StructuredOutput` exactly once as the terminal action. Finishing the EVID chain but returning prose burns the retry cap and crashes the workflow. (marketplace#165 — observed on `architect-reviewer` and `guardian`.)
 
-10. **Release on every exit path — `forgeplan_release` is a `finally` clause, not the happy-path tail of Step 8.** From the instant a Profile B agent calls `forgeplan_claim` (Step 1), it owes a `forgeplan_release` on PASS, CONCERNS, BLOCKER, validate-failure, analyser/script crash, or any post-claim abort. A reviewer that crashes mid-review before releasing leaks the claim: the artifact stays locked, `forgeplan_claims --active` shows a ghost holder, and the orchestrator's next dispatch is blocked until TTL expiry or a manual `forgeplan_release --force`. Orchestrator-side complement: check `forgeplan_claims` for a live holder **before** dispatch, and sweep orphaned claims (`forgeplan_release --force`) after a workflow completes or an agent crashes. Read-only reviewers that have no operational need to claim should not self-claim at all. (marketplace#166 — three orphaned claims on RFC-008/009/010 from architect-reviewers that crashed before release.)
+10. **Release your own claim on every exit path.** After a successful claim, use `forgeplan_release` in `finally`, including on a failed check or abort. Before replacement, the orchestrator checks for live holders. A timeout does not prove a claim is orphaned. Only a separately authorized orchestrator may force-release a confirmed orphan under rule 12, where the workflow permits it. Otherwise defer to the owner or wait for expiry. See marketplace#166.
 
 Per-agent HARD RULES extend these with role-specific invariants (e.g., security-expert adds "every finding has STRIDE/OWASP/CWE attribution"; tester adds "always report skipped/flaky tests separately").
 
@@ -348,15 +356,15 @@ If the agent thinks it needs to write, it should hand findings to a Profile A/B 
 
 **Step count**: 7 (claim → get → recall → apply → validate → score → release).
 
-### Profile C-coder variant — Source mutator
+### Profile C-coder variant — Scoped local writer
 
-A narrow exception: `coder`, `typescript-pro`, `golang-pro`, etc. — agents that write **source code**, not artifacts. This profile DOES have `Write`/`Edit`/`NotebookEdit` allowed (for source files under `src/`) — only forgeplan/hindsight mutations are denied:
+Profile C-coder describes a local writer with an explicitly assigned write scope, not only a source-code mutator. `coder`, `typescript-pro`, and `golang-pro` write product source; SPARC `pseudocode` writes assigned pseudocode files, and `refinement` writes assigned source and tests. The permitted files depend on the assignment and must not expand beyond it. These agents may have `Write`/`Edit`/`NotebookEdit` available, while ForgePlan and Hindsight mutations remain denied:
 
 ```yaml
 model: sonnet
 color: "#388E3C"
 disallowedTools: mcp__forgeplan__forgeplan_new, mcp__forgeplan__forgeplan_update, mcp__forgeplan__forgeplan_link, mcp__forgeplan__forgeplan_activate, mcp__forgeplan__forgeplan_supersede, mcp__forgeplan__forgeplan_deprecate, mcp__forgeplan__forgeplan_reason, mcp__forgeplan__forgeplan_claim, mcp__forgeplan__forgeplan_release, <the memory-write set — see above; do not retype it from here>
-# Write/Edit/Bash are NOT denied — coder writes source files.
+# Local-write tools are not denied; the assigned file scope still governs each task.
 # coder reads via forgeplan_get in the selected workspace; the authorized orchestrator owns the claim.
 # If the build produces evidence, a Profile B agent records it.
 ```
@@ -1629,16 +1637,16 @@ for artifact_id in wave_targets:
 
 ### Orchestrator-side: sweep orphaned claims after a run or on crash
 
-A claim is **orphaned** when its holder is gone but the lease remains: the sub-agent crashed, the session was re-rolled, or a reviewer returned without releasing. The orchestrator escape hatch (rule 12) is `forgeplan_release <id> --force`. Run a sweep at two moments:
+A claim is **orphaned** only when its holder is gone but the lease remains. The following escape hatch applies only to a separately authorized orchestrator under rule 12. It does not authorize workers or recovery coordinators to release another role's claim. If the workflow reserves release to the owner, defer to that owner. Check for orphans at two moments:
 
 1. **Workflow close** — after the last wave, diff the claim set against the agents you actually dispatched. Any claim whose `agent_id` matches a dispatch that has already returned, but is still `active`, is orphaned → `release --force`.
-2. **Crash / anomaly** — when a dispatched agent fails to return (timeout, error, anti-loop guard fired), immediately `release --force` the artifact it was sent to claim. Do not wait for the workflow to close; a held lease blocks the re-dispatch.
+2. **Crash / anomaly** — a timeout alone does not establish that the holder stopped. Match the live claim to the exact terminated dispatch and artifact before applying any permitted sweep. If uncertain, defer the affected work.
 
 ```python
 # Sweep — workflow close OR on detected crash:
 active = mcp__forgeplan__forgeplan_claims(active=True)
 for c in active:
-    if c["agent_id"] in returned_or_crashed_dispatches:
+    if (c["agent_id"], c["id"]) in authorized_confirmed_orphans:
         mcp__forgeplan__forgeplan_release(id=c["id"], force=True,
             agent=f"claude-code/<ver>/orchestrator-sweep-task-<id>")
         log_anomaly(f"orphaned claim swept: {c['id']} held by {c['agent_id']}")
@@ -1776,20 +1784,33 @@ the stale spec is the wrong fix. Codified in: `build` §"Spec ↔ as-built
 reconciliation", `sprint` Step 6, `do` Template C Step 6, `/forge-cycle`
 Step 8 (gate before `forgeplan_activate`).
 
-### 3. Resilience: self-verify + claim-sweep on agent crash
+### 3. Recovery after interruption (marketplace#336)
 
-When a build/verify agent crashes (e.g. the StructuredOutput retry-cap —
-see "StructuredOutput precedence" above), the orchestrator must
-**self-verify** (re-run the checks + read the diff independently) rather
-than ship unverified, **and** sweep any orphaned claims the crashed agent
-left (see "Claim hygiene" above). Don't wait for TTL; don't skip
-verification. Codified in: `build` Step 5, `sprint` §4c-bis, `do` Error
-handling table, `/forge-cycle` §"Resilience: self-verify + claim-sweep on
-reviewer crash" (after Step 6.6).
+A failed parent run does not show that its file-writing stages did no work.
+Before retrying authors, inspect available run/journal results and expected
+outputs. Classify each unit as **present and verified**, **present but
+unverified**, **missing**, or **unknown** when inspection fails. A nonzero
+inspection command is an inspection failure, not proof of absence; use a
+reliable path check where possible, otherwise keep that unit blocked.
+
+Resume only if the host can isolate outstanding units. Otherwise assign those
+units individually. Preserve verified output, verify unreviewed work, and send
+only confirmed gaps or defects to authors. Recheck repairs. Report completed,
+unverified, missing, unknown and blocked work separately.
+
+Codified in: `build` Step 5, `sprint` §4c-bis, `do` Error handling, and
+`/forge-cycle` Error Handling. Keep these instructions self-contained in each
+installable skill or command.
+
+Inspect the actual diff and rerun affected checks. A failed review leaves
+independent verification outstanding; resume that review or assign another
+independent reviewer. Author self-checks cannot replace it. Reconcile live
+claims under the owner's rules before reassigning work. Recovery alone never
+authorizes a forced release or a claim of whole-run success.
 
 ### Cross-reference
 
-- **Claim hygiene** (above) — the claim-sweep half of pattern 3.
+- **Claim hygiene** (above) — ownership and orphan handling for pattern 3.
 - **StructuredOutput precedence** (above) — the crash mode pattern 3 guards against.
 - marketplace#169 — this discipline; marketplace#165/#166/#168 — the
   sibling hardening it composes with.

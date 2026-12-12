@@ -2,6 +2,11 @@
 
 All notable changes to `agents-core` are documented here.
 
+## [2.2.0] — 2026-12-12
+
+### Fixed
+- Debugging stays read-only until a repair is assigned. `coder` is the general implementer, not the only specialist with local write tools.
+
 ## [2.0.0] — 2026-12-08
 
 ### Changed

@@ -68,7 +68,7 @@ Smith: Context=pdlc-discovery (row 10). Methodology=JTBD + Lean MVP +
           admins want to make config changes without support friction";
           target segment: top-50 enterprise accounts; constraints:
           SOC2-bound, audit-log required)
-       2. research-analyst → NOTE (synthesised:
+       2. research-analyst → synthesis → orchestrator records the NOTE (summary:
           - 8 user interviews completed
           - 30% of support tickets are "config change please"
           - Competitor X has self-serve; competitor Y doesn't

@@ -17,7 +17,7 @@ ADI may reveal a fourth option they hadn't considered.
 
 ## Dispatch sequence
 
-1. **research-analyst** (Profile A) — produces NOTE with options + prior art (other teams' choices, vendor docs, benchmarks). Why first: ADI's Abduction phase needs material to abduct from.
+1. **research-analyst** (Profile C) returns options and prior art for ADI. The authorized orchestrator or artifact creator records the NOTE.
 2. **adr-architect** (Profile A) — runs `forgeplan_reason <ARTIFACT-ID>` to produce ≥3 hypotheses, picks one, drafts ADR-NNN. Why second: this is the canonical ADI workflow per CLAUDE.md Z7. For ≥3 modules, obtains suitable native C4 before finalising the body and links the producer's actual returned report.
 3. **structurizr-c4:structurizr-architect** (architecture-scoped Profile C-coder, **only if ≥3 modules and the author has not supplied suitable current native delivery**) — produces native model/layout/evidence/review/static export plus the navigation report under the [canonical contract](../../../../structurizr-c4/skills/structurizr-c4/references/forgeplan.md), not Mermaid. Pass system boundary, sources, `to-be`, L1+L2, concrete workspace directory, parent ADR ID, `report_path=docs/c4/<ADR-ID>.md` and `auto_versioning`. Reuse existing workspace IDs/view keys and serialize its writers; never create a second model for the same boundary/state. Other clients use a native worker with portable `structurizr-c4`. Why conditional: ≥3-module decisions need a checked native delivery, not a second dispatch when the author already returned one.
 4. **architect-reviewer** (Profile B) — produces EVID auditing the ADR against the parent PRD/RFC and prior ADRs. Why penultimate: catches "the new decision contradicts ADR-NNN that we forgot about".
@@ -55,7 +55,8 @@ User: "We need to pick a message queue for our payment service.
 
 Smith: Context=adr-decision (row 7). Methodology=FPF ADI + MADR + C4 (≥3 modules).
        Dispatch:
-       1. research-analyst → NOTE (Kafka pros/cons, RabbitMQ pros/cons,
+       1. research-analyst → findings → orchestrator records the NOTE
+          (Kafka pros/cons, RabbitMQ pros/cons,
           SQS pros/cons; team's existing AWS footprint; throughput
           requirements; ordering requirements; benchmark refs)
        2. adr-architect → forgeplan_reason ADR-NNN-draft → 4 hypotheses:

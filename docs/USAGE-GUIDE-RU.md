@@ -174,7 +174,7 @@ Worked example (`добавить аутентификацию` end-to-end) — 
 | Триггер | Агент | Плагин |
 |---|---|---|
 | Файлы изменены без тестов | `dev-advisor` (предлагает тесты) | dev-toolkit / fpl-skills |
-| `/sprint` детектит Deep задачу **и** установлен agents-sparc | `sparc-orchestrator` + `specification` + `pseudocode` + `architecture` + `refinement` | agents-sparc |
+| Пользователь явно запускает `/sparc` для одной фичи в существующей активной системе | `sparc-orchestrator` и последовательные фазы/независимые проверки | agents-sparc |
 | `/audit` запущен **и** frontend-файлы в changeset **и** установлен laws-of-ux | `ux-reviewer` | laws-of-ux |
 | Детектятся ключевые слова architecture/decision (например «decompose», «evaluate alternatives») | `fpf-advisor` (предлагает `/fpf`) | fpf |
 | `forgeplan new` или `forgeplan activate` запущен **и** установлен forgeplan-orchestra | `orchestra-advisor` (предлагает `/sync`) | forgeplan-orchestra |
@@ -187,7 +187,7 @@ Worked example (`добавить аутентификацию` end-to-end) — 
 > «Спавни typescript-pro для этого рефакторинга»
 > «Запусти debugger агента на этот stack trace»
 
-Подробности SPARC методологии (когда `agents-sparc` активируется внутри `/sprint`) — см. [ARCHITECTURE-RU.md § SPARC](ARCHITECTURE-RU.md#layer-4-sparc-structured-coding).
+Для SPARC явно запустите `/sparc` для одной фичи в существующей активной системе. У него три независимых гейта: S, A (включая проверку отражения Pseudocode в RFC) и R; отдельного гейта Pseudocode или Completion нет. В режиме MICRO Pseudocode пропускается. RFC должен быть активирован до реализации. На этапе R диспетчер выбирает `coder` и затем `refinement` в одном рабочем дереве либо `/tdd` вместо них, затем `tester` и `code-reviewer` проверяют R. `evidence-recorder` записывает свидетельство Completion. По умолчанию диспетчеризует основная сессия; иначе координатор передаёт handoff. Вложенная диспетчеризация требует явного ограниченного разрешения и подтверждённой поддержки хоста. `/sprint` не запускает SPARC автоматически. См. [ARCHITECTURE-RU.md § SPARC](ARCHITECTURE-RU.md#уровень-4-sparc-структурированное-кодирование).
 
 ### Как `/audit` композит агентов
 
@@ -296,7 +296,7 @@ Worked example (`добавить аутентификацию` end-to-end) — 
 | `agents-bmad` | 1 | BMAD методология — bmad-orchestrator persona-walk |
 | `agents-canvas` | 8 | CANVAS методология — дизайн-система→код (Pencil→Storybook→фреймворк); мастер canvas-coordinator + 7 ролевых агентов вкл. canvas-storybook-validator |
 
-Ставь только то что используешь. `/audit` и `/sprint` автоматически подхватывают любые установленные паки.
+Ставьте только нужные паки. `/audit` и `/sprint` могут использовать доступные агентские паки в рамках своих сценариев; установка `agents-sparc` сама по себе не запускает SPARC из `/sprint`.
 
 ---
 

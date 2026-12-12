@@ -11,6 +11,14 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 >
 > **Backfill (marketplace#250)**: entries v1.133.0 through v1.139.0 were written after the fact, each from the commit that carried its catalog bump. Where a change merged between two bumps and shipped without a version of its own, it is recorded under the release that first delivered it — the plugin cache is keyed on version, so an unbumped change reaches no user until the next bump.
 
+## [1.196.0] - 2026-12-12
+
+### Fixed
+- `fpl-skills 2.7.0` respects the phases users already authorized, tells affected owners which decisions changed, and checks existing outputs before retrying interrupted work. Smith distinguishes local file writers from read-only researchers and artifact authors.
+- `agents-sparc 1.12.0` gives each phase one dispatcher. A coordinator without nested dispatch returns the next step to the main session instead of trying to launch workers.
+- `agents-core 2.2.0` and `agents-pro 1.37.0` keep diagnostic assignments read-only even when the specialist has local write tools. No tool permissions changed.
+- `forgeplan-workflow 1.28.0` applies the same dispatch and recovery rules in `/forge-cycle`. The advisors, including `dev-toolkit 1.12.0`, point to `/sparc` for feature work rather than promising automatic execution from `/sprint`.
+
 ## [1.195.0] - 2026-12-12
 
 ### Fixed

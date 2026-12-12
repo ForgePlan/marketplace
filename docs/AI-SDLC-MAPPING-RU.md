@@ -63,24 +63,28 @@ C4 следует [единому нативному контракту пост
   /structurizr-c4:c4-build
   → нативная L1 Context + L2 Containers модель, сохранённый layout, evidence, проверенный static export
 
+  → после ревью, проверок и явного согласия основная сессия активирует PRD-NNN и проверяет статус
+
 Фаза 4 — Specification
-  /rfc create
-  → RFC-NNN с фазами реализации, API-контрактами
-  forgeplan new spec "формат magic-link токена + эндпоинты"
+  /sparc "добавить вход по magic-link в действующий SaaS по активному PRD-NNN"
+  → S: описать формат токена и эндпоинты; независимое ревью → активная SPEC
+  → P: описать алгоритм; A: создать RFC
+  → независимый рецензент проверяет RFC и учёт алгоритма → активный RFC
+  → при каждом переходе основная сессия ждёт обязательных проверок и отдельного
+    явного согласия на активацию черновика, затем проверяет активный статус
 
 Фаза 5 — Build
-  /forge-cycle "реализовать magic-link auth из RFC-NNN"
-  → wave-based исполнение; SPARC если Deep; тесты добавляются
-  → /sprint выдаёт 18 файлов изменено, 47 тестов добавлено
+  → R: при согласованном запуске и активном RFC диспетчер назначает coder и затем
+    refinement в одном рабочем дереве либо выбирает /tdd вместо них
 
 Фаза 6 — Test
+  → R независимо проверяют tester и затем code-reviewer; evidence-recorder фиксирует результат C
   /audit
   → 4 ревьюера; 2 HIGH findings → разрешены
   → forgeplan new evidence с verdict: supports, congruence_level: 3
 
 Фаза 7 — Release
   forgeplan score PRD-NNN  → R_eff = 0.85
-  forgeplan activate PRD-NNN
   gh pr create --base main
 
 Фаза 8 — Operate

@@ -204,7 +204,7 @@ Skill response shape:
 Model-theft, Training-data poisoning), ADR for mitigation decisions that change architecture.
 
 **Dispatch sequence**:
-1. `research-analyst` (Profile A) — synthesises threat landscape and prior incidents.
+1. `research-analyst` (Profile C) returns a synthesis of the threat landscape and prior incidents. An authorized orchestrator or creator records any NOTE.
 2. `security-expert` (Profile B) — STRIDE/OWASP coverage adversarial review.
 3. `injection-analyst` (Profile B) — SQL, prompt, command injection specialisation.
 4. `pii-detector` (Profile B) — PII exposure surface review.

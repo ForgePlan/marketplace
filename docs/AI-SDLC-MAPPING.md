@@ -63,24 +63,28 @@ Phase 3 — Design
   /structurizr-c4:c4-build
   → native L1 Context + L2 Containers model, saved layout, evidence, checked static export
 
+  → after required review, checks and explicit approval, main activates and verifies PRD-NNN
+
 Phase 4 — Specification
-  /rfc create
-  → RFC-NNN with implementation phases, API contracts
-  forgeplan new spec "magic-link token format + endpoints"
+  /sparc "add magic-link authentication to the existing SaaS under active PRD-NNN"
+  → S: specify token format and endpoints; independent review → active SPEC
+  → P: sketch the algorithm; A: create the RFC
+  → independent Architecture review checks the RFC and use of P → active RFC
+  → at each transition main pauses for required checks and separate explicit
+    approval to activate that draft, then confirms active status before continuing
 
 Phase 5 — Build
-  /forge-cycle "implement magic-link auth from RFC-NNN"
-  → wave-based execution; SPARC if Deep; tests added
-  → /sprint produces 18 files changed, 47 tests added
+  → R: with phase authorization and an active RFC, dispatch coder then refinement
+    in the same checkout, or choose /tdd instead
 
 Phase 6 — Test
+  → independent tester then code-reviewer check R; evidence-recorder records C
   /audit
   → 4 reviewers; 2 HIGH findings → resolved
   → forgeplan new evidence with verdict: supports, congruence_level: 3
 
 Phase 7 — Release
   forgeplan score PRD-NNN  → R_eff = 0.85
-  forgeplan activate PRD-NNN
   gh pr create --base main
 
 Phase 8 — Operate

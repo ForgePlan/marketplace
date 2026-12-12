@@ -174,7 +174,7 @@ Most agents activate based on context — you don't manually invoke them.
 | Trigger | Agent | Plugin |
 |---|---|---|
 | Files changed without tests | `dev-advisor` (suggests tests) | dev-toolkit / fpl-skills |
-| `/sprint` detects Deep task **and** agents-sparc installed | `sparc-orchestrator` + `specification` + `pseudocode` + `architecture` + `refinement` | agents-sparc |
+| User explicitly runs `/sparc` for one feature in an existing active system | `sparc-orchestrator` and sequential phase/verifier dispatches | agents-sparc |
 | `/audit` runs **and** frontend files in changeset **and** laws-of-ux installed | `ux-reviewer` | laws-of-ux |
 | Architecture/decision keywords detected (e.g. "decompose", "evaluate alternatives") | `fpf-advisor` (suggests `/fpf`) | fpf |
 | `forgeplan new` or `forgeplan activate` runs **and** forgeplan-orchestra installed | `orchestra-advisor` (suggests `/sync`) | forgeplan-orchestra |
@@ -187,7 +187,7 @@ You can also invoke a specific agent explicitly:
 > "Spawn typescript-pro for this refactoring"
 > "Run the debugger agent on this stack trace"
 
-For the SPARC methodology details (when `agents-sparc` activates inside `/sprint`), see [ARCHITECTURE.md § SPARC](ARCHITECTURE.md#layer-4-sparc-structured-coding).
+For SPARC, run `/sparc` explicitly for one feature in an existing active system. It has three independent gates: S, A (including Pseudocode absorption in the RFC), and R; there is no separate Pseudocode or Completion gate. MICRO skips Pseudocode. The RFC must be active before implementation. For R, the dispatcher chooses `coder` then `refinement` in one checkout or `/tdd` instead, then `tester` and `code-reviewer` check R. Completion evidence is recorded by `evidence-recorder`. The main session dispatches by default; otherwise the coordinator hands off. Nested dispatch requires explicit scoped authorization and confirmed host support. `/sprint` does not activate SPARC automatically. See [ARCHITECTURE.md § SPARC](ARCHITECTURE.md#layer-4-sparc-structured-coding).
 
 ### How `/audit` composes agents
 
@@ -296,7 +296,7 @@ Specialised subagents that `/audit`, `/sprint`, and other commands compose when 
 | `agents-bmad` | 1 | BMAD methodology — bmad-orchestrator persona-walk |
 | `agents-canvas` | 8 | CANVAS methodology — design-system→code (Pencil→Storybook→framework); canvas-coordinator master + 7 role agents incl. canvas-storybook-validator |
 
-Install only what you use. `/audit` and `/sprint` automatically draw from whichever packs are present.
+Install only what you use. `/audit` and `/sprint` can use available agent packs where their own workflows call for them; installing `agents-sparc` does not make `/sprint` invoke SPARC.
 
 ---
 

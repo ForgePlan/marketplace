@@ -118,7 +118,7 @@ After obtaining `RFC-NNN` and **before finalising the body**, obtain native C4 d
 
 First read any native delivery already passed by the orchestrator or ADR author. Reuse it when its boundary, `to-be` state, affected scope, source snapshot and required views match this RFC and its report resolves to current DSL, saved JSON, provenance, review record and verified native static export under the contract. A legacy diagram or report link alone is insufficient. Preserve the existing workspace and IDs/view keys; do not build a competing RFC-specific copy or dispatch a second writer for an already suitable model.
 
-Otherwise delegate rendering, passing the design and contracts you own:
+Otherwise hand the design and contracts to the designated dispatcher for rendering. Use the Claude Code example below directly only if explicitly delegated that launch and nested dispatch is confirmed in this session. Never launch a second renderer on handback.
 
 ```
 Task(
@@ -129,7 +129,7 @@ Task(
 
 Without Claude subagent support, have the orchestrator use its runtime-native worker with the portable `structurizr-c4` skill, the same inputs and architecture-scoped Profile C-coder restrictions. A skill name is not a `Task.subagent_type`, and an optional Codex TOML adapter is not automatic registration.
 
-Read the actual returned or reused report before Step 6, resolving its links relative to the report and checking scope/snapshot/coverage against the contract. Link that actual path (including any returned version suffix) and the shared workspace in the RFC using the project's artifact-link base; reuse existing artifact IDs rather than creating another graph. Route report collisions (`<<NEED_USER_INPUT>>`) or missing prerequisites through the orchestrator: no silent overwrite, Mermaid fallback or completion claim for an unverified C4 draft. Independent review remains a separate agent's job.
+Read the actual returned or reused report before Step 6, resolving its links relative to the report and checking scope/snapshot/coverage against the contract. Link that actual path (including any returned version suffix) and the shared workspace in the RFC using the project's artifact-link base; reuse existing artifact IDs rather than creating another graph. On report collision or missing input, stop and return the decision to the orchestrator using the line-start `<<NEED_USER_INPUT_BEGIN>>` / `<<NEED_USER_INPUT_END>>` block with question, why, options and `default_if_no_answer` set to stay blocked. No silent overwrite, Mermaid fallback or completion claim for an unverified C4 draft. Independent review remains a separate agent's job.
 
 
 ### Step 6 — Fill the body

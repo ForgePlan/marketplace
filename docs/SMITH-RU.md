@@ -106,9 +106,9 @@ Smith **выбирает ровно одну строку** на задачу �
 ## Как smith работает внутри
 
 1. **Intake** — читает намерение пользователя (свободный текст из `/smith-plan` или старт сессии), вызывает `forgeplan_health` + `forgeplan_session` для текущего состояния, выводит теги контекста (greenfield vs brownfield, глубина, срочность).
-2. **Route** — сравнивает intake с 14 строками `routing-map.md`. При неоднозначности диспатчит FPF ADI (`forgeplan_reason`), чтобы предъявить ≥3 кандидатских строк + рекомендацию.
+2. **Route** — сверяет запрос с 14 строками `routing-map.md`. Если выбор неоднозначен, возвращает варианты и вопрос основной сессии.
 3. **Recommend** — эмитит структурированный Plan: выбранная строка, основная + вторичная методология, последовательность диспатча (имена агентов в порядке), требования к evidence по слоям S10–S13.
-4. **Hand off** — оркестратор (сессия Claude Code, `/forge-cycle`, `/autorun` или живой человек) исполняет Plan. Smith **сам не диспатчит** агентов, если только его не попросили явно: роль Profile B-orchestrator — рекомендовать, а не мутировать state.
+4. **Передача плана** — Smith только рекомендует маршрут. Основная сессия решает, какие согласованные действия запустить.
 
 Пример выхода (сокращённо):
 
@@ -116,16 +116,16 @@ Smith **выбирает ровно одну строку** на задачу �
 Row chosen: 3 — New feature in existing service
 Primary methodology: SPARC (Specification → Pseudocode → Architecture → Refinement → Completion)
 Secondary: Hexagonal Architecture + JTBD framing
-Dispatch sequence:
-  1. brief-intake (Profile A) → Brief NOTE
-  2. specification (Profile A) → PRD
-  3. architecture (Profile A) → RFC
-  4. goal-planner (Profile A) → task DAG
-  5. coder (Profile C-coder) → source files
-  6. code-reviewer (Profile B) → EVID with >=1 finding
-  7. tester (Profile B) → tester EVID
-  8. guardian (Profile B-gate) → activation verdict
-Evidence required: PRD + ADI EVID (>=3 hypotheses) + BMAD EVID with >=1 finding + tester EVID
+План для основной сессии (по умолчанию запускает она):
+  S. specification → независимая проверка → активная спецификация
+  P. pseudocode → описание алгоритма и SHA-256 (кроме MICRO)
+  A. architecture → RFC → architect-reviewer проверяет RFC и учёт P, если P была
+     В SYSTEM также нужен system-dev. До реализации нужен активный RFC.
+  R. coder → refinement в одном рабочем дереве либо /tdd по выбору диспетчера
+     Затем независимо проверяют tester и code-reviewer в этом порядке.
+  C. evidence-recorder → свидетельство о результатах
+Только основная сессия активирует каждый черновик после проверок и отдельного
+явного согласия. Перед зависимой работой она проверяет активный статус.
 ```
 
 ---

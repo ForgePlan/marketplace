@@ -134,7 +134,7 @@ Grouped by phase of the SDLC they cover. Every methodology has a one-page card i
               the first named agent. Smith is read-mostly.
 ```
 
-**Smith never writes source files, never mutates forgeplan artifacts, and never dispatches more than one agent without explicit user confirmation.** The `disallowedTools` denylist on the smith agent enforces this (Profile B-orchestrator: denies `Write`, `Edit`, `NotebookEdit`, `forgeplan_activate`).
+**Smith recommends a plan.** It does not dispatch workers, write source files or mutate ForgePlan artifacts. The main session decides which authorized work to dispatch.
 
 ---
 

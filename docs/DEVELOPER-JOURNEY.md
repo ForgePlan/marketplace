@@ -243,12 +243,14 @@ Full guide: [SMITH.md](SMITH.md).
 /rfc create auth-strategy
 # → RFC with phases, alternatives considered
 
-/sprint implement chosen strategy
-# Detected as Deep — invokes SPARC orchestrator if agents-sparc installed:
-#   Wave 1: specification agent
-#   Wave 2: pseudocode + architecture agents (parallel)
-#   Wave 3: refinement agent (TDD)
-# Each phase gates the next.
+/sparc implement the chosen feature
+# Main session dispatches by default; coordinator hands off unless nested
+# dispatch is explicitly authorized, scoped, and host-supported.
+# Three independent gates: S reviewer; A reviewer checks RFC and P absorption;
+# R: dispatcher selects coder then refinement in one checkout or /tdd, then tester
+# and code-reviewer independently check the work. Completion evidence is
+# recorded by evidence-recorder, not a separate gate.
+# MICRO skips Pseudocode. RFC must be active before implementation.
 
 /audit
 # 4 base + security-expert (from agents-pro) + architect-review
@@ -256,7 +258,7 @@ Full guide: [SMITH.md](SMITH.md).
 
 ### Day N — depth-first defaults
 
-For Deep tasks, `/sprint` automatically goes through SPARC phases. Quality gates between phases prevent inconsistencies.
+For a single feature in an existing active system, invoke `/sparc` explicitly. It walks the five phases in order with independent gates; it is not an automatic `/sprint` behavior. MICRO may skip Pseudocode; otherwise Architecture certifies its absorption into the RFC.
 
 ---
 
@@ -344,7 +346,7 @@ Step 8: Activate        → `forgeplan activate` once R_eff > 0
 | Command | Plugin | Best for |
 |---|---|---|
 | `/forge-cycle` | forgeplan-workflow | "Run the methodology end-to-end on this one task" — single entry point, full lifecycle. |
-| `/sprint` | fpl-skills | Wave-based execution with file ownership and per-wave teammates. Use when you've already routed/shaped manually. |
+| `/sprint` | fpl-skills | Wave-based execution with file ownership and per-wave teammates. It does not automatically invoke SPARC. |
 | `/autorun` | fpl-skills | Overnight / unattended. Auto-delegates to `/forge-cycle` if `forgeplan-workflow` is installed; otherwise runs standalone. |
 | `/do` | fpl-skills | Interactive variant of `/autorun` — pauses at phase boundaries for review. |
 
@@ -385,7 +387,7 @@ You don't manually invoke most agents. They activate based on context:
 | Trigger | Agent | Plugin |
 |---|---|---|
 | Files changed without tests | `dev-advisor` (suggests tests) | dev-toolkit / fpl-skills |
-| `/sprint` detects Deep task + agents-sparc installed | `sparc-orchestrator` + 4 phase agents | agents-sparc |
+| User explicitly runs `/sparc` for one feature in an existing active system | Main session dispatches by default; coordinator hands off. Scoped nested dispatch only if authorized and host-supported. | agents-sparc |
 | CANVAS/design-system task detected + agents-canvas installed | `canvas-coordinator` | agents-canvas |
 | `/audit` runs + frontend files in changeset + laws-of-ux installed | `ux-reviewer` | laws-of-ux |
 | Architecture/decision keywords detected | `fpf-advisor` | fpf |

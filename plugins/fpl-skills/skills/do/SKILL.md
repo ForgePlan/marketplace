@@ -77,7 +77,18 @@ For implementation, include the project's applicable hard constraints (for examp
 
 ### Phase 4: EXECUTE AND HAND OFF
 
-Run only the selected steps. Pass concise, relevant summaries rather than raw tool output. At each required gate, report observed results and unresolved blockers; do not invent completions or silently skip a requirement.
+Before any redispatch after an interrupted parent run, reconcile live attempts and
+claims, the run journal, and every expected output in the authorized checkout. Verify
+current proof against the required acceptance criteria; completed and verified units
+stay closed, while an inaccessible or otherwise unknown unit stays blocked. Do not
+redispatch an author for that unit unless inspection confirms missing work or an actual
+defect requiring a repair. Redispatch only that isolated unit when the host supports
+it; never replay a whole author batch or launch a duplicate while an attempt or claim is
+live. The authorized claim owner retains, renews, releases or explicitly reassigns the
+claim. Then follow the applicable workflow's detailed recovery section; for its own
+agent-failure handling, use **Error handling → Team agent fails** below.
+
+Run only the selected steps. Give delegates only authorized outstanding work, distinguishing missing output, repairs and pending independent review. Identify results to preserve and blockers. Pass concise, relevant summaries rather than raw tool output. Report observed results at each required gate; never invent completion or skip a requirement.
 
 ---
 
@@ -184,7 +195,7 @@ Never treat approval as granted for an action that was denied. Stop the denied o
 | Capability absent | State that it is not exposed; continue only through an authorized, suitable alternative. |
 | Capability unavailable | State the observed failure; retry only if safe and permitted, otherwise escalate or report the blocked step. |
 | Operation denied | Stop that operation. Never retry through another tool, CLI, identity, MCP server, or workflow; escalate to the authorized owner. |
-| Team agent fails | Preserve the assignment and ownership. Retry only for a transient failure when permitted; do not retry denials. Otherwise verify what is safely verifiable and escalate/report incomplete work. |
+| Team agent or review dispatch fails | Reconcile attempt IDs, claims, journal and expected outputs before replacement. Wait for live attempts and block unknowns, including failed inspections. Preserve verified and integrated work; independently verify unverified outputs. Resume only isolated outstanding units or reassign just those units. Retry authors only for confirmed gaps or repairs; recheck defects independently. Replace a missing reviewer, not the author. Report completed, unverified, missing, unknown and blocked work separately. Keep ownership intact and do not claim whole-run success while required work remains. |
 | Research yields no evidence | Report the scope actually checked and the result; widen only if needed and authorized. |
 | Draft rejected | Apply the requested feedback within the authorized scope. |
 | Verification fails | Report the exact failure; fix only when assigned and authorized, then rerun the relevant check. |
@@ -308,7 +319,12 @@ Use `/do` when interactive checkpoints are useful or required. Use `/autorun` on
 
 ### Want this orchestrated for you?
 
-If `forgeplan-workflow` is installed, `/do` already delegates to `/forge-cycle`. If not, install it:
+When `forgeplan-workflow` is installed, `/do` may delegate to `/forge-cycle` only
+when it is suitable for the requested lifecycle and can honor every applicable approval
+pause. Otherwise delegate only the bounded steps that can stop at the required gate.
+Installation alone does not make delegation automatic. If it is not installed, tell the
+user that `/forge-cycle` is unavailable; do not make installation a prerequisite for
+using `/do`.
 
 ```
 /plugin install forgeplan-workflow@ForgePlan-marketplace

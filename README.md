@@ -51,7 +51,7 @@ The `/plugin` commands belong to Claude Code; `omp plugin` commands belong to th
 | 👋 [Onboarding](docs/ONBOARDING.md) | **Read this first** — pocket guide, friendly tone, get from zero to autonomous agent dispatch in 30-60 min. Hindsight setup + command cookbook + when-you're-needed matrix |
 | 🚧 [Brownfield guide](docs/BROWNFIELD-GUIDE.md) | Companion to Onboarding — existing codebases, Discover Agent, Strangler Fig + DDD + ACL with concrete examples |
 | 🚀 [Developer Journey](docs/DEVELOPER-JOURNEY.md) | Longer 30-min walkthrough from zero to your first shipped feature, with 4 persona Day 0 walkthroughs |
-| 🧭 [Smith — master orchestrator](docs/SMITH.md) | Routing map: 14 routing rows × 33 methodologies. When and how to dispatch `/smith` as the BMAD-style master that picks the right workflow for the task |
+| 🧭 [Smith — master orchestrator](docs/SMITH.md) | Routing map for 14 contexts. When and how to use `/smith` to get a workflow recommendation |
 | 📋 [Playbook](docs/PLAYBOOK.md) | Use-case matrix: which command for which scenario (empty project, brownfield, night-run, …) |
 | 📖 [Usage Guide](docs/USAGE-GUIDE.md) | Reference manual: 18 commands, hooks, agent activation rules, troubleshooting |
 | 🏛 [Architecture](docs/ARCHITECTURE.md) | 4-layer mental model — Orchestra (where) · Forgeplan (what) · FPF (how to think) · SPARC (how to code) |
@@ -153,15 +153,15 @@ Full **route → shape → build → audit → activate** loop in one install. I
 ### Smith — master orchestrator
 
 > [!TIP]
-> **The BMAD Master of the ForgePlan ecosystem.** Routes 14 routing rows (greenfield, brownfield, audit, sprint, refactor, supersede, …) to the right methodology + dispatch sequence. Use `/smith` when you know what you want but don't know which command to run.
+> **The BMAD Master of the ForgePlan ecosystem.** Recommends a methodology and dispatch sequence for 14 contexts (greenfield, brownfield, audit, sprint, refactor, supersede, …). Use `/smith` when you know what you want but don't know which command to run.
 
-Smith is a Profile B-orchestrator agent paired with four skills. It reads the task, picks a methodology from a 27-entry routing map (BMAD, OpenSpec, FPF ADI, C4, SPARC, …), and dispatches the correct skill chain. Treat it as the front door for any non-trivial task in this marketplace.
+Smith is a Profile B-orchestrator agent paired with four skills. It reads the task and recommends a methodology from the routing map for 14 contexts, plus a dispatch sequence. It does not dispatch or execute that sequence; the main session decides what to run. Treat it as the front door for any non-trivial task in this marketplace.
 
 | Component | Where |
 |---|---|
 | `smith` agent | `plugins/agents-pro/agents/smith.md` |
 | `/smith` skills (×4) | `plugins/fpl-skills/skills/smith*/` |
-| Routing map (14 routing rows × 33 methodologies) | `plugins/fpl-skills/skills/smith/routing-map.md` |
+| Routing map (14 contexts) | `plugins/fpl-skills/skills/smith/routing-map.md` |
 
 Full guide: [`docs/SMITH.md`](docs/SMITH.md).
 

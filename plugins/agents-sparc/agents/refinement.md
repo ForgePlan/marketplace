@@ -142,14 +142,13 @@ Refinement is iterative. Each cycle should improve quality, performance, and mai
 ## Note: enforced-TDD delegation
 
 The loop above is the standard SPARC path. For **enforced TDD** (RFC-012 / ADR-010),
-the SPARC master dispatches `agents-tdd:tdd-orchestrator` **instead of** this agent.
+the designated dispatcher uses `/tdd` **instead of** this agent.
 The TDD master binds RED, independent certification, and GREEN to one checkout.
 Do not implement that sequence yourself or edit frozen tests during follow-on refactoring.
 
 ## Constraint model (marketplace#236)
 
-This agent is constrained by its `tools:` **allowlist**, not a denylist: the list omits every
-`forgeplan_*` tool, so graph mutation is impossible by construction — a stronger guarantee than the
-denylist packs carry, recorded here so "no denylist" is not read as "unconstrained" (EVID-231).
-It works on LOCAL FILES only; artifact lifecycle belongs to the forgeplan-aware SPARC agents
-(`specification`, `architecture`) and the orchestrator.
+Profile C-coder, scoped to assigned source and tests after the Architecture RFC
+is active. Do not mutate ForgePlan artifacts or use the shell to bypass these
+limits. The `tools:` allowlist omits ForgePlan tools; hosts may enforce it
+differently. Return the diff and checks for independent verification.

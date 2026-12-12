@@ -56,32 +56,17 @@ Below, in detail about each entity and how they connect into one process.
 
 ## 2. Five canonical agent roles
 
-Every agent in the system belongs to one of five roles. The role defines **what an agent is allowed and what is forbidden** at the tool level - through a denylist in its frontmatter (`disallowedTools`). This is the most reliable protection: even if an agent mistakenly wants to do something outside its role, the tool physically will not be invoked.
+A profile describes the permitted work. Compare the assignment with the agent's `tools` allowlist or `disallowedTools` denylist and the host's actual enforcement. A local write tool does not authorize edits on a read-only assignment. If a required restriction cannot be enforced, stop that assignment.
 
 ### Summary table - CRUD-R-A matrix
 
-```
-+--------------+-------------------------+----------------------------+-----------------------------+
-| Role         | What it does            | What is forbidden          | Typical output              |
-+--------------+-------------------------+----------------------------+-----------------------------+
-| Profile A    | Creates new artifacts   | Write, Edit, NotebookEdit, | Artifact in draft status    |
-| Creator      | through MCP             | forgeplan_activate         | (PRD, RFC, ADR, NOTE...)    |
-+--------------+-------------------------+----------------------------+-----------------------------+
-| Profile B    | Adversarially reviews   | All artifact mutations,    | EVID with verdict           |
-| Reviewer     | an existing artifact    | activate, reason, claims,  | PASS / CONCERNS / BLOCKER   |
-|              |                         | memory_retain              | + ## Findings (>=1 finding) |
-+--------------+-------------------------+----------------------------+-----------------------------+
-| Profile C    | Researches and gathers  | ALL mutations (Write, Edit | Structured synthesis to     |
-| Read-only    | context                 | Bash, forgeplan_*)         | the orchestrator (no files) |
-+--------------+-------------------------+----------------------------+-----------------------------+
-| Profile      | Writes source code      | All forgeplan mutations    | Changes in files            |
-| C-coder      |                         | (new, update, link, ...)   | + git commit in the         |
-|              |                         |                            |   worktree                  |
-+--------------+-------------------------+----------------------------+-----------------------------+
-| Profile D    | Fixes an existing       | forgeplan_new, Write,      | Updated artifact            |
-| Maintainer   | artifact in-place       | Edit, activate, reason     | (same ID, modified body)    |
-+--------------+-------------------------+----------------------------+-----------------------------+
-```
+| Profile | Assignment | Boundary | Output |
+|---|---|---|---|
+| A | Create artifacts | No direct file edits or activation | Draft |
+| B | Independent review | Record assigned evidence, never rewrite or activate the target | Verdict and evidence |
+| C | Research | No writes | Synthesis for the orchestrator |
+| C-coder | Assigned local work | No ForgePlan mutations; respect read-only assignments | Findings, notes or scoped edits |
+| D | Maintain existing artifacts | No creation or activation | Updated artifact with the same ID |
 
 Now, each role in detail.
 
@@ -181,20 +166,13 @@ Also a sub-profile of Profile B, but with a special role. Does not look for new 
 - May use `WebFetch`, `WebSearch`, `Read`, `Grep`, MCP reads
 - Returns a structured synthesis - the orchestrator decides what to do with it
 
-### 2.6 Profile C-coder - the only one with the right to write code
+### 2.6 Profile C-coder - source implementation
 
-**The most important role from the discipline standpoint** - this is the only agent in the whole ecosystem allowed to `Write`, `Edit`, `Bash` on source files.
+Profile C-coder describes the source-writing role. The general-purpose `coder` is its source writer; `coder-tdd` and `canvas-coder` are specialized implementations. These agents have their own configured tool restrictions, including denial of ForgePlan mutations.
 
-**Who belongs**: only `agents-core:coder`.
+Some local specialists and SPARC phase agents also have source-file tools in their allowlists. That does not make them general-purpose coders or expand their task scope. A read-only assignment remains read-only; tool availability differs by agent and host, and assignment instructions do not technically remove tools on every host. SPARC `pseudocode` produces algorithm notes only and does not change source. A NOTE, if needed, is created by an authorized artifact creator.
 
-**What characterizes it**:
-- Denylist forbids ALL forgeplan mutations (`new`, `update`, `link`, `activate`, ...)
-- Receives an already-activated RFC via MCP as input
-- Uses the checkout assigned by the orchestrator. Concurrent code writers need separate verified worktrees; enforced TDD uses one checkout across phases. The orchestrator owns the RFC claim.
-- Limit: `maxTurns: 50`
-- When finished, writes "ALL CHECKS PASS" and **hands control back to the orchestrator**, which then dispatches a Profile B reviewer
-
-**Why exactly one**: the split between "who writes the artifact" and "who writes the code" guarantees that code does not outpace documentation. The PRD author physically cannot silently write code that is not described in the PRD. The coder physically cannot silently create an ADR.
+The orchestrator assigns work and provides the appropriate checkout. Concurrent source writers need separate verified worktrees; enforced TDD phases use the same checkout. The RFC claim remains with the authorized orchestrator.
 
 ### 2.7 Profile D - Maintainer
 
@@ -359,15 +337,15 @@ Four lines, but these are exactly what saves you from scope creep.
 |                        -> refactor                                     |
 |        |                                                               |
 |        v                                                               |
-|   C - Completion       Polish: error handling, edge cases,             |
-|                        performance tuning                              |
+|   C - Completion       Evidence recorder captures final evidence;      |
+|                        no implementation or deployment                 |
 |                                                                        |
 +------------------------------------------------------------------------+
 ```
 
-Phase S (requirements refinement) - the `specification` agent (Profile A, also produces PRDs). Phase P (pseudocode + Big-O) - a separate sub-agent `pseudocode` (not forgeplan-aware). Phase A (modules, contracts) - the `architecture` agent (Profile A), outputting an RFC. The last two (R+C) are done by `coder` (Profile C-coder; optionally sub-agent `refinement`) - outputting code.
+`specification` defines requirements. `pseudocode` produces algorithm notes only. `architecture` designs the RFC; an independent reviewer checks the RFC and how it incorporates those notes. Once the RFC is active, `coder` implements the change and `refinement` builds on that diff, or the dispatcher uses enforced `/tdd` instead. `tester` runs the tests before `code-reviewer` reviews the diff. At Completion, `evidence-recorder` records the results without implementing or deploying changes.
 
-**Between phases** - mandatory quality gates. After each phase, a Profile B reviewer checks the result.
+Independent review gates apply at Specification, Architecture and Refinement. Architecture includes the Pseudocode check when that phase ran.
 
 ### 3.4 RIPER-5 - five phases for a production bug
 
@@ -379,10 +357,9 @@ Phase S (requirements refinement) - the `specification` agent (Profile A, also p
 +----------------------------------------------------------------------+
 |  R - Research        Gather facts. Logs, stack traces, recent        |
 |                      commits, reproducibility.                       |
-|                      Agents `debugger` and `error-detective`         |
-|                      (Profile C, read-only) gather facts ->          |
-|                      `research-analyst` (Profile A) formalizes the   |
-|                      RIPER Research mode via 5 Whys.                 |
+|                      Assign read-only diagnosis to `debugger` and    |
+|                      `error-detective`. `research-analyst` (C)       |
+|                      returns the 5 Whys analysis without writes.     |
 |        |                                                             |
 |        v                                                             |
 |  I - Innovate        At least 3 root-cause hypotheses via 5 Whys.    |
@@ -647,111 +624,40 @@ Per-kind flow in detail follows in the next sections.
 
 ### 4.3 From PRD to RFC (SPARC methodology, phases S+P+A)
 
-**Input**: active PRD.
+Start with an active PRD for one feature. The main session dispatches each phase and check once per attempt. A coordinator returns the next handoff unless explicitly assigned that dispatch on a host that supports it.
+
+1. **S:** `specification` prepares the requirements. An independent `architect-reviewer` or `artifact-reviewer` checks them. Require an active, reviewed specification before continuing.
+2. **P:** `pseudocode` returns algorithm notes and their SHA-256, not code. MICRO skips P. There is no separate P gate.
+3. **A:** `architecture` writes the RFC. When P ran, both the architect and the independent `architect-reviewer` verify the complete notes against the digest. The reviewer checks RFC fitness and whether it incorporates the notes. SYSTEM also requires `system-dev`.
+
+At each transition, only the main session activates drafts after the target's required checks, independent PASS and separate explicit activation approval. Confirm active status before dependent work. A review verdict does not authorize activation; activation does not authorize another phase.
+
+### 4.4 From active RFC through implementation and Completion (SPARC phases R+C)
+
+**Input**: an active RFC. Phase P has already been certified during Architecture; implementation does not start before RFC activation.
 
 **What happens**:
 
 ```
-+------------------------------------------------------+
-| Orchestrator:                                        |
-|   If one PRD -> one RFC -> dispatch `architecture`   |
-|   If decomposition needed -> dispatch `goal-planner` |
-|   (lays PRD into a DAG of N RFCs via GOAP)           |
-+------------------------------------------------------+
-                          |
-                          v
-+------------------------------------------------------+
-| architecture agent walks SPARC first three phases:   |
-|                                                      |
-|  --- S - Specification ----------------------------  |
-|  Additional refinement of requirements from PRD      |
-|                                                      |
-|  --- P - Pseudocode -------------------------------  |
-|  Algorithm sketches + Big-O analysis                 |
-|  (usually done by sub-agent agents-sparc:pseudocode) |
-|                                                      |
-|  --- A - Architecture -----------------------------  |
-|  Modules, contracts, data flow, signatures           |
-|                                                      |
-| FPF ADI is mandatory - at least 3 architectural opts |
-| Creates RFC draft via forgeplan_new                  |
-| Links to PRD with `based_on` relation                |
-+------------------------------------------------------+
-                          |
-                          v
-                  RFC draft
-                          |
-                          v
-+------------------------------------------------------+
-| Adversarial review (Profile B):                      |
-|   - architect-reviewer - RFC vs PRD compliance       |
-|   - system-dev         - system view, blast radius   |
-|                          over 6+ months              |
-|                                                      |
-| Each creates an EVID with findings                   |
-+------------------------------------------------------+
-                          |
-                          v
-          Feedback loop -> Guardian -> activation
+Active RFC
+   |
+   v
+R - Refinement: `coder` then `refinement`, or enforced `/tdd`
+   |
+   v
+`tester` runs the tests
+   |
+   v
+`code-reviewer` independently reviews the source change
+   |
+   v
+C - Completion: `evidence-recorder` records final evidence
 ```
 
-**Result**: an active RFC, ready for implementation in code.
+Phase C records evidence; it does not implement, activate, merge, commit, or deploy.
 
-### 4.4 From RFC to code (SPARC methodology, phases R+C)
+**Hard rule**: the general-purpose `coder` writes source for assigned implementation work. Specialist agents use only their configured tools and task scope; assignment instructions do not technically remove tools on every host. Source implementation does not grant ForgePlan mutation rights.
 
-**Input**: active RFC.
-
-**What happens**:
-
-```
-+------------------------------------------------------+
-| Orchestrator: dispatches `coder` (Profile C-coder)   |
-|                                                      |
-| Creates an isolated git worktree                     |
-| Passes: RFC ID + list of affected files              |
-+------------------------------------------------------+
-                          |
-                          v
-+------------------------------------------------------+
-| coder in its worktree:                               |
-|                                                      |
-|  --- R - Refinement (TDD red-green-refactor) -----   |
-|  1. Writes a failing test                            |
-|  2. Minimal implementation to make it pass           |
-|  3. Refactor for clarity                             |
-|  Repeats the cycle for each acceptance criterion     |
-|                                                      |
-|  --- C - Completion -------------------------------  |
-|  Error handling, edge cases, performance             |
-|  tuning                                              |
-|                                                      |
-| At the end: "ALL CHECKS PASS" + returns to orch.     |
-+------------------------------------------------------+
-                          |
-                          v
-                  Code in the worktree
-                          |
-                          v
-+------------------------------------------------------+
-| Adversarial review - three reviewers in parallel:    |
-|   - code-reviewer    - bugs, style, duplication      |
-|   - security-expert  - STRIDE/OWASP/CWE              |
-|   - tester           - run tests, coverage           |
-|                        delta                         |
-|                                                      |
-| Three separate EVIDs                                 |
-+------------------------------------------------------+
-                          |
-                          v
-              Feedback loop -> Guardian
-                          |
-                          v
-              PASS -> worktree merge -> commit -> PR
-```
-
-**Hard rule**: only `coder` has the right to write code. If the orchestrator itself edits source via `Write`, this is a **CRUD-R-A discipline violation** (see section 9).
-
-> In the canonical /forge-cycle path the R+C cycle is led by coder; in SPARC-orchestrated runs phase R may be taken by the sub-agent `agents-sparc:refinement`.
 
 ### 4.5 Architectural decision -> ADR (FPF ADI + MADR 3.0)
 
@@ -838,12 +744,12 @@ The architecture-scoped producer returns the actual report path; Profile A links
                           v
 +------------------------------------------------------+
 | R - Research                                         |
-| Dispatch `debugger` (Profile C, first - confirms     |
-| reproducibility) -> `error-detective` (Profile C -   |
-| log/metric/deploy correlation) -> `research-analyst` |
-| (Profile A - 5 Whys from symptom to root cause; this |
-| is the formalized RIPER-5 Research mode).            |
-| Each creates a NOTE.                                 |
+| `debugger` checks reproduction; `error-detective`     |
+| correlates logs and deployments. Both work read-only. |
+| `research-analyst` (C) returns a 5 Whys analysis.     |
+| Main or an authorized creator records the required   |
+| Research NOTE. Independent review pins its body hash  |
+| in EVID. Recheck before Plan; stale pins block Plan.  |
 +------------------------------------------------------+
                           |
                           v
@@ -1574,7 +1480,7 @@ When it is unclear which methodology to start with - `/smith`. This is the maste
 
 3. **smith does not write code, does not activate artifacts**. Only returns a plan - the orchestrator decides what to do.
 
-4. **smith dispatches nothing itself**. It writes "dispatch X" and returns the plan - dispatch happens in the main session after smith returns.
+4. **smith recommends; it does not dispatch or execute**. It returns "dispatch X" in its plan; the main session decides whether and how to carry it out.
 
 ### When to invoke `/smith`
 
@@ -1650,7 +1556,7 @@ Markdown plan with **8 mandatory sections**:
 - **Profile B-orchestrator - Strategic planner** (smith) - plans, does not execute.
 - **Profile B-gate - Final gate** (guardian) - final verdict.
 - **Profile C - Read-only** - gathers context without persistence.
-- **Profile C-coder** - the only one with the right to write code.
+- **Profile C-coder** - source-writing role; its configured tools and restrictions are agent- and host-specific. Assignment scope does not technically revoke tools.
 - **Profile D - Maintainer** - edits existing artifacts in-place.
 
 ### Other
@@ -1710,7 +1616,8 @@ Markdown plan with **8 mandatory sections**:
                             +-----------+----------+
                                         |
                                         v
-                       SPARC S+P+A: architecture / goal-planner (A)
+                  S: specification -> independent review -> active SPEC
+                  P: pseudocode unless MICRO -> A: architecture
                                         |
                                         v
                             +----------------------+
@@ -1727,11 +1634,12 @@ Markdown plan with **8 mandatory sections**:
                                         |
                                         v
                             +----------------------+
-                            | RFC (active)         |
+                            | Main: consent, then  |
+                            | activate & verify RFC|
                             +-----------+----------+
                                         |
                                         v
-                       SPARC R+C: coder (C-coder) in the worktree
+                       SPARC R: coder then refinement, or /tdd
                                         |
                                         v
                             +----------------------+
@@ -1739,7 +1647,10 @@ Markdown plan with **8 mandatory sections**:
                             +-----------+----------+
                                         |
                                         v
-                  code-reviewer + security-expert + tester (B)
+                  tester then code-reviewer + security-expert (B)
+                                        |
+                                        v
+                       SPARC C: evidence-recorder
                                         |
                                         v
                             +----------------------+

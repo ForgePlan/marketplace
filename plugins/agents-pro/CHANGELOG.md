@@ -2,6 +2,11 @@
 
 All notable changes to `agents-pro` are documented here.
 
+## [1.37.0] — 2026-12-12
+
+### Fixed
+- Smith points to the SPARC execution contract. Domain, analysis and platform specialists distinguish read-only investigation from assigned local edits and leave ForgePlan writes to authorized roles.
+
 ## [1.33.0] — 2026-12-08
 
 ### Fixed

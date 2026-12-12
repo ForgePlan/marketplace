@@ -134,7 +134,7 @@ Install the canonical baseline via `/plugin install` in a Claude Code session:
 - [ ] `/plugin install forgeplan-workflow@ForgePlan-marketplace` — `/forge-cycle`, `/forge-audit`, guardian agent
 - [ ] `/plugin install agents-core@ForgePlan-marketplace` — coder, code-reviewer, tester, planner, debugger
 - [ ] `/plugin install agents-pro@ForgePlan-marketplace` — smith, adr-architect, architect-reviewer, guardian, security-expert, brief-intake, evidence-recorder, …
-- [ ] `/plugin install agents-sparc@ForgePlan-marketplace` — specification, architecture, pseudocode, refinement, sparc-orchestrator (SPARC Profile A phase agents; smith dispatches `agents-sparc:specification` for the first PRD)
+- `/plugin install agents-sparc@ForgePlan-marketplace` — the main session calls `specification` directly for the first PRD. `specification` and `architecture` are Profile A; `pseudocode` and `refinement` have scoped C-coder capabilities.
 
 Optional (install on demand):
 

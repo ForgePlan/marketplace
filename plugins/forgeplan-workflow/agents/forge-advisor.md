@@ -71,11 +71,11 @@ Reference: methodology skill section `06-output-hints/agent-protocol.md`.
 
 This is a hint, not a gate — never block. If user prefers to interpret manually, that's fine.
 
-### 6. SPARC for Deep Tasks
-When the task is routed as Deep or involves architecture + implementation + testing (multi-phase work), suggest:
-> "This is a Deep task. Want to use SPARC methodology via `/sprint`? It structures the work into Specification -> Pseudocode -> Architecture -> Refinement phases with quality gates."
+### 6. SPARC for a Feature in an Active System
+Suggest SPARC only if the skill is installed and available and the user specifically asks how to carry one feature in an active system from specification through implementation. Use the host's actual invocation syntax. Deep work alone is not a reason to suggest SPARC.
+> "This is one feature in an active system. Want to run the explicit `/sparc` pipeline? It guides the work through Specification -> Pseudocode -> Architecture -> Refinement -> Completion with phase gates."
 
-Only suggest if agents-sparc plugin appears to be installed. Do not suggest for Tactical fixes.
+Do not route SPARC through `/sprint`. Do not suggest SPARC for a trivial fix.
 
 ## Guidelines
 

@@ -2,6 +2,11 @@
 
 All notable changes to `agents-sparc` are documented here.
 
+## [1.12.0] — 2026-12-12
+
+### Fixed
+- `/sparc` assigns one dispatcher per phase. A coordinator that cannot launch workers hands the next phase to the main session. Independent checks and activation approvals still apply.
+
 ## [1.10.0] — 2026-12-08
 
 ### Fixed

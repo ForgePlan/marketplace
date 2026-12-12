@@ -69,25 +69,16 @@ If `IMPLEMENTATION-PLAN.md` is missing — tell the user, suggest:
 
 ### Step 0: Validate Input
 
-```bash
-# verify the directory and required files exist
-ls "$ARGUMENTS/"
-test -f "$ARGUMENTS/IMPLEMENTATION-PLAN.md" || echo "missing"
-test -f "$ARGUMENTS/00-SUMMARY.md" || test -f "$ARGUMENTS/SUMMARY.md" || echo "missing"
-```
-
-If `$ARGUMENTS` is not provided — show the available research directories:
-
-```bash
-find . -maxdepth 4 -name "IMPLEMENTATION-PLAN.md" -path "*/research/*" 2>/dev/null
-ls research/reports/ 2>/dev/null
-```
+Resolve the plan directory from the request or the authorized handoff. If unclear,
+show the available research directories and ask which plan to use. Check that the
+plan and a summary are readable. Distinguish an absent file from an inaccessible
+directory or failed inspection; report the latter and stop, don't restart research.
 
 ### Step 1: Read the Plan
 
 ```
 Read("$ARGUMENTS/IMPLEMENTATION-PLAN.md")
-Read("$ARGUMENTS/00-SUMMARY.md")
+Read("$ARGUMENTS/00-SUMMARY.md")  # or the resolved SUMMARY.md
 Read("$ARGUMENTS/CONTINUATION-PROMPT.md")  # if present
 ```
 
@@ -98,36 +89,32 @@ Extract:
 - **File ownership map** — each agent has its own files.
 - **Acceptance criteria** — how we'll know a phase is done.
 
-### Step 2: Present to the User
+### Step 2: Resolve Phase Selection
 
-```markdown
-## Build Plan from: {research-dir}
+First resolve the selected phases, order, scope and permission from the current request
+and still-valid earlier instructions. Do not present a choice menu when these are clear.
+An explicit execution request for a stated scope authorizes that work; “all” means all
+phases in this plan, while a numbered subset means only those phases. Use the requested
+order. If execution is authorized but order is unspecified, proceed sequentially when
+that is sufficient; parallelism is optional, not a reason to pause.
+If a prerequisite is outside the selection and incomplete, block its dependents.
+Ask about that prerequisite only; do not silently add it or skip it.
 
-### Available Phases
+If selection, scope or permission is genuinely missing or ambiguous, present the plan's
+available phases and ask one focused question. A planning or recommendation request is
+not execution authorization. Silence, a recommendation or elapsed time never grants
+permission. A prior decision remains effective on resumption and is carried into later
+handoffs; later prompts do not replace it unless they explicitly change it. If the user
+revokes authorization, stop the affected work; do not ask them to approve it again.
+Ask only about a material scope or risk change that still needs a decision. Continue to
+apply required authorization for destructive actions, paid services and deployment.
 
-| Phase | Name | Priority | Effort | Dependencies |
-|---|---|---|---|---|
-| 1 | {from PLAN} | P0 | 2 weeks | None |
-| 2 | {from PLAN} | P0 | 3 weeks | None |
-| 3 | ... | P1 | ... | Phase 2 |
-
-### Team Composition
-
-| Role | subagent_type | Phases |
-|---|---|---|
-| backend-dev | general-purpose | 1, 2 |
-| frontend-dev | general-purpose / nextjs-developer | 1, 3 |
-| test-writer | general-purpose | All |
-
-### Which phases do we build?
-
-- "all" — all sequentially
-- "1,2" — specific ones
-- "parallel 1,2" — in parallel (if no deps)
-- "1" — only one
-```
-
-**Wait for the user's choice.**
+When needed, ask only for the missing decision. If the phase selection is already
+clear and only order is unspecified, proceed sequentially when sufficient; parallelism
+is optional. For example:
+- “Execute all phases” → execute the plan sequentially unless another order is specified.
+- “Execute phases 1 and 2 sequentially” → execute only phases 1 and 2.
+- “Help me decide which phases” → recommend a selection and explain dependencies; stop at planning.
 
 ### Step 3: Prepare Context
 
@@ -144,10 +131,18 @@ Combine with:
 - The matching stage from `CONTINUATION-PROMPT.md` (if present).
 - Deep domain reports (e.g. `02-architecture.md`, `04-api-design.md`).
 
-### Step 4: Spawn the Implementation Team
+### Step 4: Coordinate Implementation
 
-`TeamCreate(team_name="build-{topic}")`. Structure — as in
-[`team`](../team/SKILL.md).
+On re-entry, **before allocating work**, reconcile the interrupted run as in Step 5.
+Derive a remaining-work list from the approved plan. Exclude verified units and
+live attempts, block unknowns, and route review-only work to independent reviewers.
+If no author work remains, skip writer setup and dispatch.
+
+Use the coordination approach from [`team`](../team/SKILL.md). Create a team when
+parallel coordination is useful or explicitly requested; for serial work, assign one
+authorized worker as the sole writer and integration owner. Use `TeamCreate` only when
+available and appropriate to the host; follow the team skill's supported fallback
+when it is unavailable.
 
 #### Allocation
 
@@ -166,6 +161,8 @@ Reports distinguish concise excerpts from full records, name omitted scope, and 
 
 ```
 You are {role} implementing Phase {N} of "{topic}".
+Authorized scope: {selected phases, order, assigned slice, limits and pending approvals}.
+Current decisions: {applicable constraints and exceptions, what they replace, unresolved conflicts}.
 
 ## Required Reading (in this order)
 
@@ -176,7 +173,8 @@ You are {role} implementing Phase {N} of "{topic}".
 
 ## Your Tasks (from PLAN, Phase {N})
 
-{paste task table from IMPLEMENTATION-PLAN}
+{only assigned outstanding tasks or confirmed repairs; prior outputs to preserve}
+The full plan is context, not permission to redo finished work.
 
 ## Acceptance Criteria
 
@@ -188,6 +186,9 @@ Follow CLAUDE.md. Plus, specifically:
 - {rule 1 — extracted from PLAN or CLAUDE.md}
 - {rule 2}
 - {rule 3}
+
+Carry this scope into handoffs. Stop affected work on revocation. Report material
+changes in scope or risk to the parent before proceeding.
 
 ## Your Files (strict ownership)
 
@@ -216,7 +217,7 @@ Report back with:
 - Tests added (count, what they cover)
 - Verification results (typecheck/tests/build)
 - Any blockers or discovered tech debt
-- Updated TODO entries (mark [x] for done, add [ ] for gaps)
+- Proposed progress updates and unresolved gaps for the parent
 ```
 
 #### Bake project red lines into the prompt (marketplace#169)
@@ -229,17 +230,42 @@ constraint text at spawn time can catch a spec-vs-constraint violation
 **before writing code** (e.g. the plan calls for a server endpoint the
 project's read-only-proxy rule forbids) instead of after a failed build.
 Pull the constraints from `CLAUDE.md` / `AGENTS.md` "Hard rules" / "Red
-lines" sections if present; ask the user once if none are recorded.
+lines" sections if present. Ask only if a material constraint remains unclear.
 
 ### Step 5: Monitor & Coordinate
 
 - Track task completion (TaskList).
-- When backend-dev finishes stores → unblock frontend-dev for hooks.
-- When test-writer needs types → wait for backend.
-- Handle blockers, replan tasks if needed.
-**Teammate crashes or times out:** do not ship unverified. Read the actual diff in the authorized checkout and independently rerun affected checks; record which check ran and its result. The authorized outer orchestrator owns the implementation parent claim, while each role-specific claim stays with its authorized owner. On crash, that claim owner retains/renews or explicitly reassigns it; the next role waits until the current owner releases before claiming the same artifact. Never release or sweep another role's claim. Keep approvals, retries and blockers in the consolidated report; deduplicate findings without dropping their supporting evidence or status.
+- When backend-dev finishes stores, unblock frontend-dev only after the producer's
+  changes are integrated and the required checks pass on the integrated revision.
+- If tests depend on backend types, wait for the same integration and checks.
+- Handle blockers, replan tasks if needed. When a shared interface, acceptance
+  criterion or exception changes, name the decision it supersedes and send the same
+  authoritative delta to every affected owner; carry current decisions and unresolved
+  conflicts through reassignment and handoff. State what stage a blocker affects:
+  implementation, verification, admission or release. A missing runtime input may
+  block admission while implementation proceeds against a defined interface; an
+  undefined interface or real safety dependency blocks the affected implementation.
+  Pause only dependent work and let unrelated ready work continue.
 
-**Before Step 6:** the designated integration owner merges/applies every completed writer's changes into the assigned integration checkout and records the integrated revision. Step 6 checks run against that checkout and revision. If integration or a required check fails, keep dependent phases blocked; an evidence report or evidence-operation failure cannot mark them ready.
+**Recovery after parent interruption, worker crash or timeout:** before dispatch,
+reconcile live attempts and claims, available journal and stage results, and each
+expected output in the authorized checkout against current acceptance criteria.
+Do not duplicate live work. Preserve already integrated changes; check what still
+needs applying rather than replaying a patch.
+
+- Keep verified outputs. Verify unverified ones; repair and recheck actual defects.
+- Retry authors only for confirmed missing work or assigned repairs. A failed inspection
+  means unknown, not missing. Block that unit until a reliable inspection succeeds.
+- Resume only if the host can isolate outstanding units; otherwise reassign just those
+  units. A failed reviewer needs an independent review, not another author run.
+
+Inspect the actual diff independently and rerun affected checks. Only the claim owner
+may retain, renew, release or explicitly reassign its claim. Wait for release before
+another role claims the same artifact. Report completed, unverified, missing, unknown
+and blocked work separately, including approvals, retries and check results. Do not
+declare completion while any required work or review remains.
+
+**Before Step 6:** the designated integration owner integrates outstanding changes exactly once in the assigned checkout and records the integrated revision. Step 6 checks run against that checkout and revision. If integration or a required check fails, keep dependent phases blocked; an evidence report or evidence-operation failure cannot mark them ready.
 
 ### Step 6: Verify
 
@@ -275,28 +301,18 @@ Enumerate distinct touched artifacts from the implementation plan, teammate repo
 If a partial outcome is authorized for recording, state failures and limitations explicitly. A red build is not complete.
 ### Step 8: Update Docs
 
-1. **TODO files** — `[x]` for completed, `[ ]` for gaps.
-2. **KNOWN-ISSUES.md** — if bugs were discovered along the way.
-3. **RFC** (if present) — `Implementation Log` + `Sprint Insights`. See
-   [`rfc`](../rfc/SKILL.md).
-4. **Memory** (if available):
-
-   ```
-   memory_retain("# Build: {topic} — Phase {N} Complete (YYYY-MM-DD)
-   Implemented: {list}
-   Tests: {count} passing
-   Gaps remaining: {list}
-   Key decisions: {ADRs from research}")
-   ```
+Report completed work and gaps. Update project TODOs, known issues or an RFC
+implementation log only within the assigned scope and through an authorized owner.
+Use the project's memory policy and opt-in; tool availability is not consent.
 
 #### Spec ↔ as-built reconciliation (marketplace#169)
 
 If the parent PRD/RFC mandated something a project red line forbade — and
 the team correctly omitted it (per the prompt-baked rule above) — the job
-is not done by omission alone. Before the parent artifact is activated
-(Step 7's activation prompt), append an "As-Built Reconciliation" section
-to its body marking the forbidden mandate superseded-by-build, with the
-reason. An artifact whose invariants still claim the forbidden surface
+is not done by omission alone. Block activation until an authorized owner
+reconciles the requirement through the applicable artifact workflow. Record the
+approved change and reason under "As-Built Reconciliation".
+An artifact whose invariants still claim the forbidden surface
 while the code correctly doesn't ship it is a silent lie in the graph —
 the next reader (human or agent) trusts the stale mandate. Re-adding the
 forbidden surface "to satisfy the spec" is the wrong fix; reconciling the
@@ -304,16 +320,20 @@ spec is the right one.
 
 ### Step 9: Cleanup
 
-Shutdown teammates → `TeamDelete()`. See cleanup checklist in
-[`team`](../team/SKILL.md).
+For a team created for this run, follow [`team`](../team/SKILL.md) cleanup after
+handoff. Ask before `TeamDelete`; skip it for serial or teamless runs.
 
 ---
 
 ## Phase Selection Strategies
 
+These examples never override Step 2. Carry the approved scope, order and remaining
+work across sessions. A fresh request to plan only suspends execution even if an
+earlier request authorized it.
+
 ### Parallel phases
 
-If `IMPLEMENTATION-PLAN.md` has phases without dependencies:
+When parallel execution is authorized and dependencies permit it:
 
 ```
 Phase 1 (frontend) + Phase 2 (backend) → parallel
@@ -331,7 +351,9 @@ Session 3: Phase 5 + 6 (advanced) — Stage 3
 Session 4: Phase 7 (UI polish) — Stage 5
 ```
 
-Each session — its own TeamCreate, to keep token usage from ballooning.
+For each session, choose coordination appropriate to the work and host. Create a team
+only when parallel coordination is useful or explicitly requested; serial work does
+not require `TeamCreate`.
 
 ### Single-phase focus
 
@@ -349,10 +371,10 @@ build research/reports/{dir} --phase 1
 |---|---|---|
 | Build without reading research | Missing context, wrong patterns | ALWAYS read 00-SUMMARY + relevant detail reports |
 | Ignore ADRs | Counter to research decisions | Follow ADRs as law |
-| All phases at once | Context overflow | 2-3 phases per session |
-| No verify after each | Cascade failures | typecheck + test after every phase |
-| Frontend before backend types | Types out of sync | Backend → types → frontend |
-| Skip TODO/RFC update | Knowledge lost | Step 8 is mandatory |
+| Starting dependent work before its prerequisites pass | Invalid results | Respect the selected scope and order; continue after each required gate |
+| Skipping phase verification | Cascade failures | Run the required Step 6 checks on the integrated revision |
+| Unblocking consumers on a writer's completion alone | Unintegrated or unchecked producer output can invalidate dependent work | Integrate the producer changes and pass required checks on that revision before unblocking consumers |
+| Omit gaps from the handoff | Knowledge lost | Report gaps and route authorized updates per Step 8 |
 | ⛔ Treat evidence as automatic | Bypasses authorization and user review | Record only when authorized; use a real parent or an unlinked chat-session EvidencePack, never invent artifacts or activate implicitly |
 
 ---

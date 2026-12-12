@@ -186,9 +186,9 @@ shapes, read off disk.
 | **A** Creator | create artifacts (`forgeplan_generate` primary, `forgeplan_new` fallback), update, link, validate, **reason** (ADI is Profile A's contract), claim/release, memory_retain | `Write`, `Edit`, `NotebookEdit`, `forgeplan_activate` — **exactly 4 entries** | adr-architect, artifact-author, brief-intake, goal-planner, architecture, specification, tdd-planner |
 | **B** Reviewer + EVID author | read code and artifacts, run Bash linters and tests, create an EVIDENCE, update its body, link informs, validate, score, claim **exactly one** artifact | the same 4 + `forgeplan_reason` (ADI belongs to A) + `forgeplan_claims` (no sibling exploration) + `memory_retain` — **exactly 7** | code-reviewer, tester, security-expert, architect-reviewer, artifact-reviewer, system-dev, evidence-recorder |
 | **B-gate** | all of the above + renders a binary verdict over the whole evidence chain | the same seven as B (guardian's frontmatter historically lacked the activate denial while its body forbade it three times — brought to canon in v1.21.0; tdd-test-validator is two entries shorter: it does not deny `forgeplan_claims` or `memory_retain` — a known deviation) | guardian, tdd-test-validator |
-| **B-orchestrator** | read broad state, dispatch via Task, hold gates | everything above **plus** Bash and all forgeplan mutations — **16 entries** | smith, bmad-orchestrator, sparc-orchestrator, tdd-orchestrator, canvas-coordinator, map-orchestrator |
+| **B-orchestrator** | read broad state, recommend or dispatch within its assigned workflow, hold gates | everything above **plus** Bash and all forgeplan mutations — **16 entries** | smith (recommends only), bmad-orchestrator, sparc-orchestrator, tdd-orchestrator, canvas-coordinator, map-orchestrator |
 | **C** Read-only | read, search, synthesize → returns to the orchestrator | **all** mutations — 17 entries | research-analyst |
-| **C-coder** | `Write`/`Edit`/`Bash` on source files — **the only one allowed** | all forgeplan mutations | coder, coder-tdd, canvas-coder |
+| **C-coder** | general-purpose source implementation; agent-specific restrictions deny ForgePlan mutations | all forgeplan mutations | coder, coder-tdd, canvas-coder |
 | **D** Maintainer | fix existing artifacts in place | + `forgeplan_new` (creates nothing new) | artifact-maintainer |
 
 **The rule that follows, and that catches people:** Profile B physically cannot activate what it
@@ -415,9 +415,10 @@ so a pattern of empty or manufactured findings is visible over time.
 
 ## 5.1 The router: `smith`, 14 rows
 
-Smith reads state (health + list + blocked + stale + hindsight + git status) and picks **exactly
+Smith reads state (health + list + blocked + stale + hindsight + git status) and recommends **exactly
 one** row — **methodology cocktails are forbidden**. If two rows genuinely tie, smith emits
-`<<NEED_USER_INPUT>>` with ≥3 hypotheses.
+`<<NEED_USER_INPUT>>` with ≥3 hypotheses. Smith returns the routing plan; it does not dispatch or
+execute it. The main session decides whether and how to carry it out.
 
 | # | Context | Primary methodology | Entry | Hook gate |
 |---|---|---|---|:---:|
@@ -635,19 +636,19 @@ This part exists so the guide cannot be read as a certificate.
 
 ## 7.1 Profile labels not backed by frontmatter
 
-The routing map carries its own honesty device (the dagger footnote): for four index rows (re-counted 2026-09-05
-after the rows-8/9 fix) the profile letter is **advisory**, not denylist-enforced, and most such agents carry a `tools:`
-**allowlist, which constrains harder**. What the footnote does **not** cover:
+Historical audit note (2026-09-05): four routing-index rows marked their profile letters
+**advisory**, rather than denylist-enforced; most agents used a `tools:` allowlist. The audit also
+recorded CANVAS profile mismatches and SPARC/DDD agents whose allowlists did not match their labels.
+These are dated observations, not current permission claims.
 
-- **The CANVAS agents** are not indexed at all: `canvas-designer` and `canvas-porter-storybook`
-  are labelled (A) but deny neither Write/Edit nor activate; `canvas-guardian` and
-  `canvas-storybook-validator` are labelled (C) although their denylists are Profile-B-shaped and
-  both create EVIDs.
-- **`pseudocode` and `refinement`** (SPARC) carry the allowlist `[Read, Write, Edit, Bash, Glob,
-  Grep]` with zero forgeplan tools: they allow Write/Edit (Profile A must deny) and cannot author
-  an artifact.
-- **`ddd-domain-expert`** is labelled (A) with the same allowlist shape — structurally unable to
-  produce the bounded-contexts NOTE its section requires.
+Current configuration note (2026-12-13): `debugger`, `code-analyzer`, `platform-engineer`,
+`ddd-domain-expert`, and SPARC `pseudocode` and `refinement` have source-file tools in their
+allowlists. This does not make these specialists general-purpose coders or expand their task scope.
+Tool restrictions vary by agent and host; an assignment narrows intended work but does not
+technically remove tools in every runtime. SPARC `pseudocode` produces algorithm notes only and
+does not edit source. Its output is reviewed at Architecture. `refinement` may implement phase R
+after the RFC is active. ForgePlan mutations remain outside their assigned source work; an
+authorized artifact creator creates any required NOTE.
 
 ## 7.2 Two routing rows demanded the impossible — fixed 2026-09-05
 
@@ -734,7 +735,7 @@ ADI ≥3 hypotheses (Deep+)
    ↓
 pre-build gate       →  may build
    ↓
-build                →  C-coder, the only one allowed to write source
+build                →  assigned source implementation by `coder`; SPARC R follows an active RFC
    ↓
 audit                →  a DIFFERENT context, ground truth from git, not from the report
    ↓

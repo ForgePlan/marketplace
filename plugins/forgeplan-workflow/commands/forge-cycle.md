@@ -124,7 +124,13 @@ Standard+ runs `/gate-check <ID>` before build. PASS permits proceeding; FAIL st
 
 Implement only authorized scope under artifact and red-line constraints. For artifact-backed work coordinate claims, inspect live claims at `WORKSPACE_ROOT`, and use same artifact, worker identity, root for claim/release. On collision defer. No invented Tactical ID.
 
-Deep+ SPARC dispatches `sparc-orchestrator` for Specification → Pseudocode → Architecture → Refinement → Completion. Respect worker claim permissions; orchestrator claims for workers that cannot. Release when work stops, including blocked handoffs; release is not a pass.
+For Deep+ SPARC, the main session dispatches Specification → Pseudocode → Architecture → Refinement → Completion per `agents-sparc:sparc`, including its independent gates. A child returns the next actionable handoff unless explicitly assigned sole dispatch for named phases and checks with confirmed nested dispatch in this session. At the grant boundary or on interruption, return results, launched/in-flight IDs, scope, owner and blockers to main. Reconcile before any retry; one owner per attempt. Keep assigned creation and claim/release rights. Each holder releases when work stops, including blocked handoffs; release is not PASS.
+
+At each required SPARC transition bind the phase artifact at `WORKSPACE_ROOT`. Reuse an active input only with matching current independent proof. For a draft, pause the walk:
+
+1. Apply Step 7.5 immediately to the assigned reviewer's original EVIDENCE sentinel and identity. For each Standard+ phase target verify its own current independent PASS and linked Step 4.5 ADI proof. If ADI is missing, perform Step 4.5 for that ID. A parent-only link does not qualify.
+2. Apply the target's design-stage gates and Step 8 for that ID. Only main may activate with separate explicit approval and verify active status. Missing proof, authority or a required gate blocks advancement. Post-build checks still apply to the implementation after Build.
+3. Resume at the authorized next step. Phase consent is not activation consent. No source/test dispatch before the Architecture RFC is active. Preserve the outer target's gates without duplicating implementation.
 
 Provide authorized checkout and separately `WORKSPACE_ROOT`. TDD GREEN uses the existing bound checkout; never edit test files or request/create another checkout. Stop if runtime cannot target it.
 For independent work requiring isolation, request a supported isolated checkout explicitly or defer.
@@ -135,7 +141,9 @@ Without matrix, build defaults: backend `agents-domain:golang-pro` / `agents-dom
 
 ## Step 5.5a: Ask-back protocol
 
-After each build **and each review handoff**, parse line-start `<<NEED_USER_INPUT:...>>` or exact multiline `<<NEED_USER_INPUT_BEGIN>>...<<NEED_USER_INPUT_END>>`, including question, why, options, and `default_if_no_answer`. Surface and re-dispatch same worker with original prompt and user answer. If identical question recurs once, apply default only if authorized and non-gating; otherwise stop. For backed work record `verdict: weakens` and `review_verdict: CONCERNS`. This does not satisfy a gate.
+After each build **and each review handoff**, parse line-start `<<NEED_USER_INPUT:...>>` or exact multiline `<<NEED_USER_INPUT_BEGIN>>...<<NEED_USER_INPUT_END>>`, including question, why, options, and `default_if_no_answer`. Use a still-valid explicit answer or surface the missing decision. A stop, revocation or unresolved gate blocks the affected work. Respect retry limits; a new decision after escalation must authorize the next action. Reconcile live attempts, claims and outputs per Error Handling before resuming. Pass the answer and current constraints only to the authorized owner of outstanding work; never replay the original batch. Preserve independent review.
+
+If an identical unresolved question recurs once, apply a default only if authorized and non-gating; otherwise stop. For backed work record `verdict: weakens` and `review_verdict: CONCERNS`. This does not satisfy a gate.
 
 ## Step 6: Run Tests
 
@@ -209,6 +217,8 @@ Deep+ runs `/wrap <ID>` after commit using fresh reconciliation output. Create R
 
 ## Error Handling
 
+- Before replacing any author or reviewer after interruption, reconcile live attempts and claims, available run/journal results and expected outputs. Do not duplicate a live attempt. Classify each unit as present and verified, present but unverified, missing, or unknown. Failed inspection is not proof of absence; use reliable path checks or keep unknown work blocked pending inspection.
+- Resume only outstanding units when the host can isolate them; otherwise reassign only outstanding work. A failed reviewer requires independent review, not author retries. Verify unverified output and repair/recheck real defects. Preserve verified output and required independent reviews. Report completed, unverified, missing, unknown, and blocked work separately; do not claim whole-run success while required work or review remains.
 - Report Forgeplan failures with workspace context; no blanket retries or unrelated fixes.
 - Fix test failures and rerun relevant tests before evidence.
 - Fix validation failures through rooted Forgeplan operations and re-validate.
