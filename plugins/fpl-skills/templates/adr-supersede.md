@@ -23,16 +23,15 @@
 makes ADR-XXX's decision no longer accurate or safe. This is NOT a critique of ADR-XXX — it
 was the right call at the time. Name the trigger explicitly.>
 
-Example: «The upstream `forgeplan#325` issue closed, shipping native `auto_activate_source`
-support (ADR-XXX chose KEEP CURRENT pending that fix). ADR-XXX's revisit trigger has fired.»
+Example: «The upstream API v2 retirement exposed a compatibility constraint ADR-XXX did not
+cover. ADR-XXX's revisit trigger has fired.»
 
 ## Delta-spec (OpenSpec format) — MUST
 
 > This section is the reason supersede exists as a distinct operation.
 > Every bullet MUST be concrete (path, field name, version, behaviour before/after).
 > Leaving a sub-section blank is NOT acceptable — write «no items» explicitly.
-> If REMOVED > 50% of predecessor content, consider writing a NEW standalone ADR instead
-> (supersede is for evolutionary refinement, not wholesale replacement).
+> If REMOVED covers more than half the predecessor, confirm the scope with the user. For a replacement on the same subject, keep this template and all four delta sections.
 
 ### ADDED — what's new in this version
 
@@ -100,14 +99,15 @@ ADR-XXX's context, not the full background (that's in the predecessor). The delt
 
 ## Revisit Trigger (Evidence Decay) — MUST
 
-Re-open this ADR when ANY of the triggers below fires:
+Re-open this ADR when ANY of the triggers below fires.
 
-- [ ] **Type**: date — <e.g., "2027-06-01">
-- [ ] **Type**: metric — <e.g., "error rate on supersede flows > 2%">
-- [ ] **Type**: event — <e.g., "upstream forgeplan#XXX closes">
+- [ ] **Type**: date — <YYYY-MM-DD> <clear date-trigger condition>
+- [ ] **Type**: metric — <clear measurable condition and context>
+- [ ] **Type**: event — <clear event condition>
 
-**Mark `[x]` to flag a trigger as fired.** `/decay-watch` Step 2e will verify delta-spec
-presence on this artifact. Sprint Z8 enforcement: missing delta-spec on a Z8+ supersede → CONCERNS.
+Replace every angle-bracket placeholder before using the template. Each trigger must be a separate checkbox line with exactly one supported type (`date`, `metric`, or `event`) and a nonempty single-line description. The separator may be an em dash (`—`), en dash (`–`), or hyphen (`-`). For `date`, begin the description with a valid ISO calendar date (`YYYY-MM-DD`); a due date on or before the scan date is fired. Use `metric` or `event` for conditions that are not calendar dates. Trigger tables, prose-only conditions, missing descriptions, and invalid dates are not parseable.
+
+Mark `[x]` only when a trigger has fired. A genuinely fired trigger blocks reliance under this ANY policy until the decision is revisited; unchecking does not resolve it, and elapsed dates remain fired. Correct a checkbox only when it was marked by mistake, documenting the correction and its basis. `/decay-watch` Step 2e separately verifies delta-spec presence; follow its severity classification.
 
 ---
 
@@ -123,18 +123,10 @@ presence on this artifact. Sprint Z8 enforcement: missing delta-spec on a Z8+ su
 
 ## How to use this template
 
-1. Run `/supersede OLD-ADR-NNN` — the skill walks you through Steps 1-8 and fills the delta-spec.
-2. Or manually: `forgeplan_get(id="ADR-XXX")` → compute delta → create new ADR via
-   `forgeplan_new(kind="adr", title="...")` → fill body using this template.
-3. Link: `forgeplan_link(source=NEW-ADR, target=OLD-ADR, relation="supersedes")`.
-4. Update old ADR status: `forgeplan_update(id="ADR-XXX", status="superseded")`.
-5. Create EVID with `parent_id=NEW-ADR` → link → activate.
+Follow `/supersede OLD-ADR-NNN` for the complete replacement procedure. Before creating a successor to an explicit ALL decision, obtain consent for the change to ANY and record it under MODIFIED. Stop for manual review if the original policy is unclear. Never retire the predecessor while the successor is still a draft.
 
 ### Hard rules
 
 - **Never leave a delta sub-section blank.** Write «no items» explicitly if applicable.
-- **REMOVED > 50% of predecessor?** Reconsider: that's a replacement, not an evolution.
-  Write a new standalone ADR (or adr-full.md) instead.
 - **Cannot supersede a non-active ADR.** Verify `status=active` before proceeding.
-- **If you don't have a concrete delta** — don't supersede. Write a new standalone ADR.
-  Supersede is for evolutionary refinement, not replacement of an unrelated decision.
+- **No concrete delta?** Stop and clarify the change. Only unrelated decisions go to a standalone template; they leave this ADR in force.

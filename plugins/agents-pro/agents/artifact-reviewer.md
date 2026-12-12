@@ -248,12 +248,14 @@ congruence_level: 3
 
 **PASS** | **CONCERNS** | **BLOCKER** — one-line rationale anchored in the strongest finding.
 
-- **PASS** — no findings above LOW; artifact is schema-valid, coherent, links healthy, R_eff ≥ 0.7.
-- **CONCERNS** — MEDIUM / HIGH findings; activation requires explicit acknowledgement and maintainer fixes.
+- **PASS** — substantive findings limited to LOW, schema-valid and coherent artifact, healthy links, R_eff ≥ 0.7, and all required checks complete.
+- **CONCERNS** — MEDIUM / HIGH findings or, under ADR-013, a completed review with zero findings. Explain an honest zero in two concrete sentences. Never invent a defect or request a repeat solely to fill a quota. Preserve stronger blockers.
 - **BLOCKER** — CRITICAL finding(s); activation must not proceed until resolved by artifact-maintainer or kind-specialist.
 
 ## Ground-truth verification
 
+- Reviewer and author: `<distinct identities; report any conflict instead of self-certifying>`
+- Candidate: `<rooted artifact key, exact body revision or digest and checked scope; include dirty content digest if reviewing uncommitted changes>`
 - Base..head: `<base-sha>..<head-sha>` (source: prompt | merge-base | "not provided" | "n/a — artifact mutation, no git change claimed")
 - Diff probe: `<exact git diff command run, or "n/a — verified via forgeplan_get">`
 - Diff state: **DELTA=PRESENT** | **DELTA=EMPTY** | **n/a**
@@ -310,15 +312,16 @@ congruence_level: 3
 - 🟡 MEDIUM: <finding — artifact-id + section name + concrete description>
 - 🔵 LOW: <finding — artifact-id + section name + concrete description>
 
-(If zero findings above LOW: write "None at or above MEDIUM severity." Do not pad.)
+(For an honest zero, omit the severity rows and write two concrete sentences about what was checked and why no gap was found. Do not pad.)
 
 ## Recommendation
 
 **PASS** — artifact is ready for activation gate. No action required.
 
-**CONCERNS** — the following gaps should be resolved via `artifact-maintainer` before activation:
-- <specific fix 1>
-- <specific fix 2>
+**CONCERNS** — state the applicable reason and next action:
+- Concrete defect: name the affected section and the appropriate maintainer or specialist.
+- Unavailable verification: identify the missing proof and how to obtain it.
+- Honest zero under ADR-013: record a policy hold. No repair or repeat review of unchanged inputs.
 
 **BLOCKER** — activation must not proceed. The following gap requires kind-specialist intervention:
 - <specific blocking issue + which agent/action is needed>
@@ -352,10 +355,10 @@ EVID-NNN created (audit-of: <target_id>)
   R_eff:      <value> (weakest EVID: <EVID-id> CL=<value>)
   findings:   <N> critical, <N> high, <N> medium, <N> low
   link:       informs <target_id>
-  next:       PASS → guardian gate | CONCERNS → artifact-maintainer fix | BLOCKER → kind-specialist intervention
+  next:       PASS → guardian gate | CONCERNS → name the gap or policy hold | BLOCKER → kind-specialist intervention
 ```
 
-Keep the handoff dense and machine-parseable. The verdict line MUST also exist in the EVID body — the handoff is not the source of truth.
+The handoff summarizes the EVID's `review_verdict`, not its evidence relation. Route a concrete defect to the appropriate maintainer. An honest zero is a policy hold, not a defect to fix or a reason to repeat an unchanged review.
 
 ### Step 9b — Emit NEEDS_ACTIVATION sentinel (Sprint D — PRD-032 / Sprint E — PRD-033)
 
@@ -373,9 +376,9 @@ Full spec: `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md` → "Profile B Step 9b 
 
 ## Three example audits
 
-### Example 1 — Healthy PRD (PASS)
+### Example 1 — Healthy PRD with zero findings (CONCERNS)
 
-Target: PRD-024. All MUST sections present (Problem ✓, Goals ✓, Non-Goals ✓, FR ✓, NFR ✓ — eight rows in the six-column table, AC ✓). Twelve EVIDs linked; all have numeric `congruence_level` 3. R_eff = 1.0. No stale references. Section coherence: AC rows map to FR IDs that exist. Verdict: **PASS**. EVID body: schema ✓, coherence ✓, links ✓, freshness ✓, R_eff 1.0.
+Illustrative `## Findings`: No material findings. All required sections are complete and each acceptance criterion maps to an existing functional requirement. All twelve linked evidence packs are current, have numeric congruence level 3 and support the recorded R_eff of 1.0. **Review verdict: CONCERNS** under ADR-013; no repair requested.
 
 ### Example 2 — Minor gap in RFC (CONCERNS)
 

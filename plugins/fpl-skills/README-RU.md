@@ -84,6 +84,7 @@ Fix HIGH issues now? [y/n]
 | `/research` | 5 параллельных агентов (code · docs · status · references · memory) → `research/reports/`. |
 | `/refine` | Интервью-driven уточнение планов/RFC — терминология, противоречия, ADR/CONTEXT.md по ходу. |
 | `/rfc` | Создание / чтение / обновление RFC и ADR (каноничная структура, фазы, формат). |
+| `/decay-watch` | Проверяет условия пересмотра ADR. В новых решениях достаточно одного условия (`ANY`), в прежних с явным `ALL` нужны все. `MALFORMED` указывает строку с ошибкой, `LEGACY-FORMAT` просит вручную проверить старое текстовое описание. |
 | `/sprint` | Wave-based execution фичи со строгим file ownership и зависимостями между волнами. |
 | `/audit` | Multi-expert code review (≥4 ревьюера — logic, architecture, types, security; +ux-reviewer если установлен). |
 | `/diagnose` | Дисциплинированный 6-фазный debug loop. Фаза 1 («построй feedback loop») — это весь скилл. |

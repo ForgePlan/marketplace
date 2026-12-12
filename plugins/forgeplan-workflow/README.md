@@ -56,6 +56,8 @@ Step 9: Commit
   Follow the executor contract for authorization and remaining cycle stages
 ```
 
+If Guardian returns `CONCERNS`, pause activation. Identify the missing evidence, manual check or correction. Repeat the affected review only when its inputs change. `BLOCKER` stops the cycle.
+
 **See also**: [Process Reference (EN)](../../docs/process-from-idea-to-delivery-EN.md) / [(RU)](../../docs/process-from-idea-to-delivery-RU.md) — how `/forge-cycle` integrates into the complete idea-to-delivery workflow with methodology routing and adversarial review.
 
 ## What's Included

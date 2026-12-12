@@ -23,6 +23,15 @@ You are helping the user capture a routine decision they JUST made (lib choice, 
 
 If in doubt — start with `/decision` (light). Easier to escalate from light to full than to compress full into light.
 
+## Routing existing ADR requests
+
+`/decision` creates new light ADRs only. Before reading a template or creating anything, distinguish the request:
+- **Syntax-only repair of an existing ADR** (including a checkbox correction) — stop and route to the authorized `artifact-maintainer`. Require it to preserve the existing explicit ANY/ALL policy and lifecycle status, edit only the intended trigger section, and verify status before and after. If status, policy, or mutation outcome is uncertain or status changes, fail closed: stop without creating, activating, or trying to restore the ADR.
+- **Replacement of an existing decision** — route to `/supersede`; do not create a light ADR here.
+- **New routine decision** — continue below.
+
+Do not use this creation workflow to update or migrate an existing ADR.
+
 ## Procedure
 
 ### Step 1 — Read the template
@@ -31,7 +40,7 @@ If in doubt — start with `/decision` (light). Easier to escalate from light to
 Read ${CLAUDE_PLUGIN_ROOT}/templates/adr-light.md
 ```
 
-Use it as your structure — 6 named sections.
+Use it as your structure — 6 named sections. Fill its Revisit Trigger section verbatim in structure: new ADRs use **ANY** semantics, with each trigger as a checkbox line using a supported type, dash, and nonempty single-line description. A `date` description begins with a valid ISO calendar date (`YYYY-MM-DD`); metric/event descriptions state a clear condition.
 
 ### Step 2 — Gather facts from the live session
 
@@ -41,8 +50,9 @@ Don't ask the user for things you can already see. From the current chat context
 - **Hypotheses considered**: options actually discussed in the session. Do not invent extra alternatives to meet a count; ask only for a missing distinction that materially affects the decision.
 
 Ask the user ONLY for what's missing:
-- Revisit Trigger (the key MUST field — usually not in chat history)
+- Revisit Trigger (the key MUST field — usually not in chat history); explain that new ADRs use ANY and ask for an actual ISO date when the trigger type is `date`
 - Reasons for rejecting alternatives (if not already stated)
+
 
 ### Step 3 — Score F+G+R per hypothesis
 
@@ -100,7 +110,7 @@ Tell the user:
 
 ## Hard rules
 
-1. **Never skip Revisit Trigger.** This is the DDR distinction from old-style ADR. A decision without a trigger is a memorial.
+1. **Creation only.** New ADRs use ANY semantics and must have a Revisit Trigger. Existing explicit ALL policies, syntax repair, and replacements follow the routing rules above; absent or ambiguous policy requires manual review.
 2. **Never artificially inflate F+G+R.** Score each dimension by the template rubric. An unsupported gut feeling is F=0; use G=0 when it provides no specific detail, and R=0 when its basis is unverified. Do not assign a canned score where the actual evidence warrants another value.
 3. **If you exceed 400 lines, STOP and switch to `adr-architect` full template.** This is a light record; if it needs more, the decision is bigger than light scope.
 4. **Never wait on the user for >2 follow-up questions.** Make reasonable defaults, note what's assumed, let the user correct after the ADR is created.
