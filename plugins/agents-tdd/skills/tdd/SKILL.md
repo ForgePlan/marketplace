@@ -1,15 +1,8 @@
 ---
 name: tdd
 description: |
-  Enforced-TDD entry point. Runs the C1-C6 sub-cycle the tdd-orchestrator drives: precondition check
-  (PRD + SPEC active with #### Scenarios) → tdd-planner (scenarios → test plan) → coder-tdd (RED:
-  plan → failing tests) → tdd-test-validator (C4: certify tests, freeze the SPEC oracle on PASS via a
-  normalized full-file hash) → coder (GREEN: code to pass the frozen tests, cannot edit tests) → lint →
-  EVIDENCE-out into the forgeplan Audit. Each tier is a separate isolated dispatch (generator≠verifier).
-  Test immutability during GREEN is enforced by a fail-closed PreToolUse gate, not by prompt. Use when a
-  feature has an active SPEC with #### Scenarios and you want tests-frozen-before-code with structural
-  enforcement.
-
+  EN: Purpose: run enforced TDD for an active PRD and scenario-bearing SPEC: plan → RED → independent validation and oracle freeze → GREEN → Audit. Select test-first implementation in a bound checkout; not test writing alone or post-build review.
+  RU: Назначение: провести принудительный TDD для активных PRD и SPEC со сценариями: план → RED → независимая проверка и фиксация oracle → GREEN → Audit. Для реализации с тестами сначала в закреплённом checkout; не для отдельного написания тестов или post-build ревью.
   Triggers: "tdd", "/tdd", "test-driven", "test driven development", "write tests first", "RED GREEN",
   "frozen oracle", "enforced tdd", "tests before code", "напиши тесты сначала", "TDD цикл", "красный зелёный"
 ---
@@ -75,6 +68,7 @@ The authorized outer orchestrator also owns coder's implementation claim after t
 releases its own claim. Neither coder nor the TDD master may call claim/release tools or bypass
 their denials through CLI. Return coder's release or retain/renew request to that owner.
 
+**Source handoffs and frozen oracle.** Each phase receives the supplied scope and only phase-required inputs. Every excerpt is marked partial and includes source ID/path, immutable revision/digest, exact included and omitted scope, and the authorized full-source locator/retrieval route, even when full inspection is unnecessary. A rooted ForgePlan artifact ID selects the live artifact, not historical bytes; a digest verifies bytes but does not retrieve an old revision. For live-only sources, verify the digest when opened. The entire frozen SPEC, frozen test files, and original C4 evidence remain mandatory; excerpts cannot replace them. Provide the SPEC's exact local path and normalized full-file SHA-256, frozen test paths and revisions/digests, and evidence ID/revision. Open originals when required by the decision and for independent review. If unavailable, mismatched, or conflicting, name the authorized retrieval route and block affected decisions pending reconciliation.
 | Step | Phase | Agent (context) | In → out | Gate to advance |
 |------|-------|-----------------|----------|-----------------|
 | 0 | — | orchestrator | precondition check (C1) | PRD+SPEC active, SPEC has `#### Scenario` |

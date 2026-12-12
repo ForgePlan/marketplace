@@ -1,20 +1,8 @@
 ---
 name: sparc
 description: |
-  Entry point for the SPARC feature pipeline — the master-coordinated five-phase walk that drives a SINGLE
-  feature in an EXISTING active system from specification to a completed, independently-verified feature
-  (Specification → Pseudocode → Architecture → Refinement → Completion), the THIRD instance of the
-  AD/AID-PDLC sub-cycle contract (ADR-010 / RFC-016). Dispatches the `sparc-orchestrator` master, which walks
-  the five phases as separate isolated-context agents with a blocking INDEPENDENT quality-gate between each.
-  hook-gate=No: there is NO fail-closed hook — C5 is harness phase-ordering + delegating Refinement to the
-  existing TDD hook-gate (RFC-012) when test-immutability matters.
-  EN: Run SPARC on a single feature in an existing active system — spec → pseudocode → architecture (RFC) →
-  code+tests → completion, with a MANDATORY independent reviewer at every phase gate. Use for one well-scoped
-  feature in an active codebase, NOT a brand-new product from scratch (that is BMAD) or brownfield
-  modernisation (that is Strangler Fig).
-  RU: Запусти SPARC на одной фиче в существующей активной системе — spec → pseudocode → architecture (RFC) →
-  код+тесты → completion, с обязательным независимым ревьюером на каждом гейте. Для одной well-scoped фичи в
-  активной кодовой базе, НЕ для нового продукта с нуля (это BMAD) и не для модернизации legacy (это Strangler).
+  EN: Purpose: guide one feature in an existing active system through SPARC specification, pseudocode, architecture, refinement, and completion with independent gates. Not for greenfield (BMAD) or brownfield modernization (Strangler).
+  RU: Назначение: провести одну фичу в существующей активной системе через спецификацию, псевдокод, архитектуру, реализацию и завершение с независимыми гейтами. Не для greenfield (BMAD) или brownfield (Strangler).
   Triggers: "sparc", "/sparc", "run sparc", "feature in existing system", "single feature", "spec to completion",
   "five-phase feature", "sparc pipeline", "запусти sparc", "фича в существующей системе", "проведи фичу через sparc",
   "spec pseudo arch refine complete"
@@ -83,7 +71,7 @@ specification → [C4 Validate-spec: architect-reviewer] → pseudocode → arch
   → evidence-recorder (C6)
 ```
 
-Every phase receives the FULL accumulated prior-phase output; Profile A/B agents emit `NEEDS_ACTIVATION` and the main session activates before the next phase's C1.
+Each phase receives the supplied scope and phase-required inputs. Every excerpt labels itself partial and gives the source ID/path, immutable revision/digest, exact included and omitted scope, and authorized full-source locator/retrieval route; that locator is required even when opening the full source is unnecessary. Open full sources when a decision depends on omitted content and for independent review of mandatory originals. If a full source is unavailable, name the authorized retrieval route and block affected decisions until available and reconciled. Preserve all phase inputs and gates; Profile A/B agents emit `NEEDS_ACTIVATION` and the main session activates before the next phase's C1.
 
 > **Do NOT dispatch `sparc-orchestrator` as a subagent expecting it to run the walk.** The platform blocks `Task` inside subagents, so a dispatched orchestrator cannot spawn the phase agents — it can only verify Precondition C1, return the walk plan, and (correctly) refuse to author/self-certify the work. The `sparc-orchestrator` agent is the **codified walk contract + a discipline guardrail**; the **executor is the main session** (hook-gate=No instances have no dedicated dispatched executor — proven in the RFC-016 dogfood, EVID-165).
 
@@ -105,8 +93,7 @@ blocker to the user.
 - **Independent review at EVERY gate.** Canonical SPARC gates Specification and Architecture with a
   *self-checklist*; the instance makes an independent different-context C4 review mandatory at Spec, Arch, and
   Refine — generator≠verifier at every handoff. This is the methodology's real value, not decoration.
-- **Full context accumulation.** Every phase receives the FULL output of all prior phases (the master's
-  cardinal rule) — the single biggest determinant of output consistency.
+- **Traceable excerpts.** Every excerpt names source ID/path and immutable revision/digest, marks its exact included and omitted scope, and carries the authorized full-source locator and retrieval route whether or not opening the full source is needed. A digest verifies bytes, not historical retrieval: an artifact ID read from a rooted live workspace does not select an old revision. For live-only sources, verify the digest when opened; if the required revision is not retrievable or the digest differs, say so and block affected decisions. Independent reviewers inspect mandatory originals themselves.
 - **Refinement→TDD delegation.** When the feature is test-critical, Refinement hands off to the `/tdd`
   hook-gate so the tests are independently frozen before GREEN — fail-closed test-immutability without a new hook.
 - **Pseudocode's conditional-freeze handled honestly.** Pseudocode is a non-freezable intermediate; its

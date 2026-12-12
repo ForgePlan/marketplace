@@ -1,17 +1,8 @@
 ---
 name: bmad
 description: |
-  Entry point for the BMAD greenfield pipeline — the master-coordinated persona walk from a raw idea
-  to a shipped, QA-verified feature (Analyst → PM → Architect → Scrum-Master → Dev → QA), the SECOND
-  instance of the AD/AID-PDLC sub-cycle contract (ADR-010 / RFC-013). Dispatches the `bmad-orchestrator`
-  master, which walks the personas as separate isolated-context agents with a blocking quality-gate
-  between each, three mandatory independent C4 validations, and a fail-closed no-code-before-plan gate.
-  EN: Run BMAD on a greenfield brief — idea → Brief → PRD → ADR+RFC → story RFCs → code → QA → ship.
-  Use for a brand-new product/service, not a single feature in an existing system (that is SPARC) or
-  brownfield modernisation (that is Strangler Fig).
-  RU: Запусти BMAD на greenfield-бриф — идея → Brief → PRD → ADR+RFC → story RFC → код → QA → релиз.
-  Для нового продукта/сервиса с нуля, не для одной фичи в существующей системе (это SPARC) и не для
-  модернизации legacy (это Strangler Fig).
+  EN: Purpose: guide a new product from brief through PRD, architecture, story RFCs, implementation, and QA with independent gates. Select greenfield work; not a single existing-system feature (SPARC) or brownfield modernization (Strangler).
+  RU: Назначение: провести новый продукт от brief через PRD, архитектуру, story RFC, реализацию и QA с независимыми гейтами. Для greenfield; не для одной фичи в существующей системе (SPARC) или модернизации legacy (Strangler).
   Triggers: "bmad", "/bmad", "run bmad", "greenfield project", "new product from scratch", "idea to ship",
   "bmad pipeline", "запусти bmad", "greenfield с нуля", "от идеи до релиза", "новый продукт"
 ---
@@ -79,6 +70,7 @@ Task(subagent_type="agents-bmad:bmad-orchestrator",
        task-id: <id>
      """)
 ```
+Each dispatch names the supplied scope and phase-required inputs. **Every excerpt** is labeled partial and includes its source ID/path, immutable revision/digest, exact included and omitted scope, and exact authorized full-source locator/retrieval route—even when the recipient need not open the full source. A rooted ForgePlan artifact ID selects the live artifact, not historical bytes; a digest verifies bytes but does not retrieve an old revision. For live-only sources, verify the digest when opened. Open full sources when decisions depend on omitted content and for independent review of mandatory originals. If unavailable or mismatched, state the authorized retrieval route/owner and block affected decisions. Preserve the phase-specific drafted Brief, PRD, ADR/RFC, story RFC, readiness evidence and QA inputs/gates described above; summaries never replace originals.
 
 ### Step 3 — walk the gates with the user
 

@@ -36,10 +36,10 @@ For each hypothesis: predicted observation if true + one piece of evidence (link
 | H2 | <if true, expect Y> | <link / number / quote> | F? G? R? |
 | H3 | <if true, expect Z> | <link / number / quote> | F? G? R? |
 
-F+G+R scoring (0-9 each, sum ≥12 = OK to commit):
-- **F** (Formality) — 0: gut feel; 5: explicit conditional claim; 9: spec/proof
-- **G** (Granularity) — 0: "slow"; 5: "15% faster"; 9: "p99=47ms @ 10k RPS, 1KB payload"
-- **R** (Reliability) — 0: Slack anecdote; 5: ≥2 independent sources; 9: peer-reviewed or our prod benchmark
+F+G+R scoring (0–9 each; the score describes evidence strength, not permission to commit or activate):
+- **F** (Formality) — 0: unsupported impression; 5: explicit conditional claim; 9: formal specification or proof
+- **G** (Granularity) — 0: vague claim; 5: quantified result without complete workload context; 9: specific, reproducible result with workload and configuration (e.g. p99 latency at a stated request rate and payload)
+- **R** (Reliability) — 0: unverified assertion (including an unsupported Slack anecdote); 1–2: traceable but isolated anecdote or self-interested vendor claim; 3–4: credible but indirect reporting; 5–6: neutral documentation or practitioner evidence corroborated by independent evidence; 7–8: peer-reviewed work, official conference evidence, or a well-documented benchmark; 9: reproducible measurement in the relevant environment. Peer review alone is not R=9.
 
 ## Decision
 
@@ -68,8 +68,8 @@ Sprint Z2 enforcement (PRD-053): `/decay-watch` enumerates, `decay-reminder.sh` 
 
 1. Copy → fill in placeholders → keep ≤400 lines.
 2. Create the ADR artifact: `forgeplan_new kind=adr title="..."` then `forgeplan_update body=<this filled template>`.
-3. Score: F+G+R per hypothesis. If sum <12 on the chosen hypothesis, gather more evidence (dispatch `evidence-gatherer` agent — Sprint Z4 PRD-055).
-4. Activate after EVID linked (canonical 2-step): create EVID with the test/benchmark/justification, link `informs`, then activate.
+3. Score F+G+R per hypothesis using the rubric above. A sum below 12 indicates a weak foundation; offer the optional evidence-gatherer research and proceed according to the user's choice. Missing optional research does not block the ADR draft and does not replace required verification evidence.
+4. For activation, create a separate verification EVID only when the decision was actually applied, link it with `informs`, run required validation, and obtain explicit user approval in the current run. Without actual verification or current-run approval, leave artifacts in `draft`.
 
 ## When to switch to adr-full.md
 

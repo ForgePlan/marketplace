@@ -1,6 +1,8 @@
 ---
 name: sprint
-description: "Adaptive sprint — scales from quick fix to full release cycle. Auto-detects task complexity: Tactical (quick waves), Standard (ADI + tests + pipeline), Deep (teams + full pipeline + release). One command for all scales."
+description: |
+  EN: Adaptive sprint for tasks from a tactical fix to a deep multi-agent release; choose the workflow by scope. Not a substitute for standalone task, bug, or release procedures.
+  RU: Адаптивный спринт для задач от точечного исправления до глубокой многокомандной поставки; workflow выбирается по масштабу. Не заменяет отдельные процедуры задачи, бага или релиза.
 ---
 
 # Adaptive Sprint
@@ -98,10 +100,10 @@ Tell the user: "Using SPARC Mode [A/B/C]"
 
 ---
 
-> **CRITICAL — SEQUENTIAL HANDOFF RULE:**
-> Each SPARC phase MUST receive the FULL accumulated output of ALL previous phases.
-> NEVER spawn the next phase without passing previous context.
-> Without this, agents produce INCONSISTENT results (proven by testing).
+> **CRITICAL — TRACEABLE, BOUNDED SPARC HANDOFFS:**
+> Give each phase the supplied task scope and required inputs; do not forward every full prior-phase output by default. Label **every excerpt partial** and identify its source ID/path, immutable revision/digest, exact included and omitted scope, and authorized full-source locator/retrieval route, even when nobody needs to open the full source.
+> A rooted ForgePlan artifact ID selects the live artifact, not historical bytes; a digest verifies bytes but does not retrieve old revisions. For live-only sources, verify the digest when opened. Repository sources must use a pinned path + Git commit OID; if the required revision is not retrievable, state that and block affected decisions. Never rely on moving branches or guessed paths.
+> Open sources when a decision depends on omitted content and for independent review of mandatory originals. Missing, inaccessible, mismatched, or conflicting sources block affected decisions pending reconciliation; name the authorized retrieval route/owner. Independent reviewers inspect mandatory originals themselves; summaries are not proof.
 
 ---
 
@@ -119,36 +121,39 @@ Tell the user: "Using SPARC Mode [A/B/C]"
 
 **Mode A (Sequential Pipeline):**
 ```
-You spawn each agent one at a time:
-1. Spawn `specification` agent → receive output → CHECK quality gate
-2. Pass spec output in prompt to `pseudocode` agent → receive → CHECK
-3. Pass spec+pseudo in prompt to `architecture` agent → receive → CHECK
-4. Pass ALL accumulated output to `refinement` agent → receive → CHECK
-5. Completion: you integrate and finalize
+Use these dispatches in order. **After each producer returns, receive its output and wait for its required independent gate to PASS before dispatching a dependent phase.** Phase outputs and gates are not interchangeable:
+1. Specification → pass scope + requirements/AC/constraints; every excerpt carries the source/revision, included/omitted scope, full-source locator and authorized route. Then run C4 Validate-spec; PASS is required before Pseudocode.
+2. Pseudocode → pass scope + required Spec sections and edge cases with full excerpt metadata. Do not run a separate C4; carry the complete notes and pinned source locator/digest to Architecture and its C4 absorption check.
+3. Architecture → pass scope + relevant Spec, complete pseudocode notes, and ADR decisions with locators/digests. C4 must inspect originals and certify RFC fitness plus pseudocode absorption; do not advance until PASS and the Architecture RFC is active.
+4. Refinement → pass active RFC contracts + relevant Spec scenarios and frozen tests if using enforced TDD, with exact source locators/digests. Do not dispatch before the RFC is active. C4 code review and tests must PASS before Completion.
+5. Completion → pass acceptance coverage + gate results; an independent reviewer inspects mandatory originals. This inline summary does not certify itself.
 ```
 
 **Mode B (Team-up Pipeline):**
 ```
 TeamCreate → sparc-orchestrator as team lead
-Tasks with dependencies:
+Tasks and blocking gates:
   #1 Spec          → no blockers
-  #2 Pseudo        → blockedBy: [#1]
-  #3 Architecture  → blockedBy: [#1, #2]
-  #4 Security      → blockedBy: [#1, #3] (parallel with #5)
-  #5 Refinement    → blockedBy: [#1, #2, #3]
-  #6 Completion    → blockedBy: [#4, #5]
+  #1a C4 Spec       → blockedBy: [#1]
+  #2 Pseudo         → blockedBy: [#1a]
+  #3 Architecture   → blockedBy: [#1a, #2]
+  #3a C4 Arch       → blockedBy: [#3] (includes pseudocode-absorption)
+  #4 Security       → blockedBy: [#3a] (parallel with #5)
+  #5 Refinement     → blockedBy: [#3a] + active RFC check
+  #5a C4 Code       → blockedBy: [#5]
+  #6 Completion     → blockedBy: [#4, #5a]
 
-CRITICAL: Orchestrator MUST pass accumulated context via SendMessage when unblocking.
-NEVER assign a blocked task. NEVER let an agent start without previous phase output.
+Before dispatching a dependent task, verify its predecessor gate returned PASS; `blockedBy` must name gate tasks, not just producer tasks. Supply the supplied scope, phase-required inputs, artifact IDs, gate verdicts, and full excerpt metadata. Do not forward every full prior output by default. Never assign a blocked task. Missing, mismatched, or conflicting sources block affected decisions pending reconciliation; independent reviewers inspect mandatory originals themselves.
 ```
 
 **Mode C (Inline — no plugins):**
 ```
-Execute all 5 phases yourself sequentially:
-"Acting as specification agent: [produce requirements]"
-"Acting as pseudocode agent: [produce algorithms based on spec above]"
-"Acting as architecture agent: [produce design based on spec+pseudo above]"
-"Acting as refinement agent: [TDD + implement based on everything above]"
+Run phases in order within this session, maintaining the supplied scope and phase-specific inputs:
+Specification: requirements, acceptance criteria, constraints; record source/revision, included and omitted material, full-source locator and authorized retrieval route for every excerpt. Obtain independent review/approval before Pseudocode.
+Pseudocode: algorithm based on required Spec excerpts and edge cases; retain the complete notes and pinned locator/digest for the Architecture gate.
+Architecture: design based on required Spec sections, complete pseudocode notes, and ADR decisions. Obtain separate review and explicit approval before Refinement. If ForgePlan is used, the Architecture RFC must be active; without ForgePlan, require a written approved design/RFC in the current task context, not a fictional ForgePlan status.
+Refinement: implement only against the approved design and relevant Spec scenarios; no code before the applicable RFC is active or the standalone design has explicit approval. Independent C4 review/test gate must PASS before Completion.
+Completion: verify acceptance coverage against inputs and gates. A separate independent reviewer inspects mandatory originals; this inline mode does not certify itself. If no independent agent is available, obtain human review instead.
 ```
 
 ### Agent Recommendations by Category

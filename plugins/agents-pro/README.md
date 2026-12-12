@@ -46,8 +46,8 @@ Legend: ⚙ = forgeplan-aware (B2 paradigm — `disallowedTools` denylist + cano
 | `architect-reviewer` ⚙ | B | RFC fitness review against parent PRD — modular boundaries, coupling, data-flow, blast radius |
 | `brief-intake` ⚙ | A | First-touch intake — raw idea → structured Brief NOTE artifact |
 | `evidence-recorder` ⚙ | B (fallback) | Generic Profile B EVIDENCE recorder for phases without kind-specialist |
-| `evidence-gatherer` ⚙ | B (research) | Trust Calculus evidence collector — searches 20-30 sources across 5+ categories, scores F+G+R per hypothesis, writes a canonical EVID; dispatched by `adr-architect` / `/decision` / `guardian` when an existing hypothesis scores below threshold |
-| `goal-planner` ⚙ | A | GOAP decomposition — PRD/EPIC → set of RFC tasks via `forgeplan_decompose` |
+| `evidence-gatherer` ⚙ | B (research) | Evidence collector for Trust Calculus — scores each inspected source with F+G+R, records provenance, aggregate and contradictions, and creates a linked, validated EVIDENCE draft; no fixed source-count or category quota |
+| `goal-planner` ⚙ | A | GOAP decomposition — PRD/EPIC → RFC task plan, primarily via `forgeplan_decompose` with local analysis when unavailable |
 | `guardian` ⚙ | B-gate | Pre-activation gate — binary verdict PASS/CONCERNS/BLOCKER from full EVID chain |
 | `research-analyst` ⚙ | C (read-only) | Read-only research — internal context + external prior art, never persists state |
 | `security-expert` ⚙ | B | Security audit — OWASP/STRIDE/CWE findings as EVIDENCE artifact |
@@ -103,7 +103,7 @@ Each agent has a **canonical profile** dictating its forgeplan surface:
 | Profile | Identity | Forgeplan operations allowed |
 |---------|----------|-------------------------------|
 | **A** Creator | Creates new artifacts | `forgeplan_new`, `_update`, `_link`, `_validate`, `_generate`, `_get`, `_list`, `_search`; denies `_activate` |
-| **B** Reviewer | Audits, produces EVIDENCE | `forgeplan_new` (EVID kind), `_update`, `_link`, `_validate`, `_get`, `_list`, `_search`; denies `_activate/_reason/_claims/_release/memory_retain` |
+| **B** Reviewer | Audits, produces EVIDENCE | `forgeplan_new` (EVID kind), `_update`, `_link`, `_validate`, `_get`, `_list`, `_search`; denies `_activate/_reason/_claims/memory_retain`; `claim`/`release` are permitted only when an agent's own workflow explicitly requires them, and only for claims it owns |
 | **C** Read-only | Research, no state mutation | `forgeplan_get`, `_list`, `_search`, `_health`; denies ALL mutations |
 | **C-coder** | Source files only | Source mutations via Write/Edit/Bash; denies all forgeplan mutations |
 | **D** Maintainer | Fix existing artifacts | `forgeplan_update`, `_link`, `_validate`, `_get`, `_list`, `_search`; denies `_new`, `_activate`, `_reason`, Write/Edit |

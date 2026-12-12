@@ -1,6 +1,9 @@
 ---
 name: build
-description: Runs the implementation team from a finished research report — reads IMPLEMENTATION-PLAN.md (phases, file ownership, acceptance criteria) and the SUMMARY with ADRs, spawns teammates by phase (sequential or parallel), and verifies the result via build/typecheck/tests. On completion, **automatically writes a single EvidencePack via forgeplan MCP** (`mcp__forgeplan__forgeplan_new` + `forgeplan_update` + `forgeplan_link`) so the build lands in the artifact graph — no manual step required (CLI fallback if MCP not connected; explicit warning if neither available, never a silent skip). Use when research is already done (via research or manually) and only "execute the plan" is left. Triggers (EN/RU) — "build from research", "execute IMPLEMENTATION-PLAN", "implement based on research report", "имплементируй по research", "выполни план", "/build".
+description: |
+  EN: Implements an existing research plan; use when IMPLEMENTATION-PLAN.md and its summary are ready, not for planning or research.
+  RU: Реализует готовый план исследования; нужен IMPLEMENTATION-PLAN.md и summary, не для планирования или исследования.
+  Triggers: "build from research", "execute IMPLEMENTATION-PLAN", "implement based on research report", "имплементируй по research", "выполни план", "/build".
 origin: forgeplan
 ---
 
@@ -154,6 +157,9 @@ Combine with:
   messaging.
 - **test-writer**: tests for all layers.
 
+The authorized outer orchestrator supplies the real parent artifact (if any), implementation claim owner, absolute physical `checkout_root`, absolute ForgePlan `workspace`, and exclusive files. Verify the actual checkout/workspace binding before writes; never guess a worktree path. Concurrent writers require distinct verified checkouts or serialization. Designate one authorized integration owner and checkout; final checks run against the integrated revision. When a real parent exists, the outer orchestrator must confirm its implementation claim before dispatching writers; refusal or uncertainty blocks the task and must not be reclassified as chat-only or bypassed through shell. When no real parent exists from the outset, no claim is required. The outer orchestrator owns release after complete handoff, or retain/renew/reassignment on incomplete, blocked, crashed or interrupted exits. Before a same-artifact role-specific claim, confirm the parent claim was released; role-specific claims remain with their authorized owners. Never release/sweep another role's claim. Never invent an artifact or claim.
+
+Reports distinguish concise excerpts from full records, name omitted scope, and provide an accessible path/artifact ID for the full version at the same revision. Independent verification reads the actual integrated checkout and diff and runs relevant checks itself.
 (Names are illustrative. Actual roster depends on what's in the plan.)
 
 #### Teammate prompt
@@ -231,13 +237,9 @@ lines" sections if present; ask the user once if none are recorded.
 - When backend-dev finishes stores → unblock frontend-dev for hooks.
 - When test-writer needs types → wait for backend.
 - Handle blockers, replan tasks if needed.
-- **Teammate crashes or times out** (marketplace#169): don't ship
-  unverified. Self-verify — re-run the affected phase's
-  typecheck/build/tests yourself (Step 6) and read the diff independently
-  — rather than trusting a partial or absent teammate report. If the
-  teammate held a `forgeplan_claim` (some projects claim-wrap builders the
-  way [`sprint`](../sprint/SKILL.md) does), release it before continuing —
-  see `sprint` §4c-bis for the claim-sweep half of this discipline.
+**Teammate crashes or times out:** do not ship unverified. Read the actual diff in the authorized checkout and independently rerun affected checks; record which check ran and its result. The authorized outer orchestrator owns the implementation parent claim, while each role-specific claim stays with its authorized owner. On crash, that claim owner retains/renews or explicitly reassigns it; the next role waits until the current owner releases before claiming the same artifact. Never release or sweep another role's claim. Keep approvals, retries and blockers in the consolidated report; deduplicate findings without dropping their supporting evidence or status.
+
+**Before Step 6:** the designated integration owner merges/applies every completed writer's changes into the assigned integration checkout and records the integrated revision. Step 6 checks run against that checkout and revision. If integration or a required check fails, keep dependent phases blocked; an evidence report or evidence-operation failure cannot mark them ready.
 
 ### Step 6: Verify
 
@@ -264,122 +266,13 @@ cargo test {affected-crate}
 All three are mandatory: typecheck, build, test. If anything is red — don't
 declare the phase done.
 
-### Step 7: Evidence Capture (MANDATORY — PRD-077 FR-013)
+### Step 7: Evidence disposition
 
-> **This step is not optional.** When verification passes (typecheck + build +
-> tests all green) and before updating docs, `/build` MUST emit one EvidencePack
-> that captures the build outcome and links it to the parent PRD/RFC. Skipping
-> = artifact graph stays blind, `forgeplan score` won't reflect the work, and
-> `forgeplan health` reports a missing-evidence blind spot.
+When authorized by the caller and permitted by the applicable autonomy/approval gate, record one EvidencePack for a verified build and link it to a real parent PRD/RFC/SPEC. For chat-only work with no real parent, use one session-level EvidencePack without inventing a SESSION ID or linking it to a synthetic artifact. Evidence creation is not authorization to activate; obtain explicit user approval before activation. If MCP/CLI is unavailable or the operation is refused, report the exact limitation rather than creating a placeholder.
 
-Unlike `/sprint` (multi-wave, multi-EVID, batched), `/build` is **one-shot**:
-single target, single completion → exactly one EVID.
+Enumerate distinct touched artifacts from the implementation plan, teammate reports, and commit references. Deduplicate repeated findings without dropping supporting evidence, approvals, retries or blocker state. The EvidencePack must name the source revision, acceptance criteria covered when applicable, checks actually run and outcomes, and unresolved blockers. Include `## Structured Fields` with observed `verdict`, `congruence_level`, and `evidence_type`; do not assert a verdict, measurement or pass that was not observed. Handoff excerpts state omitted scope and provide an accessible path/artifact ID to the complete report at the same revision. Independent reviewers inspect the actual integrated checkout/diff and run assigned checks.
 
-#### Algorithm
-
-```
-1. Identify parent_artifact_id:
-   - Read IMPLEMENTATION-PLAN.md (or 00-SUMMARY.md) for a "Parent: PRD-NNN"
-     or "RFC: RFC-NNN" reference at the top.
-   - If not present, grep the plan body for PRD-NNN / RFC-NNN / SPEC-NNN.
-   - If still nothing, ask the user: "Which PRD/RFC does this build inform?"
-     (Standard+ depth requires an artifact; Tactical may skip — note in report.)
-
-2. Build the EVID title:
-   "{plan-name}: implementation complete — {N} phases / {M} files / {T} tests"
-
-3. MCP-first (when mcp__forgeplan__forgeplan_new is in the tool list):
-   a) evid = mcp__forgeplan__forgeplan_new(kind="evidence", title=<title>)
-   b) mcp__forgeplan__forgeplan_update(id=evid["id"], body=<body — see template>)
-   c) mcp__forgeplan__forgeplan_link(
-          source=evid["id"], target=parent_artifact_id, relation="informs"
-      )
-   d) relay evid["_next_action"] into the final report
-
-4. Shell fallback (MCP tools absent):
-   a) forgeplan new evidence "<title>"      # capture EVID-MMM from output hint
-   b) $EDITOR .forgeplan/evidence/EVID-MMM-*.md   # paste body template
-   c) forgeplan link EVID-MMM <parent_artifact_id> --relation informs
-
-5. If MCP+CLI both unavailable (no forgeplan binary on PATH):
-   - DO NOT silently skip
-   - WARN explicitly: "MCP+CLI both unavailable. Capture this evidence
-     manually after the build:" then print the would-have-been commands +
-     the body template so the user can paste verbatim.
-
-6. Activation prompt (optional, single):
-   "EVID-MMM created (draft). Activate now? [Y/n]"
-   - Default Y for interactive sessions; auto-skip when called from /autorun
-   - On Y: mcp__forgeplan__forgeplan_activate(id=evid["id"])
-           OR forgeplan activate EVID-MMM
-```
-
-#### EvidencePack body template
-
-> Required structured fields keep R_eff from collapsing to 0.1 (CL0 penalty).
-> Defaults below are appropriate for build runs — sprint-style measurement
-> against IMPLEMENTATION-PLAN acceptance criteria.
-
-```markdown
-## Structured Fields
-
-verdict: supports
-congruence_level: 3
-evidence_type: measurement
-
-## Build summary
-
-- Plan: {path to IMPLEMENTATION-PLAN.md}
-- Parent artifact: {PRD-NNN / RFC-NNN}
-- Phases executed: {1, 2, 3 | "all" | "phase 1 only"}
-- Teammates spawned: {role-1, role-2, ...}
-
-## Files created / modified
-
-- NEW ({count}): {list — truncate top 5 + "+ N more"}
-- MODIFIED ({count}): {list — truncate top 5 + "+ N more"}
-
-## Tests added
-
-- Count: {N}
-- Coverage: {what they cover — bullet 2-3 items}
-- Pass rate: {N/N passing}
-
-## Verification
-
-- typecheck: ✓ ({command, e.g., `pnpm tsc --noEmit`})
-- build:     ✓ ({command})
-- tests:     ✓ ({command})
-- lint:      ✓ ({command, if run})
-
-## Acceptance criteria validation
-
-{paste the AC table from IMPLEMENTATION-PLAN.md and tick ✓/✗ each row}
-
-## Blockers / tech debt discovered
-
-{from teammate reports — if none, write "None."}
-```
-
-#### Why one EVID, not per-phase
-
-A `/build` invocation is the unit of completion: the plan was read once,
-the team spawned once, verification ran once. One EVID per build keeps the
-artifact graph clean. If a build is split across sessions (incremental
-phases over days), prefer **updating the same EVID body** (re-emit `forgeplan
-update id=EVID-MMM body=...`) rather than creating a new EVID per session —
-keeps the trail single-threaded. The forgeplan-aware flow in the existing
-"Forgeplan integration" section already calls this out.
-
-#### Do NOT skip when verification is red
-
-Step 6 already requires green typecheck + build + tests before declaring the
-phase done. Step 7 (evidence) runs only after Step 6 passes — so a red build
-correctly skips evidence (because the build itself isn't a completion). If
-the user explicitly accepts a partial build, emit the EVID with
-`verdict: weakens` and a body section listing what failed; this is the
-honest record.
-
+If a partial outcome is authorized for recording, state failures and limitations explicitly. A red build is not complete.
 ### Step 8: Update Docs
 
 1. **TODO files** — `[x]` for completed, `[ ]` for gaps.
@@ -460,9 +353,7 @@ build research/reports/{dir} --phase 1
 | No verify after each | Cascade failures | typecheck + test after every phase |
 | Frontend before backend types | Types out of sync | Backend → types → frontend |
 | Skip TODO/RFC update | Knowledge lost | Step 8 is mandatory |
-| ⛔ Skip post-build evidence emission | Artifact graph blind, R_eff stays at 0.1 | Step 7 is MANDATORY — one EVID per build |
-| Silent skip when MCP+CLI both unavailable | User never learns evidence wasn't captured | WARN explicitly with copy-paste commands |
-| Auto-activate without prompt | Bypasses user review of generated evidence | Default to `[Y/n]` prompt; `/autorun` defers to draft |
+| ⛔ Treat evidence as automatic | Bypasses authorization and user review | Record only when authorized; use a real parent or an unlinked chat-session EvidencePack, never invent artifacts or activate implicitly |
 
 ---
 
@@ -477,52 +368,18 @@ build research/reports/{dir} --phase 1
 
 ---
 
-## Forgeplan integration
+## ForgePlan integration
 
-`/build` is **forgeplan-aware end-to-end** when `forgeplan` is on `$PATH` or
-`mcp__forgeplan__*` tools are exposed:
+`/build` uses ForgePlan only for caller-authorized operations. The authorized outer orchestrator owns the implementation parent claim. Role-specific agents may manage separate claims only when their own contract authorizes it; those claims remain with their owners, same-artifact claims are serialized, and no agent releases another role's claim. With a real parent, link authorized EvidencePacks to it; chat-only builds may record one unlinked session-level EvidencePack without inventing a SESSION ID or surrogate artifact. If evidence creation/linking is unavailable or refused, report the exact failure.
 
-- **Post-verification evidence autopublish** — MANDATORY (§Step 7), one EVID
-  per completed build, linked `informs` to the parent PRD/RFC, structured
-  fields filled by the skill
-- **Optional activation prompt** — interactive sessions get a `[Y/n]` for
-  immediate EVID activation; non-interactive (e.g., `/autorun`) leaves it
-  draft for batch activation later
+Evidence reports include source revision, actual checks and results, acceptance criteria, blockers, approvals and relevant evidence. Excerpts identify omitted scope and provide an accessible full report at the same revision. Independent verification checks actual files/diff and runs assigned checks.
 
-No manual `forgeplan new evidence` is required after a clean build; the
-skill writes it for you. The commands below describe the shape; the skill
-calls them.
+### Before `/build`
 
-### Before `/build` (still user's responsibility)
+The plan should identify its real parent PRD/RFC/SPEC when one exists. If it does not, report the gap; do not create a surrogate artifact.
 
-The IMPLEMENTATION-PLAN.md should already reference the parent PRD/RFC (created by `/research` → `/refine` → `/rfc`). If not, create one:
-
-```bash
-forgeplan route "<scope of the IMPLEMENTATION-PLAN>"
-forgeplan new prd "<title>"            # if Standard+ depth
-forgeplan validate PRD-NNN
-```
-
-### During / after `/build` (skill calls these automatically)
-
-```bash
-# After Step 6 (typecheck + build + tests all green):
-forgeplan new evidence "<plan>: implementation complete — N phases / M files / T tests"
-forgeplan link EVID-MMM PRD-NNN --relation informs
-# Skill then prompts: "Activate EVID-MMM now? [Y/n]"
-# On Y:
-forgeplan activate EVID-MMM
-# User next steps (skill does not auto-run these):
-forgeplan score PRD-NNN            # R_eff reflects the new evidence
-forgeplan activate PRD-NNN         # parent PRD: draft → active (if ready)
-```
-
-For `/build` runs that take multiple sessions (each adding a phase), prefer
-`forgeplan update id=EVID-MMM body=...` on the *existing* EVID rather than
-creating new EVIDs per session — keeps the trail single-threaded. The skill
-will create a fresh EVID on each invocation by default; pass the existing
-EVID-MMM in the plan's frontmatter to override and update-in-place instead.
+If an authorized caller requests incremental evidence updates across sessions, update the existing real EVID only when that operation is permitted. Preserve its revision history and report what changed; never create a surrogate artifact.
 
 ### Want this orchestrated for you?
 
-`/forge-cycle` (in [`forgeplan-workflow`](../../../../plugins/forgeplan-workflow/README.md)) handles the full build + evidence + activate flow when you start from a task description rather than an existing IMPLEMENTATION-PLAN.
+`/forge-cycle` (in [`forgeplan-workflow`](../../../../plugins/forgeplan-workflow/README.md)) coordinates the full build/evidence/activation process under its own authorization and approval gates when starting from a task description.
