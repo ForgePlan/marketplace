@@ -32,6 +32,14 @@ The agent MUST follow this structure when generating sprint plans.
 - RFC: `{rfc-path}` (if applicable)
 - TODO: `{todo-path}` (line range if known)
 
+## Team Dispatch Binding
+
+- Parent artifact: `{real PRD/RFC/SPEC ID or none — no claim required}`
+- Implementation claim owner: `{outer orchestrator; confirm claim only when a real parent exists}`
+- ForgePlan workspace: `{verified absolute path}`
+- Integration owner and checkout: `{authorized owner; verified absolute path}`
+- Each concurrent teammate's physical `checkout_root`: `{verified absolute path; distinct per writer}`
+
 ## What's already done
 ✅ {Phase/item 1} ({summary — LOC, tests, key deliverables})
 ✅ {Phase/item 2} (...)
@@ -113,6 +121,10 @@ Wave N+1: [agent-d] [agent-e] — in parallel
 3. {sprint-specific rule 1}
 4. {sprint-specific rule 2}
 5. 0 new TS errors
+6. If a real parent exists, the authorized outer orchestrator confirms one implementation claim before writer dispatch. A refused/unconfirmed claim blocks the work; do not reclassify it as chat-only. If no real parent exists from the outset, no claim is required.
+7. Designate an authorized integration owner. After all writers finish, that owner integrates their changes into the integration checkout, records the integrated revision, and independently verifies its diff and relevant checks before evidence capture or dependent waves. Integration/check failures keep dependent waves blocked; an EvidencePack that reports failure, or failure to create/link required evidence, cannot mark the wave ready or unblock dependents.
+8. Before any progress update or pause, capture one EvidencePack per touched real artifact (`informs`) or one unlinked session-level EvidencePack for chat-only work, with no synthetic SESSION ID. Include `## Structured Fields` containing observed `verdict`, `congruence_level`, and `evidence_type`, plus revision, checks/outcomes, approvals, retries and blockers. Never invent passing results.
+9. Never activate without explicit user approval in the current run. Preserve all original red lines.
 
 ## Post-Sprint: Insights Extraction (REQUIRED!)
 

@@ -38,8 +38,7 @@ Use it as your structure — 6 named sections.
 Don't ask the user for things you can already see. From the current chat context:
 
 - **Context**: what was discussed in the last 1-3 turns leading to the choice.
-- **Hypotheses considered**: which options came up in conversation. If only one was discussed, prompt the user for two more (DDR rule: minimum 3).
-- **Decision**: which option the user picked.
+- **Hypotheses considered**: options actually discussed in the session. Do not invent extra alternatives to meet a count; ask only for a missing distinction that materially affects the decision.
 
 Ask the user ONLY for what's missing:
 - Revisit Trigger (the key MUST field — usually not in chat history)
@@ -49,20 +48,20 @@ Ask the user ONLY for what's missing:
 
 For each hypothesis, score by the rubric in the template:
 
-- **F** (Formality): 0 if "gut feel", 9 if "spec/proof"
-- **G** (Granularity): 0 if "slow", 9 if "p99=47ms @ 10k RPS"
-- **R** (Reliability): 0 if "Slack anecdote", 9 if "peer-reviewed or our prod benchmark"
+- **F** (Formality): use the template's full 0–9 scale, from unsupported impressions to formal specification/proof.
+- **G** (Granularity): use the template's full 0–9 scale, from vague claims to reproducible results with workload and configuration.
+- **R** (Reliability): use the template's full 0–9 scale; 0 for an unverified assertion, 1–2 for a traceable isolated anecdote or self-interested vendor claim, 3–4 for credible but indirect reporting, 5–6 for neutral or independently corroborated evidence, 7–8 for peer-reviewed work, official conference evidence, or a well-documented benchmark, and 9 only for reproducible measurements in the relevant environment. Peer review alone is not R=9.
 
-If the chosen hypothesis's F+G+R sum <12, OFFER to dispatch the `evidence-gatherer` agent for rigorous evidence collection. Do NOT force this — it's user's choice whether the rigour is worth the time.
+If the chosen hypothesis's F+G+R sum is below 12, OFFER (do not require) the user optional evidence-gatherer research. If accepted, dispatch it in synthesis-only mode because the ADR parent does not exist yet; request analysis only, not a persisted EVIDENCE artifact.
 
 ```
 Task(
   subagent_type = "agents-pro:evidence-gatherer",
-  prompt = "Gather evidence for hypothesis '<H>'. Current F+G+R sum is <N> (below 12). Search 20-30 sources across 5+ classes, score R per source, ask user for production data if applicable, return per-source breakdown."
+  prompt = "Assess evidence for hypothesis '<H>'. Current F+G+R sum is <N> (below 12). No parent ADR exists yet: run synthesis-only, do not claim/create/update/link/validate/release any ForgePlan artifact, and return source-scored synthesis, provenance, aggregate, contradictions, and limits only. State that a real parent is required to persist an EVIDENCE artifact. No source count or category quota; never claim an unchecked gate passed."
 )
 ```
 
-When the agent returns, take its synthesis EVID's aggregate F+G+R and re-score the hypothesis. Update the light ADR's Evidence table with the new numbers + cite the evidence-gatherer EVID by ID. If still <12 after rigorous gathering — be honest about the weak foundation in the Decision section ("chose this despite weak evidence because <reason>").
+Use optional synthesis-only research to reassess the hypothesis. No research EVIDENCE artifact is expected before the ADR exists; the synthesis is not persisted, and must not be reported as a created/linked/validated EVID. Its absence does not block ADR drafting. Activation still requires a separate verification EVID based on actual application, linked to the ADR, plus all project-required checks passing.
 
 ### Step 4 — Create the ADR
 
@@ -71,28 +70,38 @@ adr = forgeplan_new(kind="adr", title="<one-sentence decision>")
 forgeplan_update(id=adr.id, body=<filled adr-light.md template>)
 ```
 
-### Step 5 — Create EVID + activate
+If creating or updating either artifact fails, report the exact failure and do not claim that artifact exists.
 
-The EVID for a light ADR can be inline (1-2 paragraphs verifying the decision was actually applied — e.g., "config X is now in production as of commit Y"):
+
+### Step 5 — Create verification evidence; activate only after required checks and approval
+
+Create the verification EVID only after verifying that the decision was actually applied. Cite real evidence (for example, the relevant configuration change and commit); do not claim application without verifying it. If the decision has not been applied, do not create a verification EVID or activate the ADR; leave it in draft.
 
 ```python
-evid = forgeplan_new(kind="evidence", title="Verification — decision <NNN> applied", parent_id=adr.id)
-forgeplan_update(id=evid.id, body=<bold-pattern with Verdict: APPLIED, Congruence level, Evidence type>)
-forgeplan_activate(id=evid.id)
-forgeplan_activate(id=adr.id)
+evid = forgeplan_new(kind="evidence", title="Verification — decision <NNN> applied")
+forgeplan_update(id=evid.id, body=<evidence-supported body with applicable verdict and metadata>)
+forgeplan_link(source=evid.id, target=adr.id, relation="informs")
 ```
 
-### Step 6 — Confirm to user
+Run the project's required validation for the verification EVID and ADR. Resolve MUST findings and re-validate where possible. If EVID creation, linking, or a mandatory check fails or is unavailable, leave affected artifacts in draft and report the exact blocker; never report the gate as passed. After all checks pass, ask for explicit user approval in this current run. Do not call either activation operation until approval to activate both artifacts is received; earlier or blanket approval does not count. Without current-run approval, leave both in draft.
 
+```python
+forgeplan_validate(id=evid.id)
+forgeplan_validate(id=adr.id)
+forgeplan_activate(id=evid.id)  # only after explicit approval in this run
+forgeplan_activate(id=adr.id)   # same current-run approval; stop if the first activation fails
+```
+### Step 6 — Confirm to user
 Tell the user:
-- ADR-NNN created and active
-- Revisit Trigger summary (1 line — when this will need re-opening)
-- If F+G+R was low: remind about `evidence-gatherer` as a follow-up if rigour matters
+- ADR-NNN's actual status (active only if it was activated; otherwise draft)
+- Revisit Trigger summary, if available
+- Any mandatory check that is pending or blocked, and the missing evidence/enrichment
+- If F+G+R was low, whether the user wants optional evidence-gatherer follow-up; distinguish it from required verification evidence.
 
 ## Hard rules
 
 1. **Never skip Revisit Trigger.** This is the DDR distinction from old-style ADR. A decision without a trigger is a memorial.
-2. **Never artificially inflate F+G+R.** If it's a gut feel, write F=2 G=2 R=2. Self-honest weak score is more valuable than a fake strong one.
+2. **Never artificially inflate F+G+R.** Score each dimension by the template rubric. An unsupported gut feeling is F=0; use G=0 when it provides no specific detail, and R=0 when its basis is unverified. Do not assign a canned score where the actual evidence warrants another value.
 3. **If you exceed 400 lines, STOP and switch to `adr-architect` full template.** This is a light record; if it needs more, the decision is bigger than light scope.
 4. **Never wait on the user for >2 follow-up questions.** Make reasonable defaults, note what's assumed, let the user correct after the ADR is created.
 5. **Default Depth = Tactical.** Light ADR is by definition tactical scope.

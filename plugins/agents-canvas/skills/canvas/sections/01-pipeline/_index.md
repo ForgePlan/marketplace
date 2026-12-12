@@ -1,9 +1,12 @@
 # CANVAS pipeline — the ordered C-A-N-V-A walk
 
-The full phase list the `canvas-coordinator` conducts. Each letter maps to one worker phase; `Intake`
-and `Retro` bookend the five. **Cardinal rule:** every phase receives the full accumulated output of all
-prior phases (Phase N gets 1..N-1) — the coordinator carries artifact IDs + salient content forward in
-each dispatch prompt.
+The `canvas-coordinator` supplies each phase its scope and phase-specific inputs, without forwarding every full prior output by default. **Every excerpt must be labeled partial** and identify its source ID/path, immutable revision/digest, exact included and omitted scope, plus the exact authorized full-source locator and retrieval route—even when opening the full source is unnecessary. A live artifact ID does not select historical bytes, and a digest verifies bytes but does not retrieve old revisions. For live-only sources, verify the digest when opened; if the required revision is unavailable or mismatched, block affected decisions pending reconciliation. Independent reviewers open mandatory originals themselves. Preserve the phase-specific inputs, artifacts, and gates listed below.
+
+**Revision gate:** Audit and Norm-check must independently open the same pinned snapshot directory
+and verify its digest. Before Vectorize uses live `.pen` nodes, it re-exports the same node scope via
+Pencil MCP and verifies the normalized digest matches that approved snapshot; mismatch/unavailability
+blocks the phase and returns to Capture. Storybook visual review uses the pinned reference screenshots,
+not a newer live design.
 
 | # | Phase | Letter | Owner | Context | Output |
 |---|---|---|---|---|---|

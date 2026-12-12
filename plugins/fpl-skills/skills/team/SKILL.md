@@ -1,6 +1,9 @@
 ---
 name: team
-description: 'Foundational skill for launching multi-agent teams — TeamCreate vs parallel Task() (sub-agents), team-lead vs teammate roles, file ownership, dynamically spawning new agents for additional work, cleanup. Used as the base layer by other multi-agent skills (research, audit, sprint, wave) or directly when the user asks to parallelize a task. **No direct forgeplan dependency** (per PRD-022 Tier B): pure team-dispatch primitive; downstream sub-agents handle MCP-first forgeplan ops on their own per their canonical profile (A/B/C/C-coder/D). Triggers (EN/RU) — "create agent team", "run agents in parallel", "team up", "split work across agents", "распараллель", "запусти команду агентов", "team up", "/team-up".'
+description: |
+  EN: Guidance for multi-agent collaboration; use when parallelizing work, not for serial tasks.
+  RU: Правила командной работы агентов; для параллельных задач, не для последовательных.
+  Triggers: "create agent team", "run agents in parallel", "team up", "split work across agents", "распараллель", "запусти команду агентов", "/team-up".
 origin: forgeplan
 ---
 
@@ -195,6 +198,17 @@ You are {role} on team "{team-name}".
 7. Library docs: prefer Context7 MCP over web search.
 8. Known issues: {KNOWN-ISSUES.md path}.
 
+=== DISPATCH BINDING (required before any write) ===
+Parent artifact: {real RFC/SPEC ID, or "none — chat coordination only"}
+Authorized claim owner: {outer orchestrator identity}
+Physical checkout_root: {verified absolute path unique to this teammate when concurrent}
+ForgePlan workspace: {verified absolute path}
+
+If a real parent artifact exists, the authorized outer orchestrator confirms one implementation parent claim before dispatch. If acquisition is refused or unconfirmed, no writer is dispatched; record the owner/disposition and do not reclassify the task as chat-only or bypass through shell. If no real parent exists from the outset, no claim is required; coordinate without inventing an artifact. The orchestrator releases after complete handoff, or retains/renews/reassigns on incomplete, blocked, crashed or interrupted exits. Teammates do not acquire/release that implementation parent claim. Role-specific agents may manage separate claims only when their own contract authorizes it; those claims remain with their owners, same-artifact claims are serialized, and no agent releases another role's claim. For a same-artifact handoff, confirm the prior claim was released before the next role claims. Never invent a SESSION artifact or claim for chat-only work.
+
+Confirm each actual checkout/workspace binding before edits. Never guess a worktree path or use an MCP startup default. Assign every writable file to exactly one writer per wave. Concurrent writers require distinct verified checkouts or serialization; every read, write and check stays in the assigned checkout. Name one authorized integration owner and checkout; the team lead coordinates only, and final checks run against the integrated revision.
+
+Reports preserve evidence, approval decisions, retries and blockers while deduplicating repeated findings. Use a concise excerpt, state omitted scope, and give an accessible path/artifact ID for the full report at the same revision. Independent verification checks actual files/diff and runs assigned checks; a summary alone is not verification.
 === YOUR FILES (strict ownership) ===
 
 NEW:
@@ -292,9 +306,7 @@ backend-dev + frontend-dev + test-writer. Backend and tests can run in parallel
 
 ### Recipe 3: Bug Hunt (4 agents)
 
-Each agent **tests its hypothesis** and actively tries to **falsify** the
-others. Hypotheses — auth / data / config / timing (race condition).
-Convergence = root cause confirmed.
+Agents test plausible competing explanations and try to falsify them. Use only as many hypotheses as the evidence supports; there is no minimum quota. Preserve evidence, approval decisions, retries and blockers when consolidating reports.
 
 ### Recipe 4: Research (3 agents)
 

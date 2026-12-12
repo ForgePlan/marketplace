@@ -1,25 +1,10 @@
 ---
 name: canvas
 description: |
-  Entry point for the CANVAS design-system -> code pipeline — the master-coordinated walk from a Pencil
-  design to **native code in the consuming project's own framework** (framework resolved via Step 0 —
-  Capture -> Audit -> Norm-check -> Vectorize -> Assemble), an instance of the AD/AID-PDLC sub-cycle
-  contract (ADR-010 / RFC-021),
-  hook-gate=YES. Dispatches the canvas-coordinator master, which walks EVERY phase + EVERY verifier as
-  separate isolated-context Task sub-agents (BMAD-shaped) — including the Pencil-touching Designer and
-  Storybook-Porter (Pencil MCP works in dispatched sub-agents) — with a blocking generator-not-verifier
-  gate at each handoff and a fail-closed PreToolUse tokens-gate that blocks design-system/framework
-  source writes until the tokens RFC is active.
-  EN: Run CANVAS on a design-system slice — Pencil DS -> Audit -> Norm-check vs ForgePlan -> Storybook
-  port manifest (single-source tokens via the project's token tool) -> native component code in the
-  project's own framework + visual tests. Use for Pencil-to-code design-system work, not feature logic
-  (SPARC), greenfield products (BMAD), or bug hunts (RIPER).
-  RU: Запусти CANVAS на срез дизайн-системы — Pencil DS -> Audit -> Norm-check против ForgePlan ->
-  Storybook port-манифест (единый источник токенов через инструмент проекта) -> нативный код в
-  фреймворке проекта + визуальные тесты. Для работы "из Pencil в код", не для фич-логики (SPARC),
-  greenfield (BMAD) или поиска багов (RIPER).
+  EN: Purpose: guide a Pencil design-system slice through audit, norm-check, tokens, Storybook, and native framework code. Select Pencil-to-design-system work in the consuming project's resolved framework; not feature logic (SPARC), greenfield (BMAD), or bug hunts (RIPER).
+  RU: Назначение: провести срез дизайн-системы из Pencil через аудит, norm-check, токены, Storybook и нативный код фреймворка. Для дизайн-системы в выбранном фреймворке проекта; не для логики фич (SPARC), greenfield (BMAD) или поиска багов (RIPER).
   Triggers: "canvas", "/canvas", "run canvas", "pencil to code", "design system pipeline", "storybook port",
-  "design system to code", "tokens to storybook", "из pencil в код", "перенеси дизайн-систему в storybook",
+  "design system to code", "tokens to storybook", "из Pencil в код", "перенеси дизайн-систему в storybook",
   "проведи дизайн через canvas", "дизайн-система в код"
 ---
 
@@ -173,6 +158,20 @@ Task(subagent_type="agents-canvas:canvas-coordinator",
        task-id: <id>
      """)
 ```
+
+The Vectorize agent must re-export the same scoped live `.pen` nodes through Pencil MCP and verify
+that their normalized digest matches the exact snapshot approved by Audit and Norm-check before
+using live data. A mismatch or unavailable source blocks Vectorize and returns the work to Capture;
+do not build from a different revision. Later visual review uses the same pinned snapshot screenshots.
+
+For **every excerpt in the dispatch**, include: `source_id/path`, immutable `revision/digest`,
+`included_scope`, `omitted_scope`, `full_source_locator`, and `authorized_retrieval_route`. Mark
+excerpts as partial. Supply the full-source locator and route even if no phase needs to open the full
+source. An artifact ID read through rooted ForgePlan tools selects the live artifact, not historical
+bytes; a digest verifies bytes but does not retrieve old revisions. For live-only sources, verify the
+digest when opened. If the required revision is unavailable or the digest differs, state that, give
+the authorized route/owner, and block affected decisions pending reconciliation. Independent reviewers
+open mandatory originals themselves; summaries do not replace them.
 
 See `sections/01-pipeline/_index.md` for the full ordered pipeline (incl. the FR-9 dispatch discipline)
 and `sections/02-gates/_index.md` for the per-gate verdict + activation protocol.
