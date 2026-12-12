@@ -23,36 +23,37 @@ A Claude Code plugin that provides structured engineering workflow automation fo
 ```
 > /forge-cycle
 
-Step 1: Health check
-  Active: 5, Draft: 12, Blind spots: 1 (RFC-003 no evidence)
-  -> Fix blind spot first? [skip/fix]
+Step 1: Health check and confirm workspace
 
-Step 2: Task
+Step 2: Task and route
   > "Add PDF export for artifacts"
+  forgeplan route --level 0 -> Tactical (default risk signal, not a scope verdict)
+  After confirming this is a Standard feature, proceed with the PRD path
 
-Step 3: Route
-  forgeplan route -> Depth: Standard, Pipeline: PRD -> RFC
+Step 3: Shape
+  Create PRD; fill MUST sections, validate, and run required ADI
+  Record ADI EVIDENCE linked to PRD with `informs`
 
-Step 4: Shape
-  forgeplan new prd "PDF Export" -> PRD-025
-  Filling: Problem, Goals, FR...
-  forgeplan validate PRD-025 -> PASS
+Step 4: Pre-Build gate
+  Run applicable gate; stop and resolve failures before Build
 
-Step 5: Build
-  Implementing FR-001..FR-003...
-  Tests: 12 new, all passing
+Step 5: Build and verify
+  Implement against the PRD; run relevant tests
 
-Step 6: Evidence
-  forgeplan new evidence "12 tests, audit clean" -> EVID-008
-  forgeplan link EVID-008 PRD-025
-  R_eff: 0.00 -> 1.00
+Step 6: Independent reviews
+  Run required Profile B artifact review and independent code/security/architecture/test reviews;
+  resolve findings before proceeding
 
-Step 7: Activate
-  forgeplan activate PRD-025 -> active
+Step 7: Implementation evidence
+  Record actual implementation EVIDENCE linked to the PRD
 
-Step 8: Commit
-  feat(export): add PDF export for artifacts
-  Refs: PRD-025, FR-001..003
+Step 8: Guardian and activation
+  Guardian reads the full linked chain and returns PASS; separately obtain user approval,
+  activate guardian EVIDENCE without force, and verify it is active
+  Run rooted target review; activate the PRD only after review PASS and explicit approval
+
+Step 9: Commit
+  Follow the executor contract for authorization and remaining cycle stages
 ```
 
 **See also**: [Process Reference (EN)](../../docs/process-from-idea-to-delivery-EN.md) / [(RU)](../../docs/process-from-idea-to-delivery-RU.md) — how `/forge-cycle` integrates into the complete idea-to-delivery workflow with methodology routing and adversarial review.
@@ -78,16 +79,13 @@ Step 8: Commit
 | R_eff | Evidence scoring and quality gates |
 | Memory | Cross-session memory via CLAUDE.md and Hindsight |
 
-### Hint Contract (v1.5.0+, requires Forgeplan v0.25.0+)
+### Hint Protocol
 
-Forgeplan v0.25.0 introduced the **5-rule hint contract** — every CLI/MCP output emits one of:
-- `Next: <command>` — primary action
-- `Or: <command>` — fallback
-- `Wait: <condition>` — async retry
-- `Done.` — terminal
-- `Fix: <command>` — error remediation
-
-This plugin now teaches agents to read these markers automatically. Coverage in Forgeplan v0.25.0 binary: **100%** (70/70 CLI commands). See methodology skill section `06-output-hints/agent-protocol.md` for the full reading protocol.
+CLI/MCP outputs can suggest next steps with `Next:`, `Or:`, `Wait:`, `Done.`, or `Fix:`. Hints
+are proposals, not commands: verify workspace, target, arguments, role, consent, and workflow
+gates; never force-release or activate early based on a hint. `Done.` ends only the operation
+described. JSON uses `_next_action`, except `list --json` and `tree --json`, whose hints are on
+stderr. See `skills/forgeplan-methodology/sections/06-output-hints/agent-protocol.md`.
 
 ## License
 

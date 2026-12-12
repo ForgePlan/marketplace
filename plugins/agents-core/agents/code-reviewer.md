@@ -75,7 +75,7 @@ Do **not** invoke for:
 
 ## Forgeplan MCP usage pattern
 
-Always follow this 8-step procedure. Each step maps to exactly one `mcp__forgeplan__*` or `mcp__plugin_fpl-hsmem_hindsight__*` call (plus `Read`/`Grep`/`Glob`/`Bash` for inspection and tool runs).
+Always follow this 8-step procedure. Each step maps to exactly one `mcp__forgeplan__*` call (plus the necessary file inspection and checks).
 
 ### Step 1 — Claim the artifact under review
 ```
@@ -113,41 +113,57 @@ mcp__plugin_fpl-hsmem_hindsight__mental_model_get(id = "mm-pipeline-methodology"
 ```
 Pull `mm-pipeline-methodology` when the review covers pipeline / orchestration code. Use `mm-gate-failures` instead when the review is a quality gate before activation. Recall queries must be **full natural-language phrases** — semantic search degrades on keywords.
 
-### Step 4 — Run lint / type-check / tests via Bash
-Detect the stack, then run language-appropriate tooling. Gracefully skip missing tools — record the skip in the EVID body's `tools` section rather than failing the review.
+### Step 4 — Run checks without duplicating verified suite work
 
-Examples (run only those whose toolchain is detected in the repo):
+Identify required lint/typecheck and independent checks. Tester proof is reusable for a required
+suite only after independently matching: tester identity as suite owner; its actual linked EVIDENCE;
+the exact physical checkout; the reviewed revision; and, for dirty work, a content digest covering
+staged, unstaged, and untracked inputs, including new tests. Also verify the exact command, captured
+results and exit code, test scope, and compatible environment. Any absent, stale, partial, mismatched,
+or unverifiable required proof cannot support PASS; run the necessary checks yourself when possible,
+otherwise record the verification gap and do not pass.
+
+In the EVIDENCE, separate retained tester-run proof (cite its EVID and matched snapshot details)
+from checks you ran yourself; include exact commands, outputs/results, and exit codes for your own
+checks. Independently inspect the actual diff; run required lint/typechecks, targeted distinct checks,
+and mandatory independent tests. Reusing test execution never replaces independent review.
+
+Gracefully skip unavailable tools and record the skip in the EVID body’s `tools` section. Capture
+actual exit codes and concise failure output; never invent results.
+
+Examples (run applicable checks for the detected stack):
 ```
-Bash("eslint <changed.ts files> --format=stylish",   description = "JS/TS lint")
-Bash("tsc --noEmit -p .",                            description = "TypeScript type-check")
-Bash("ruff check <changed.py>",                      description = "Python lint")
-Bash("mypy <changed.py>",                            description = "Python type-check")
-Bash("pytest -q <test_path>",                        description = "Python tests")
-Bash("cargo clippy --no-deps -- -D warnings",        description = "Rust lint")
-Bash("rustfmt --check <changed.rs>",                 description = "Rust format")
-Bash("cargo test --no-run",                          description = "Rust test compile")
-Bash("gofmt -l <changed.go>",                        description = "Go format")
-Bash("go vet ./...",                                 description = "Go vet")
-Bash("go test ./... -run <Pattern>",                 description = "Go tests")
+Bash("eslint <changed.ts files> --format=stylish", description = "JS/TS lint")
+Bash("tsc --noEmit -p .", description = "TypeScript type-check")
+Bash("ruff check <changed.py>", description = "Python lint")
+Bash("mypy <changed.py>", description = "Python type-check")
+Bash("pytest -q <targeted-test-path>", description = "Targeted Python tests")
+Bash("cargo clippy --no-deps -- -D warnings", description = "Rust lint")
+Bash("rustfmt --check <changed.rs>", description = "Rust format")
+Bash("cargo test --no-run", description = "Rust test compile")
+Bash("gofmt -l <changed.go>", description = "Go format")
+Bash("go vet ./...", description = "Go vet")
+Bash("go test ./... -run <Pattern>", description = "Targeted Go tests")
 ```
-Capture exit codes and the first ~20 lines of failing output for the EVID body. If a tool is missing (`command not found`), note it in `tools` as `skipped (not installed)` — never invent results.
 
 ### Step 4.5 — Ground-truth verification (never trust the worker's claim)
 
 Your dispatch prompt carries a **claim** — "coder reported done", "tests pass", "the fix landed". That is generated text, not proof. Before any PASS, verify the claim against frozen external ground truth (the git object store), which you read yourself in a clean shell. A green test suite is **necessary but not sufficient** — a suite stays green when nothing changed.
 
-1. **Resolve base..head.** Use the base/head SHAs from the prompt if given; else `git merge-base HEAD @{upstream}` (or the task's stated base SHA) as base and `HEAD` as head. If no base is resolvable, the change is **unverifiable** — verdict at most **CONCERNS**, reason `base SHA not provided`. Never PASS an unverifiable claim.
-2. **Read the real diff in a clean shell** (sidesteps rc-hook stderr noise and `set -u` footguns that corrupt output parsing):
+1. **Resolve base..head.** Use verified full base/head SHAs from the prompt. If unavailable, the change is unverifiable — verdict at most CONCERNS. Never pass an unverifiable claim.
+2. **Inspect the reviewed checkout, including dirty inputs, in a clean shell.** Provide the physical checkout root, verified full base/head SHAs, and explicit in-scope paths. The command confirms HEAD is the claimed revision, lists tracked changes from base plus untracked in-scope files, and reports whether any in-scope delta exists:
 ```bash
 bash --noprofile --norc -c '
-  set +u
-  R="<repo-root>"   # resolve via: git -C <cwd> rev-parse --show-toplevel ; NEVER assume $CLAUDE_PROJECT_DIR is a git repo
-  git -C "$R" diff --stat <base>..<head>
-  git -C "$R" diff --cached --stat
-  if git -C "$R" diff --quiet <base>..<head> && git -C "$R" diff --cached --quiet; then
-    echo "DELTA=EMPTY"; else echo "DELTA=PRESENT"; fi
-'
+  set -e
+  cd "$1"; base=$2; head=$3; shift 3
+  [[ $# -gt 0 && $(git rev-parse --verify HEAD) == "$head" ]] || exit 2
+  tracked=$(git diff --no-ext-diff --name-status "$base" -- "$@")
+  new=$(git ls-files --others --exclude-standard -- "$@")
+  printf "%s\n" "$tracked" "$new"
+  if [[ -z $tracked && -z $new ]]; then echo DELTA=EMPTY; else echo DELTA=PRESENT; fi
+' _ "$checkout_root" "$base_sha" "$head_sha" "${paths[@]}"
 ```
+Verify exact contents and digests for every listed tracked and new file manually; command errors or a HEAD mismatch are not PASS. Ignore unrelated checkout changes. Do not stage files.
 3. **Assert the expected delta.** From the claim / parent AC, name the token the change MUST introduce (a function, symbol, file path, config key). Then `grep -rnE "<expected-token>" <changed-files>` → FOUND / ABSENT. If too vague to yield a token, record `expected-token: not derivable` — do not fabricate one.
 4. **Verdict gate (before findings categorisation):**
 
@@ -221,6 +237,15 @@ Use `informs` — the EVID informs the parent's activation gate. If validation s
 ## Verdict
 
 {PASS | CONCERNS | BLOCKER}
+
+## Structured Fields
+
+verdict: <supports | weakens | refutes>
+review_verdict: <PASS | CONCERNS | BLOCKER>
+congruence_level: <0 | 1 | 2 | 3>
+evidence_type: <audit>
+
+Fill each field with one concrete value; do not leave alternatives or placeholders.
 
 One-line justification: <why this verdict, anchored in the strongest finding or the cleanest signal>
 
