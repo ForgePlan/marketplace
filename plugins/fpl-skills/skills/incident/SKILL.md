@@ -38,8 +38,8 @@ Methodology overhead is **suspended**: no PRD, no ADI, no gate. ICS roles keep t
 `smith/sections/12-incident.md`:
 
 1. `error-detective` (C) — situation report: which service, since when, what changed in 24h.
-2. `debugger` (C) — hypothesis on the immediate cause. Pairs with #1 to brief the IC.
-3. `platform-engineer` (C, read-only) — infra signals: deploys, scaling, dependency health.
+2. `debugger` (C-coder-capable specialist; read-only on this assignment) — returns a hypothesis on the immediate cause; the authorized orchestrator or artifact creator persists any NOTE. Pairs with #1 to brief the IC.
+3. `platform-engineer` (C-coder-capable specialist; read-only on this assignment) — returns infra signals: deploys, scaling, dependency health; the authorized orchestrator or artifact creator persists any NOTE.
 4. `coder` (C-coder, **hotfix only**) — minimal rollback or fix, authorized by the IC once cause
    confidence is reasonable. Not the root-cause fix — the smallest thing that stops the bleeding.
 5. `tester` (B, **smoke only**) — smoke EVID that the symptom is gone. Ship only after smoke.

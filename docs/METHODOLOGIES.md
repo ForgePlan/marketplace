@@ -125,7 +125,7 @@ These are extensions to the core. They're packaged as marketplace plugins.
 
 **Plugin**: `agents-sparc` (5 agents — orchestrator + 4 phase specialists).
 
-**When it activates**: `/sprint` detects a Deep depth task AND `agents-sparc` is installed → SPARC orchestrator coordinates the 4 phases. Each phase has a quality gate; the next phase receives the previous phase's full output.
+**How to invoke it**: Run `/sparc` explicitly for one feature in an existing active system. It walks Specification → Pseudocode → Architecture → Refinement → Completion in order; MICRO skips Pseudocode. There are three independent gates: S, A (including Pseudocode absorption in the RFC), and R. Architecture creates the RFC, which must be active before implementation. For R, the dispatcher chooses `coder` then `refinement` in one checkout or `/tdd` instead; `tester`, then `code-reviewer`, independently check R. Completion evidence is recorded by `evidence-recorder`, not a separate gate. The main session dispatches by default; otherwise the coordinator hands off. Nested dispatch requires explicit scoped authorization and confirmed host support. `/sprint` does not automatically invoke SPARC.
 
 **Use case**: complex feature implementation where you want enforced phasing rather than ad-hoc coding.
 
@@ -272,7 +272,7 @@ When the two disagree, `routing-map.md` wins — it is the file the router reads
 | Evidence Decay | forgeplan CLI | `forgeplan health` flags expired evidence; `forgeplan renew <id>` |
 | Verification Gate | forgeplan CLI + manual | Required for Deep+ ADR closure |
 | Pareto Front + Stepping Stone | forgeplan CLI | Within `solution` artifact kind |
-| SPARC | `agents-sparc` plugin | `/sprint` Deep tasks auto-activate |
+| SPARC | `agents-sparc` plugin | Explicit `/sparc` for one feature in an existing active system; S/A/R gates, main-session dispatch by default; not automatic from `/sprint` |
 | Two-tier (Factum/Intent) | `forgeplan-brownfield-pack` (when ported) | `/extract intent --confidence-tagged` |
 | Laws of UX | `laws-of-ux` plugin | `/ux-review`, `/ux-law <name>` |
 | DDD | `agents-pro` + brownfield pack | Advisory only — no engine |

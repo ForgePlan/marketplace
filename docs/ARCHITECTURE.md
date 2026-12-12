@@ -75,18 +75,12 @@ S — Specification    -> What to build? Requirements, constraints, acceptance c
 P — Pseudocode       -> How to build? Algorithms, data structures, complexity
 A — Architecture     -> Where to build? System design, components, Mermaid diagrams
 R — Refinement       -> How to improve? TDD red-green-refactor, performance tuning
-C — Completion       -> Ready? Integration, deployment, documentation
+C — Completion       -> Record checks and acceptance coverage
 ```
 
-### Quality Gates
+### Independent phase gates
 
-| Phase | Agent | Quality Gate |
-|-------|-------|-------------|
-| S | specification | Requirements complete, acceptance criteria defined |
-| P | pseudocode | Algorithm chosen, complexity evaluated |
-| A | architecture | Components defined, boundaries clear |
-| R | refinement | Tests green, coverage > 80% |
-| C | (orchestrator) | Everything integrated, docs ready |
+SPARC runs in order with three independent gates: Specification, Architecture, and Refinement. The independent Specification reviewer checks S; the independent Architecture reviewer checks the RFC and certifies Pseudocode absorption (there is no separate Pseudocode gate); after the coder's Refinement work, `tester` and then `code-reviewer` independently check R. Completion records evidence through `evidence-recorder`; it is not a separate gate. MICRO skips Pseudocode. The main session dispatches by default; the coordinator returns handoffs between phases. Nested dispatch is used only when explicitly authorized, scoped, and supported by the host.
 
 ### Agents
 
@@ -126,17 +120,19 @@ Agents:              specification  pseudocode  architecture  refinement
 ### Concrete Example
 
 ```
-1. forgeplan route "add OAuth"           -> Standard depth
-2. forgeplan new prd "OAuth Integration" -> PRD-010
-3. /sprint "implement OAuth"
-     | Sprint triggers SPARC cycle (Deep scale):
-     Wave 1: specification agent -> requirements, flows, edge cases
-     Wave 2: pseudocode agent    -> token validation algorithm
-             architecture agent  -> components, Mermaid diagram
-     Wave 3: refinement agent    -> TDD, tests, refactoring
-4. /audit -> reviewers check the result
-5. forgeplan new evidence "OAuth implemented, tests pass"
-6. Commit -> PR -> Merge
+1. Scope one feature in an existing active system; route and shape it first.
+2. Run /sparc. Main dispatches each phase and check. A coordinator hands
+   the next assignment back unless explicitly granted that scope with
+   confirmed nested dispatch support.
+3. S: independently review the requirements. After specification activation,
+   P sketches the algorithm (except MICRO), then A creates the RFC.
+4. The independent reviewer checks the RFC and its use of P when P ran.
+   Only main activates each draft after required checks and separate explicit
+   consent, then confirms active status before dependent work.
+5. R: with an active RFC, the dispatcher assigns coder then refinement in
+   one checkout, or selects /tdd instead. Independent checks: tester then
+   code-reviewer. C: evidence-recorder records results.
+   /sprint does not start SPARC automatically.
 ```
 
 ### SPARC + Orchestra
@@ -163,7 +159,7 @@ Orchestra: Task "OAuth" Status=Review, Phase=Evidence
 | Orchestra | forgeplan-orchestra | `/sync` and `/session` for multi-session coordination. |
 | Forgeplan | forgeplan-workflow | `/forge-cycle` and `/forge-audit` — tighter forgeplan-only loop (alternative to fpl-skills' broader bundle). |
 | FPF | fpf | Structured reasoning: decompose / evaluate / reason / lookup. Pairs with fpl-skills' `/refine` and `/diagnose`. |
-| SPARC | agents-sparc | 5 phase agents — `/sprint` activates them when it detects a Deep task. |
+| SPARC | agents-sparc | Five-phase `/sparc` workflow for one feature in an existing active system; invoke explicitly. |
 | TDD | agents-tdd | Enforced-TDD methodology pack: tdd-orchestrator + RED/GREEN agents + fail-closed PreToolUse gate. |
 | BMAD | agents-bmad | BMAD greenfield methodology pack: bmad-orchestrator persona-walk (Analyst → PM → Architect → SM → Dev → QA) + no-code-before-plan gate. |
 | CANVAS | agents-canvas | Design-system to code methodology pack (instance #5): canvas-coordinator (Profile B-orchestrator) master + tokens-before-code hook-gate + role agents. v1.0.0 stack-AGNOSTIC — generates natively in the ONE framework the project declares via a Step-0 stack detect (Lit/Web-Components + Spread wrappers = optional out-of-default multi-framework path, ADR-016). Routing = smith Row 14. |

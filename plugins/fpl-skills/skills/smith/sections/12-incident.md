@@ -17,9 +17,9 @@ row but in its second phase (post-incident PRD).
 
 ## Dispatch sequence — Phase 1 (during the fire)
 
-1. **error-detective** (Profile C) — produces NOTE with live triage: which service is degraded? since when? what changed in the last 24h? Why first: ICS Operations Lead needs a situation report immediately.
-2. **debugger** (Profile C) — produces NOTE with hypothesis on the immediate cause. Why second: pairs with error-detective; together they brief the Incident Commander.
-3. **platform-engineer** (Profile C, read-only) — produces NOTE with infra signals: deploy log, scaling events, dependency health. Why third: many outages are infra-correlated. (Note: no `devops-troubleshooter` agent exists in the marketplace; `platform-engineer` is the closest real Profile C agent that covers infra triage without mutations.)
+1. **error-detective** (Profile C, read-only) — returns findings on live triage: which service is degraded? since when? what changed in the last 24h? The authorized orchestrator or artifact creator persists any NOTE. Why first: ICS Operations Lead needs a situation report immediately.
+2. **debugger** (C-coder capability; read-only for this assignment) — returns a hypothesis on the immediate cause; the authorized orchestrator or artifact creator persists any NOTE. Why second: pairs with error-detective; together they brief the Incident Commander.
+3. **platform-engineer** (C-coder capability; read-only for this assignment) — returns infra signals (deploy log, scaling events, dependency health); the authorized orchestrator or artifact creator persists any NOTE. Why third: many outages are infra-correlated. (Note: no `devops-troubleshooter` agent exists in marketplace — `platform-engineer` is the closest real agent for infra triage; its broader implementation role does not authorize mutation in this task.)
 4. **coder** (Profile C-coder, **hotfix only**) — implements the minimal rollback or hotfix. Why fourth: ICS authorises the hotfix once cause is reasonably confident; methodology overhead is suspended for the fire itself.
 5. **tester** (Profile B, **smoke only**) — produces smoke EVID confirming the immediate symptom is gone. Why fifth: ship the hotfix only after smoke; the regression test comes later.
 
@@ -38,7 +38,7 @@ verbal go/no-go ships the hotfix. The artefacts above are NOTEs, not PRDs.
 
 Phase 1 (during fire):
 
-1. NOTE with incident timeline + triage from error-detective + debugger + platform-engineer
+1. Incident NOTE persisted by the authorized orchestrator or artifact creator, based on timeline + findings from error-detective, debugger, and platform-engineer
 2. Smoke EVID from tester (verdict=PASS for the specific symptom)
 3. ICS Incident Commander verbal authorisation (recorded in the timeline NOTE)
 (Reference list, not a runtime checklist — numbered per the CLAUDE.md ban on empty `- [ ]` in committed files.)
@@ -74,27 +74,30 @@ Smith: Context=incident (row 12). Phase 1 NOW; Phase 2 after the fire.
        hand off).
 
        Phase 1 (fire — first 30 min):
-       1. error-detective → NOTE (login-service p99 spike at 14:32 UTC;
-          coincides with deploy of auth-service v2.4.0 at 14:31 UTC)
-       2. debugger → NOTE (hypothesis: auth-service v2.4.0 schema migration
+       1. error-detective → findings (login-service p99 spike at 14:32 UTC;
+          coincides with deploy of auth-service v2.4.0 at 14:31 UTC);
+          authorized orchestrator or artifact creator → NOTE
+       2. debugger → findings (hypothesis: auth-service v2.4.0 schema migration
           ran against read-replica only; primary still on v2.3 schema;
-          login service queries primary and 500s on missing column)
-       3. platform-engineer → NOTE (deploy log confirms migration
+          login service queries primary and 500s on missing column);
+          authorized orchestrator or artifact creator → NOTE
+       3. platform-engineer → findings (deploy log confirms migration
           ran 14:31:23; primary lag confirmed 14:31:45;
-          rollback to v2.3.0 viable)
-       4. IC authorises rollback. coder → rollback PR + deploy v2.3.0
-       5. tester → smoke EVID (login p99 back to baseline; 5/5 smoke
-          tests green; PASS)
+          rollback to v2.3.0 viable); authorized orchestrator or artifact creator → NOTE
+       4. IC authorises rollback. coder → prepares rollback PR for v2.3.0
+       5. tester → smoke EVID on rollback candidate (5/5 passed)
+          Authorized operator deploys after PASS; login p99 returns to baseline.
        → Phase 1 closed 14:54 UTC, MTTR 22 min
 
        Phase 2 (post-incident — within 5 business days):
-       6. research-analyst → NOTE (full timeline; 5 Whys:
+       6. research-analyst → findings (full timeline; 5 Whys:
           1. Why outage? Login queried column missing in primary
           2. Why missing? Migration ran read-replica-only
           3. Why? Deploy script set ENV=replica without resetting
           4. Why no test caught it? Migration smoke runs only on replica
           5. Why design? Inherited from when only read traffic was sharded
-          → Root: migration smoke incomplete + deploy script footgun)
+          → Root: migration smoke incomplete + deploy script footgun);
+          authorized orchestrator or artifact creator → NOTE
        7. adr-architect → ADR-NNN (migration smoke must run primary
           first; rollback-on-fail) + native Structurizr C4 delivery/report (L1+L2, 4 modules; reuse suitable current delivery)
        8. specification → PRD-NNN (action items:
@@ -107,8 +110,10 @@ Smith: Context=incident (row 12). Phase 1 NOW; Phase 2 after the fire.
        10. guardian → gate EVID (PASS) on the post-incident PRD only;
            the hotfix already shipped under ICS authority during Phase 1
 
-       Evidence required (P1): triage NOTEs + smoke EVID + IC log
-       Evidence required (P2): full-RCA NOTE + ADR + C4 file +
+       Evidence required (P1): triage NOTE persisted by authorized
+                               orchestrator or artifact creator + smoke EVID + IC log
+       Evidence required (P2): full-RCA NOTE persisted by authorized
+                               orchestrator or artifact creator + ADR + C4 file +
                                post-incident PRD + ADI EVID + BMAD EVID +
                                guardian EVID
        Methodology refs: ICS (PagerDuty)  https://response.pagerduty.com

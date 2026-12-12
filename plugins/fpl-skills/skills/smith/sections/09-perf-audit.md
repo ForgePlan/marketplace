@@ -25,9 +25,9 @@ section 12 (incident) first.
    ORCHESTRATOR: profiler output, slow query log, cache hit rates. Its denylist forbids
    `forgeplan_new`/`update`/`link`, so **the orchestrator persists the NOTE**. Why second:
    candidate hypotheses for where time goes.
-3. **code-analyzer** (Profile C†, letter advisory — its allowlist keeps Write/Edit) — returns
-   complexity metrics for the hot-path modules to the orchestrator. Cheap signal; complexity often
-   correlates with perf surprises.
+3. **code-analyzer** (C-coder capability; read-only for this assignment) — returns
+complexity metrics for the hot-path modules to the orchestrator, which persists any NOTE. Cheap
+signal; complexity often correlates with perf surprises.
 4. **adr-architect** (Profile A, **only if the perf fix is architectural**) — produces ADR-NNN for
    the chosen change (cache layer, read-replica, denormalisation). The fix-hypothesis ADI (≥3
    hypotheses including "do nothing") is Profile A / orchestrator territory (`forgeplan_reason`) —
@@ -53,7 +53,7 @@ activates** before guardian reads the chain.
 |---|---|---|---|---|---|
 | orchestrator (main session) | main | full surface; persists C-synthesis; ACTIVATES EVIDs; runs the fix-hypothesis ADI | perf-budget sign-off is a three-party decision (engineering + product + SRE) — a human represents the other two; accepting "do nothing" is a human call | `forgeplan_reason` — yes (its territory) | `/estimate`, `/gate-check`, `/methodology-check` |
 | performance-engineer | fresh isolated dispatch; re-dispatched for 6a in a NEW context (never reuses the baseline context) | B surface; NO activate/reason/claims/memory_retain | no | `fpf-evaluate` on contested numbers — yes; ADI — no | — |
-| research-analyst / code-analyzer | fresh isolated dispatch each | read-only | no | no | — |
+| research-analyst / code-analyzer | fresh isolated dispatch each | read-only task assignment; code-analyzer's C-coder capability is not authorization to edit in this route | no | no | — |
 | adr-architect | fresh isolated dispatch | Profile A surface | irreversible changes (schema denormalisation, data migration) → human confirms before activation | yes — ADI is its contract | `/decision`; for ≥3 modules reuse native C4 delivery or dispatch `structurizr-c4:structurizr-architect` under the canonical contract |
 | coder | fresh dispatch in the assigned checkout (separate verified worktree if writers run concurrently) | read-only; the orchestrator owns the claim | no | no | — |
 | tester | fresh isolated dispatch | B surface | no | no | — |

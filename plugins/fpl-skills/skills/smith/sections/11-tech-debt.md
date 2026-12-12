@@ -17,7 +17,7 @@ that's a refactor inside the feature PRD (section 03 + 06), not this row.
 
 ## Dispatch sequence
 
-1. **code-analyzer** (Profile C) — produces NOTE with debt inventory: complexity hotspots, deprecated dependencies, TODO/FIXME density, test coverage gaps. Why first: portfolio decisions need a portfolio view.
+1. **code-analyzer** (C-coder capability; read-only for this assignment) — returns a debt inventory (complexity hotspots, deprecated dependencies, TODO/FIXME density, test coverage gaps) to the orchestrator, which persists any NOTE. Why first: portfolio decisions need a portfolio view.
 2. **research-analyst** (Profile C — read-only; the synthesis goes TO the orchestrator, who persists the NOTE) — A3 sheet analysis per **`templates/a3-problem-solving.md`** (the form this step promised since revision 1 and got in ADR-024 wave 3) + Fishbone. Why second: turns the debt list into a coherent narrative with systemic-vs-local distinction. Close via `/gate-check <ID> --loop debt_close`. (Third instance of the Profile-A mislabel this cohort carried — sections 10 and 12 were fixed the same day; EVID-231 §3.1.)
 3. **architect-reviewer** (Profile B) — produces EVID prioritising debt items: which cluster pays the most interest? Which is safest to touch first? Why third: priority must be defensible, not "items the team finds most annoying".
 4. **adr-architect** (Profile A) — produces ADR-NNN with the target architecture *and* any ADR-supersedes (with delta-spec per Sprint Z8) for the old decisions being walked back. For ≥3-module decisions, reuses suitable current native C4 delivery or dispatches `structurizr-c4:structurizr-architect` under the [canonical contract](../../../../structurizr-c4/skills/structurizr-c4/references/forgeplan.md).
@@ -28,7 +28,7 @@ that's a refactor inside the feature PRD (section 03 + 06), not this row.
 
 ## Evidence requirements
 
-1. code-analyzer NOTE with debt inventory + baseline metrics
+1. Debt inventory and baseline metrics from `code-analyzer`, recorded as a NOTE by the authorized orchestrator
 2. A3 sheet NOTE (single page: Background / Current / Target / Analysis / Countermeasures / Plan / Follow-up) + Fishbone diagram
 3. PRD-NNN with explicit "no behaviour change" non-goal + measurable end-state (e.g. "complexity 287→<150 in PaymentService"; "coverage 76%→≥80%")
 4. For each architectural change: ADR-NNN with delta-spec (Sprint Z8) for superseded ADRs; C4 L1+L2 if ≥3 modules
@@ -56,13 +56,13 @@ User: "We want to do a 2-week tech-debt sprint. The team has been
 Smith: Context=tech-debt (row 11). Methodology=A3 + Fishbone +
        Branch-by-Abstraction + ADR-supersede.
        Dispatch:
-       1. code-analyzer → NOTE (debt inventory:
+       1. code-analyzer → findings → orchestrator records the inventory NOTE:
           - 4 modules with cyclomatic > 50
           - 12 deprecated ORM calls (lib EoL in 6 months)
           - 8 places hand-rolling SQL that should use repository
           - 23 TODOs in data-access layer
-          - test coverage 61% in data-access layer vs 79% overall)
-       2. research-analyst → A3 NOTE:
+          - test coverage 61% in data-access layer vs 79% overall
+       2. research-analyst → synthesis → orchestrator records the A3 NOTE:
           - Background: data-access layer was bolted on in 2023 mid-pivot
           - Current state: 4 hotspot modules, lib EoL, coverage gap
           - Target state: repository-pattern uniform; coverage 75%+;

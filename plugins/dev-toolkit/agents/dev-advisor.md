@@ -52,7 +52,7 @@ Provide a brief, relevant security reminder. Be specific, not generic.
 ### 4. Complexity Management
 When a task involves many files or complex cross-cutting changes:
 - Suggest using `/sprint` to break it into manageable waves
-- For Deep/complex tasks: suggest SPARC methodology via `/sprint` Deep scale (if agents-sparc installed)
+- For one feature in an active system, suggest the explicit `/sparc` pipeline (if `agents-sparc` is installed). Do not route SPARC through `/sprint`; `/sprint` is a separate wave-based workflow.
 - Help identify dependencies between changes
 - Recommend an execution order
 

@@ -93,9 +93,9 @@ Every row of the routing map cites a primary methodology + 1–2 secondaries —
 Smith follows a 4-step procedure on every invocation:
 
 1. **Intake** — read user intent (free-form text from `/smith-plan` or session start), call `forgeplan_health` + `forgeplan_session` for current state, scan `git status` + `git log --oneline -10`, and infer context tags (greenfield vs brownfield, depth, urgency).
-2. **Classify** — match intake against the 14 rows in [`routing-map.md`](../plugins/fpl-skills/skills/smith/routing-map.md); on ambiguity, dispatch FPF ADI (`forgeplan_reason`) to surface ≥3 candidate rows and recommend one. Risk-asymmetric tie-break: brownfield over greenfield, audit over feature, incident over everything.
+2. **Classify** — compare the request with the 14 rows in [`routing-map.md`](../plugins/fpl-skills/skills/smith/routing-map.md). Return material ambiguities and candidate routes to main.
 3. **Recommend** — emit a structured Plan: chosen row, primary + secondary methodology, dispatch sequence (named agents, in order), evidence requirements per the S10–S13 pipeline (FPF design / BMAD quality gate / OpenSpec structure / Forgeplan automation).
-4. **Hand off** — the orchestrator (Claude Code session, `/forge-cycle`, `/autorun`, or a human) executes the Plan; smith does **not** dispatch agents itself unless explicitly asked. Plan output is consumed by the orchestrator one agent at a time, with gates after each step.
+4. **Hand off** — Smith recommends the route without dispatching workers. The main session decides which authorized work to launch.
 
 > [!IMPORTANT]
 > Smith is a **Profile B-orchestrator** agent: it denies `Write`, `Edit`, `NotebookEdit`, `forgeplan_new` (outright — including NOTE kinds), `forgeplan_update`, `forgeplan_link`, `forgeplan_validate`, `forgeplan_activate`, `forgeplan_reason`, and any agent-dispatch primitive. Smith performs **no mutations at all** — it only reads state (`forgeplan_health`, `memory_recall`, git) and emits a routing Plan as its final message. If that Plan should be persisted as a Plan-NOTE, the orchestrator dispatches `agents-pro:artifact-author` to create it; smith never calls `forgeplan_new` itself. See [`../plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md`](../plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md) for the canonical profile definitions.
@@ -106,16 +106,16 @@ Example output shape (abbreviated):
 Row chosen: 3 — New feature in existing service
 Primary methodology: SPARC (Specification → Pseudocode → Architecture → Refinement → Completion)
 Secondary: Hexagonal Architecture + JTBD framing
-Dispatch sequence:
-  1. brief-intake (Profile A) → Brief NOTE
-  2. specification (Profile A) → PRD
-  3. architecture (Profile A) → RFC
-  4. goal-planner (Profile A) → task DAG
-  5. coder (Profile C-coder) → source files
-  6. code-reviewer (Profile B) → EVID with >= 1 finding
-  7. tester (Profile B) → tester EVID
-  8. guardian (Profile B-gate) → activation verdict
-Evidence required: PRD + ADI EVID (>= 3 hypotheses) + BMAD EVID with >= 1 finding + tester EVID
+Plan for main (default dispatcher):
+  S. specification → independent check → active specification
+  P. pseudocode → algorithm notes and SHA-256 (except MICRO)
+  A. architecture → RFC → architect-reviewer checks RFC and use of P if it ran
+     SYSTEM also requires system-dev. Confirm an active RFC before implementation.
+  R. dispatcher selects coder → refinement in one checkout, or /tdd instead
+     Independent checks: tester then code-reviewer.
+  C. evidence-recorder → completion evidence
+Only main activates each draft after checks and separate explicit consent,
+then verifies active status before dependent work.
 ```
 
 ---

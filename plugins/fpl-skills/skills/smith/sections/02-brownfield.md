@@ -19,8 +19,8 @@ section 03.
 ## Dispatch sequence
 
 1. **discover** (Profile A, from `forgeplan-brownfield-pack`) — produces 9 brownfield MCP findings + discover-session NOTE. Why first: smith **must not** assume anything about the legacy; the 7-phase discover agent (Sprint V) runs the canonical reconnaissance.
-2. **research-analyst** (Profile A) — produces NOTE consolidating discover findings + external prior-art research. Why second: discover gives raw findings; research-analyst synthesises them into a digest the architects can act on.
-3. **ddd-domain-expert** (Profile A) — produces NOTE with bounded contexts + ubiquitous language. Why third: contexts must be drawn before the strangler boundaries can be planned.
+2. **research-analyst** (Profile C, read-only) — returns a synthesis of discover findings + external prior-art research; the authorized orchestrator or artifact creator persists any NOTE. Why second: discover gives raw findings; the synthesis gives architects a digest they can act on.
+3. **ddd-domain-expert** (C-coder capability; read-only for this assignment) — returns bounded-context and ubiquitous-language findings to the orchestrator. It cannot persist a ForgePlan NOTE through its declared allowlist; the orchestrator records the findings. Why third: contexts must be drawn before the strangler boundaries can be planned.
 4. **adr-architect** (Profile A) — produces ADR(s) for strangler boundary + ACL strategy + first cut-over target. Obtains native C4 through `structurizr-c4:structurizr-architect` for ≥3-module decisions unless a suitable current delivery was supplied. Why fourth: boundary decisions are irreversible; they must be recorded. Keep source-backed `as-is` separate from designed `to-be`; request both only for an explicit comparison, per the [canonical C4 contract](../../../../structurizr-c4/skills/structurizr-c4/references/forgeplan.md).
 5. **goal-planner** (Profile A) — produces task DAG with cut-over sequence. Why fifth: order matters in strangler — the wrong cut-over first amplifies risk.
 6. **coder** (Profile C-coder) — produces new code behind the ACL + Branch-by-Abstraction. Why sixth: only after boundaries + sequence are gated.
@@ -28,10 +28,11 @@ section 03.
 8. **architect-reviewer** (Profile B) — produces architectural fitness EVID specifically checking that new code respects strangler boundary and ACL. Why penultimate-gate: needed before guardian.
 9. **guardian** (Profile B-gate) — aggregates all prior EVIDs into PASS/CONCERNS/BLOCKER.
 
+Domain-modeling output is a read-only analysis deliverable for this route, not a ForgePlan mutation by `ddd-domain-expert`; the main orchestrator persists any NOTE.
 ## Evidence requirements
 
 - [ ] discover-session NOTE + ≥9 brownfield finding artifacts
-- [ ] DDD bounded-contexts NOTE
+- [ ] DDD bounded-context findings; any NOTE is persisted by the authorized orchestrator or artifact creator
 - [ ] ≥1 ADR (strangler boundary) with C4 L1+L2 if ≥3 modules
 - [ ] PRD (modernisation plan with explicit cut-over sequence + rollback strategy)
 - [ ] ADI EVID with ≥3 hypotheses (must include "do nothing — keep legacy")
@@ -58,8 +59,10 @@ Smith: Context=brownfield (row 2). Methodology=Strangler Fig + DDD + ACL.
        Dispatch:
        1. discover → 9 brownfield findings (Rails 5 EoL, 12 domains,
                      PostgreSQL 11, Sidekiq, Stripe integration, ...)
-       2. research-analyst → NOTE (modernisation prior-art for Rails 5 → 7)
-       3. ddd-domain-expert → NOTE (12 contexts → 4 bounded-context clusters)
+       2. research-analyst → findings (modernisation prior-art for Rails 5 → 7);
+          authorized orchestrator or artifact creator → NOTE
+       3. ddd-domain-expert → findings (12 contexts → 4 bounded-context clusters);
+          authorized orchestrator or artifact creator → NOTE
        4. adr-architect → ADR-NNN (strangler boundary: Billing first) +
                           native Structurizr C4 workspace + report (L1+L2 for Billing extraction, reuse suitable supplied delivery)
        5. goal-planner → task DAG (Billing extraction, 8 nodes,
@@ -69,7 +72,8 @@ Smith: Context=brownfield (row 2). Methodology=Strangler Fig + DDD + ACL.
        8. architect-reviewer → fitness EVID (strangler boundary clean)
        9. guardian → gate EVID (PASS)
 
-       Evidence required: discover NOTE + 9 findings + DDD NOTE + ADR +
+       Evidence required: discover NOTE + 9 findings + DDD findings/NOTE by
+                          authorized orchestrator or artifact creator + ADR +
                           C4 file + PRD + ADI EVID + BMAD EVID +
                           tester EVID + architect-reviewer EVID + guardian
        Methodology refs: Strangler Fig

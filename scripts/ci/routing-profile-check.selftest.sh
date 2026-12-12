@@ -14,11 +14,9 @@
 #                                   it on a path typo — the way a mis-pointed
 #                                   gate passes while checking nothing)
 #
-# Two must-NOT-fire cases, and the second is the load-bearing one:
-#   - a clean map across every profile
-#   - THE SAME broken agent as case 1, under a dagger row. Together those two
-#     form a controlled pair: the only difference is the dagger, so the pair
-#     proves the advisory-skip is real and is not "the gate passes everything".
+# One must-NOT-fire case covers a clean map across every supported profile.
+# The dagger negative control below is expected to fail: profile annotations
+# cannot exempt an agent from checking its declared tool surface.
 #
 # Plus a parser cross-check. The gate carries its own frontmatter reader so it
 # stays dependency-free; that reader is the one place it can fail silently. If
@@ -145,8 +143,8 @@ must_refuse "a map whose Agent index section is gone" \
 must_not_fire "a clean map across every profile" \
   map-clean.md 6
 
-must_not_fire "the same broken agent under a dagger row (advisory letter)" \
-  map-dagger.md 6
+must_fire "dagger cannot exempt a profile mismatch" \
+  map-dagger.md UNKNOWN-PROFILE "evidenceless-b"
 
 # --- parser cross-check ------------------------------------------------------
 echo
@@ -181,4 +179,4 @@ if [ "$fail" -gt 0 ]; then
   echo "The gate did not behave as specified — fix the gate, never the fixtures."
   exit 1
 fi
-echo "self-test OK: $pass cases (6 must-fire, 2 must-refuse, 2 must-NOT-fire, 1 parser cross-check)"
+echo "selftest OK: $pass cases (7 must-fire, 2 must-refuse, 1 must-NOT-fire, 1 parser cross-check)"

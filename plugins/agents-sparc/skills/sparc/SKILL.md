@@ -1,21 +1,19 @@
 ---
 name: sparc
 description: |
-  EN: Purpose: guide one feature in an existing active system through SPARC specification, pseudocode, architecture, refinement, and completion with independent gates. Not for greenfield (BMAD) or brownfield modernization (Strangler).
-  RU: Назначение: провести одну фичу в существующей активной системе через спецификацию, псевдокод, архитектуру, реализацию и завершение с независимыми гейтами. Не для greenfield (BMAD) или brownfield (Strangler).
-  Triggers: "sparc", "/sparc", "run sparc", "feature in existing system", "single feature", "spec to completion",
-  "five-phase feature", "sparc pipeline", "запусти sparc", "фича в существующей системе", "проведи фичу через sparc",
-  "spec pseudo arch refine complete"
+  EN: Run SPARC for one feature in an active system; main-session dispatch by default, independent gates required. Not greenfield or brownfield modernization.
+  RU: SPARC для одной фичи в активной системе; по умолчанию фазы запускает главная сессия, независимые гейты обязательны. Не для greenfield или модернизации legacy.
+  Triggers: "sparc", "/sparc", "run SPARC", "single feature", "SPARC pipeline", "запусти SPARC", "одна фича", "проведи через SPARC"
 ---
 
 # /sparc — the five-phase feature walk (Specification → Pseudocode → Architecture → Refinement → Completion)
 
-`/sparc` runs the **SPARC methodology** as a master-coordinated sub-cycle: the `sparc-orchestrator` walks one
-feature from a specification to a completed, verified feature, gating every phase with an **independent**
-reviewer. It is the **third instance** of the AD/AID-PDLC sub-cycle contract (ADR-010); the siblings are
+`/sparc` guides one feature from specification through implementation and independent review. The main
+session owns dispatch by default; `sparc-orchestrator` provides the phase and gate contract and returns a
+handoff when invoked as a subagent. It is the **third instance** of the AD/AID-PDLC sub-cycle contract (ADR-010); the siblings are
 `/tdd` (RFC-012, the Build stage) and `/bmad` (RFC-013, the greenfield arc). SPARC is the
 **single-feature-in-an-active-system** methodology; the five phase agents already exist — the only finished
-piece is the master (`sparc-orchestrator`, brought to Profile B-orchestrator canon).
+piece is the phase/gate contract (`sparc-orchestrator`, Profile B-orchestrator).
 
 ## When to use SPARC vs the neighbours
 
@@ -32,27 +30,27 @@ If it's pure test-first on an already-active SPEC → `/tdd`. SPARC's **Refineme
 `sparc-orchestrator` refuses to start when the signal is not a single-feature-in-an-active-system
 (Precondition C1).
 
-## No setup needed (hook-gate=No — the contrast with `/bmad`)
+## Setup and enforcement
 
-SPARC has **no fail-closed hook**, so there is **nothing to initialise** — no `/sparc-init`, no `stack.json`,
-no per-branch state file. Its enforcement (C5) is the forgeplan harness (phase-ordering: no source/test is
-dispatched until the Architecture RFC is `active`) plus delegating Refinement to the existing TDD hook-gate
-when test-immutability matters. This is the visible payoff of hook-gate=No: a lighter instance than BMAD/TDD.
+SPARC has no dedicated hook or state file, so no SPARC-specific initialization is needed. Phase ordering
+requires an active Architecture RFC before source/test work is dispatched. When test immutability matters,
+delegate Refinement to the existing TDD hook-gate. These enforcement choices do not determine who owns
+dispatch; by default that is the main session.
 
 ## The contract this runs (ADR-010 C1-C6)
 
 | Element | In SPARC |
 |---|---|
 | **C1 Entry** | A feature scoped against an EXISTING active system; the master refuses otherwise (greenfield → `/bmad`, brownfield → Strangler, Build-only → `/tdd`), and won't advance a phase whose input isn't `active`. |
-| **C2 Master** | `sparc-orchestrator` (opus, Profile B-orchestrator) — walks the five phases, writes nothing, activates nothing. |
-| **C3 Phases** | `specification` (Spec) → `pseudocode` (Pseudo) → `adr-architect`+`architecture` (Arch) → `refinement`+`coder` (Refine) → `evidence-recorder` (Completion). |
+| **C2 Master** | Main session owns phase and C4 dispatch by default. `sparc-orchestrator` returns an actionable handoff as a subagent; delegated dispatch requires explicit authorization and confirmed capability in this runtime/session. It never activates. Phase agents retain assigned artifact creation and claim/release rights. |
+| **C3 Phases** | `specification` → `pseudocode` → `adr-architect` if needed, then `architecture` → `coder` then `refinement` (or enforced `/tdd`) → `evidence-recorder`. |
 | **C4 Verifiers** | mandatory, independent, at EVERY gate: `artifact-reviewer`/`architect-reviewer` (Validate-spec); `architect-reviewer` (+`system-dev`) (RFC fitness + Pseudocode-absorption); `tester`+`code-reviewer` (Refine). |
 | **C5 Enforcement** | **hook-gate=No — no hook.** Harness phase-ordering + Refinement delegates to the TDD hook-gate (RFC-012). |
-| **C6 Exit** | each gate emits EVIDENCE carrying its C4 verdict + identity; the Completion EVIDENCE is the terminal exit; the orchestrator activates. |
+| **C6 Exit** | Each gate records its C4 verdict and identity in EVIDENCE; Completion EVIDENCE is terminal. Only the main session activates after required gates and explicit consent; phase agents retain assigned artifact creation and claim/release rights. |
 
 ## Procedure
 
-When `/sparc` is invoked, the main session runs this:
+When `/sparc` is invoked, the main session is the sole phase-dispatch owner by default:
 
 ### Step 1 — context + precondition
 
@@ -60,33 +58,35 @@ When `/sparc` is invoked, the main session runs this:
 2. Confirm the task is a **single feature in an existing active system**. If it's a brand-new product → `/bmad`; if brownfield → `/smith` Row 2 (Strangler); if Build-stage test-first only → `/tdd`. Do not start SPARC otherwise.
 3. Pick the **scale tier**: MICRO (bug-fix-sized — skip Pseudocode + collapse to a light spec) / STANDARD (a normal feature — all five phases) / SYSTEM (a large feature — all phases + `system-dev` at the Architecture gate).
 
-### Step 2 — orchestrate the five-phase walk (the main session IS the orchestrator)
+### Step 2 — assign one dispatcher and walk the phases
 
-hook-gate=No (ADR-012) means **the main session is the SPARC orchestrator** — it dispatches each phase agent and each C4 gate directly (via Task/Agent), following the `sparc-orchestrator` contract, and activates the EVID + gated artifact between phases. The walk:
+The main session owns dispatch by default and follows the `sparc-orchestrator` contract. A delegated route
+requires explicit assignment and confirmed nested-dispatch capability in this exact runtime/session;
+otherwise the subagent returns a usable next-phase handoff. One owner handles each attempt; each phase/gate
+launches once per attempt, while corrected retries remain allowed. On ownership transfer or recovery, report
+launched/in-flight task IDs, blocker, owner and exact scope; reconcile before relaunch. Do not infer host
+support. Delegate only the named phases and checks. At the scope boundary or loss of capability,
+return results and in-flight IDs to main, which owns all remaining dispatch. Do not retry unknown
+attempts or rerun authors when only an independent review was interrupted. The phase walk is:
 
 ```
-specification → [C4 Validate-spec: architect-reviewer] → pseudocode → architecture(+adr-architect)
-  → [C4 RFC fitness + Pseudocode-absorption: architect-reviewer (+system-dev)]
-  → refinement+coder (delegate to /tdd if test-critical) → [C4 tester + code-reviewer]
+specification → [C4 Validate-spec: architect-reviewer or artifact-reviewer] → pseudocode unless MICRO
+  → adr-architect if needed → architecture → [C4 RFC fitness and absorption if P ran: architect-reviewer (+system-dev for SYSTEM)]
+  → coder then refinement (or /tdd instead if test-critical) → [C4 tester then code-reviewer]
   → evidence-recorder (C6)
 ```
 
-Each phase receives the supplied scope and phase-required inputs. Every excerpt labels itself partial and gives the source ID/path, immutable revision/digest, exact included and omitted scope, and authorized full-source locator/retrieval route; that locator is required even when opening the full source is unnecessary. Open full sources when a decision depends on omitted content and for independent review of mandatory originals. If a full source is unavailable, name the authorized retrieval route and block affected decisions until available and reconciled. Preserve all phase inputs and gates; Profile A/B agents emit `NEEDS_ACTIVATION` and the main session activates before the next phase's C1.
+Give each phase and verifier a fresh context. Carry the approved scope, checkout, workspace and required inputs. For Pseudocode, pass the complete notes and SHA-256 inline or supply the permitted path at an immutable Git revision, retrieval route and digest. Architecture and its independent reviewer must each inspect and verify them when P ran. Block decisions if required material is missing or unreconciled.
 
-> **Do NOT dispatch `sparc-orchestrator` as a subagent expecting it to run the walk.** The platform blocks `Task` inside subagents, so a dispatched orchestrator cannot spawn the phase agents — it can only verify Precondition C1, return the walk plan, and (correctly) refuse to author/self-certify the work. The `sparc-orchestrator` agent is the **codified walk contract + a discipline guardrail**; the **executor is the main session** (hook-gate=No instances have no dedicated dispatched executor — proven in the RFC-016 dogfood, EVID-165).
+For ordinary Refinement, main confirms the implementation claim before `coder`. Hand the change to `refinement` in the same checkout; do not run two implementations. For `/tdd`, use its own claim and freeze sequence. Confirm release before same-artifact reviewer claims. Require both independent checks to pass on the same non-empty source change. Return defects to the producer and repeat affected checks after correction. Replace a missing review, not the author. Stop for user input after three failures of a phase or gate. Completion records verdicts, verifier identities and acceptance coverage, not deployment authority.
 
 ### Step 3 — walk the gates with the user
 
-The master returns a structured handoff after each phase (or pauses at a gate). The default is **ask after
-each phase** — present the gate verdict and the next phase, and let the user confirm or redirect. The user can
-opt into "run all" for autonomous execution if they trust the plan.
+After each phase, present the result and next action. By default, obtain user approval before executing the next phase; an explicit "run all" authorization permits the approved phase sequence without repeated execution prompts. This phase-execution approval is separate from review PASS and separate from artifact activation approval. A gate PASS never authorizes activation, and activation approval never authorizes an unapproved next phase.
 
-### Step 4 — activation duty (orchestrator, not the master)
+### Step 4 — lifecycle duty (main session only)
 
-The master emits `NEEDS_ACTIVATION: <ID>` after each C4 PASS (Profile-B agents cannot self-activate). The
-**orchestrator** (you, the main session) activates the EVID + the gated artifact via `forgeplan_activate`,
-then tells the master to advance. On a `<<NEED_USER_INPUT>>` sentinel (e.g. a gate failed 3×), surface the
-blocker to the user.
+At each gate, only the main session activates after applicable checks and explicit user consent, then verifies active status before dependent dispatch. Preserve assigned creation and claim/release rights. Forward the reviewer's original `<<NEEDS_ACTIVATION: ID>>` line unchanged and identity separately; apply `/forge-cycle` Step 7.5 at that handoff, not after implementation. Stop on a missing prerequisite. Surface a line-start `<<NEED_USER_INPUT:...>>` or `<<NEED_USER_INPUT_BEGIN>>` / `<<NEED_USER_INPUT_END>>` block with question, why, options and `default_if_no_answer`; silence leaves the path blocked.
 
 ## What makes SPARC different from just running the agents by hand
 
@@ -100,23 +100,22 @@ blocker to the user.
   C4+C6 are co-located at the Architecture gate (the architect-reviewer certifies the algorithm was carried
   into the RFC; the Arch-gate EVID pins it under `## Pseudocode-absorption`).
 
-## Escape hatches (bounded)
+## Bounded scale
 
-- **Scale-tiering is the only "skip".** MICRO scope legitimately skips Pseudocode + collapses heavy gates; it
-  does NOT skip the Refine C4 (code is always independently reviewed). There is no fail-closed hook to override
-  (hook-gate=No), so there is no gate-bypass to misuse.
+MICRO scope may skip Pseudocode and use a light Spec; it does not skip independent Refine review. No gate
+may be bypassed.
 
 ## HARD RULES
 
 1. **Single feature in an active system only.** Greenfield → `/bmad`; brownfield → Strangler; Build-only → `/tdd`. The master refuses otherwise (Precondition C1).
-2. **The master coordinates; the phase agents produce; the orchestrator activates.** Three roles, never collapsed.
+2. **Dispatch has one owner per attempt; activation belongs to the main session.** Delegate only with explicit authorization and confirmed capability. Preserve phase authors' and reviewers' assigned creation and claim/release rights.
 3. **Every phase gate is an independent context** (generator≠verifier). The C4 reviews at Spec, Arch, and Refine are mandatory, not optional — this is the upgrade over unenforced SPARC.
-4. **No source/test until the Architecture RFC is active.** That is SPARC's "no code before design", enforced by phase-ordering (hook-gate=No — no hook).
+4. **No source/test until the Architecture RFC is active.** Phase ordering enforces SPARC's "no code before design"; this is not a fail-closed hook.
 5. **Pseudocode is non-freezable** — its review is co-located at the Architecture gate (`## Pseudocode-absorption`); never run it as production logic without that certification.
 
 ## Related
 
-- `sparc-orchestrator` agent — the master this skill dispatches (`agents/sparc-orchestrator.md`).
+- `sparc-orchestrator` agent — phase/gate contract and optional explicitly authorized delegated dispatcher (`agents/sparc-orchestrator.md`).
 - `/tdd` (RFC-012) — the Build-stage sibling instance; SPARC's Refinement delegates to it for test-immutability.
 - `/bmad` (RFC-013) — the greenfield sibling; `/smith` — the master-of-masters router (SPARC is Row 3).
 - RFC-016 (the SPARC instance), ADR-010 (the contract), ADR-012 (the hook-gate → hook-gate=No, no new hook/state).

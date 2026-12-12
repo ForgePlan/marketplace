@@ -18,8 +18,8 @@ behaviour change) belong here.
 
 ## Dispatch sequence
 
-1. **research-analyst** (Profile A) — produces NOTE: current-state map + Mikado graph of unknowns. Why first: a refactor without a target shape is yak-shaving; the Mikado graph surfaces the real cost up front.
-2. **code-analyzer** (Profile C) — produces NOTE with current complexity/coupling metrics. Why second: refactors must be measurable — without baseline metrics, "I refactored it" is unfalsifiable.
+1. **research-analyst** (Profile C, read-only) — returns a current-state map + Mikado graph of unknowns; the authorized orchestrator or artifact creator persists any NOTE. Why first: a refactor without a target shape is yak-shaving; the Mikado graph surfaces the real cost up front.
+2. **code-analyzer** (C-coder capability; read-only for this assignment) — returns current complexity/coupling metrics to the orchestrator, which persists any NOTE. Why second: refactors must be measurable — without baseline metrics, "I refactored it" is unfalsifiable.
 3. **architect-reviewer** (Profile B, **pre-refactor**) — produces EVID confirming the proposed end-state is architecturally better than the current state. Why third: catches "I made it different, not better" before any code is touched.
 4. **adr-architect** (Profile A) — produces ADR-NNN with the target architecture (and ADR-supersede + delta-spec if it changes a prior ADR per Sprint Z8). For ≥3-module decisions, reuses suitable native C4 or dispatches `structurizr-c4:structurizr-architect` for `to-be` under the [canonical contract](../../../../structurizr-c4/skills/structurizr-c4/references/forgeplan.md); build a separate `as-is` only when comparison is requested.
 5. **goal-planner** (Profile A) — produces task DAG with Branch-by-Abstraction steps (introduce abstraction → swap → delete abstraction). Why fifth: ordering matters; safe refactors are stepwise.
@@ -30,8 +30,8 @@ behaviour change) belong here.
 
 ## Evidence requirements
 
-- [ ] NOTE with current-state map + Mikado graph
-- [ ] NOTE with pre-refactor code-analyzer metrics (complexity, coupling, file count)
+- [ ] Authorized orchestrator or artifact creator persists a NOTE with the current-state map + Mikado graph
+- [ ] Authorized orchestrator or artifact creator persists a NOTE with pre-refactor code-analyzer metrics (complexity, coupling, file count)
 - [ ] PRD-NNN with explicit "no behaviour change" non-goal + target shape
 - [ ] ADR-NNN with target architecture (delta-spec if supersedes per Sprint Z8); C4 L1+L2 if ≥3 modules per Sprint Z9
 - [ ] ADI EVID with ≥3 hypotheses (must include "refactor now", "strangler-fig instead", "leave-it-alone")
@@ -58,11 +58,11 @@ User: "Our PaymentService class is 1800 lines and handles charges, refunds,
 Smith: Context=refactor (row 6). Methodology=Branch-by-Abstraction + Mikado +
        DDD bounded-context check.
        Dispatch:
-       1. research-analyst → NOTE (current-state: 1800 LOC, 4 concerns,
+       1. research-analyst → findings (current-state: 1800 LOC, 4 concerns,
           12 inbound callers; Mikado graph: 3 callers assume a single
-          transaction boundary that crosses concerns)
-       2. code-analyzer → NOTE (cyclomatic complexity 287; coupling
-          afferent 12 / efferent 23; baseline coverage 76%)
+          transaction boundary that crosses concerns); authorized orchestrator or artifact creator → NOTE
+       2. code-analyzer → findings (cyclomatic complexity 287; coupling
+          afferent 12 / efferent 23; baseline coverage 76%); authorized orchestrator or artifact creator → NOTE
        3. architect-reviewer pre → EVID (target: 4 services + 1 façade;
           each ≤500 LOC; transaction boundary stays on façade; PASS)
        4. adr-architect → ADR-NNN (split PaymentService into 4 services
@@ -81,7 +81,8 @@ Smith: Context=refactor (row 6). Methodology=Branch-by-Abstraction + Mikado +
           ≥ baseline 76%; PASS)
        9. guardian → gate EVID (PASS)
 
-       Evidence required: 2× NOTE + PRD + ADR + C4 file + ADI EVID +
+       Evidence required: 2× NOTE persisted by authorized orchestrator or
+                          artifact creator + PRD + ADR + C4 file + ADI EVID +
                           BMAD EVID + pre+post architect-reviewer EVIDs +
                           tester EVID + guardian EVID
        Methodology refs: Branch-by-Abstraction

@@ -243,12 +243,15 @@ gh pr create --base main
 /rfc create auth-strategy
 # → RFC с фазами, рассмотренными альтернативами
 
-/sprint реализовать выбранную стратегию
-# Детектится как Deep — вызывает SPARC orchestrator если установлен agents-sparc:
-#   Wave 1: specification агент
-#   Wave 2: pseudocode + architecture агенты (параллельно)
-#   Wave 3: refinement агент (TDD)
-# Каждая фаза gate-ит следующую.
+/sparc реализовать выбранную фичу
+# По умолчанию диспетчеризует основная сессия; иначе координатор передаёт
+# handoff. Вложенная диспетчеризация требует явного ограниченного разрешения
+# и подтверждённой поддержки хоста.
+# Три независимых гейта: ревьюер S; ревьюер A проверяет RFC и поглощение P;
+# R: диспетчер выбирает coder и refinement в одном дереве либо /tdd, затем tester
+# и code-reviewer независимо проверяют работу. evidence-recorder записывает
+# Completion; отдельного гейта C нет.
+# MICRO пропускает Pseudocode. RFC должен быть активирован до реализации.
 
 /audit
 # 4 базовых + security-expert (из agents-pro) + architect-review
@@ -256,7 +259,7 @@ gh pr create --base main
 
 ### Day N — depth-first defaults
 
-Для Deep задач `/sprint` автоматически проходит SPARC фазы. Quality gates между фазами предотвращают рассогласование.
+Для одной фичи в существующей активной системе явно запустите `/sparc`. Он проходит пять фаз по порядку с независимыми гейтами; `/sprint` не запускает SPARC автоматически. В режиме MICRO можно пропустить Pseudocode; иначе Architecture подтверждает его отражение в RFC.
 
 ---
 
@@ -374,7 +377,7 @@ Step 8: Activate        → `forgeplan activate` когда R_eff > 0
 | Унаследовал brownfield-кодовую базу с legacy-доками | `forgeplan-brownfield-pack` |
 | Нужен более узкий forgeplan-only loop чем broader bundle fpl-skills | `forgeplan-workflow` |
 
-`/audit` и `/sprint` автоматически используют любые установленные subagent типы — установка единственный switch.
+`/audit` и `/sprint` используют доступные типы агентов только там, где это предусмотрено их собственными сценариями; установка `agents-sparc` не запускает SPARC автоматически.
 
 ---
 
@@ -385,7 +388,7 @@ Step 8: Activate        → `forgeplan activate` когда R_eff > 0
 | Триггер | Агент | Плагин |
 |---|---|---|
 | Файлы изменены без тестов | `dev-advisor` (предлагает тесты) | dev-toolkit / fpl-skills |
-| `/sprint` детектит Deep + установлен agents-sparc | `sparc-orchestrator` + 4 фазных агента | agents-sparc |
+| Пользователь явно запускает `/sparc` для одной фичи в существующей активной системе | Основная сессия диспетчеризует по умолчанию; координатор передаёт handoff. Вложенная диспетчеризация — только при явном ограниченном разрешении и поддержке хоста. | agents-sparc |
 | Детектится CANVAS/design-system задача + установлен agents-canvas | `canvas-coordinator` | agents-canvas |
 | `/audit` запущен + frontend файлы в changeset + установлен laws-of-ux | `ux-reviewer` | laws-of-ux |
 | Детектятся ключевые слова architecture/decision | `fpf-advisor` | fpf |

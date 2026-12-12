@@ -128,8 +128,7 @@ Use patterns where appropriate:
 Good pseudocode is the blueprint for efficient implementation. It should be clear enough that any developer can implement it in any language.
 ## Constraint model (marketplace#236)
 
-This agent is constrained by its `tools:` **allowlist**, not a denylist: the list omits every
-`forgeplan_*` tool, so graph mutation is impossible by construction — a stronger guarantee than the
-denylist packs carry, recorded here so "no denylist" is not read as "unconstrained" (EVID-231).
-It works on LOCAL FILES only; artifact lifecycle belongs to the forgeplan-aware SPARC agents
-(`specification`, `architecture`) and the orchestrator.
+Profile C-coder, scoped to assigned local pseudocode notes. Do not edit product
+source or tests, mutate ForgePlan artifacts, or use the shell to bypass these
+limits. The `tools:` allowlist omits ForgePlan tools; hosts may enforce it
+differently. Return the notes and digest for independent review at Architecture.

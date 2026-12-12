@@ -2,6 +2,11 @@
 
 All notable changes to `forgeplan-workflow` are documented here.
 
+## [1.28.0] — 2026-12-12
+
+### Fixed
+- `/forge-cycle` checks partial results before retrying work and uses one SPARC dispatcher. The advisor points to `/sparc` for a feature in an existing system.
+
 ## [1.25.0] — 2026-12-08
 
 ### Fixed

@@ -2,6 +2,13 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.7.0] — 2026-12-12
+
+### Fixed
+- `/build` respects earlier phase choices and execution permission. Shared changes explicitly replace the earlier decision for every affected owner.
+- Interrupted workflows keep verified work and resume missing work or outstanding checks. An inspection error no longer counts as proof of absence.
+- Smith labels local writers by capability without granting permission to edit on read-only assignments. The advisor recommends `/sparc` directly.
+
 ## [2.2.0] — 2026-12-08
 
 ### Fixed

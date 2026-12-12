@@ -150,15 +150,15 @@ Claude Code получает полный плагин (`targets: ["claude-code"
 ### Smith — мастер-оркестратор
 
 > [!TIP]
-> **BMAD-мастер экосистемы ForgePlan.** Маршрутизирует 14 контекстов (greenfield, brownfield, audit, sprint, refactor, supersede, …) к нужной методологии + последовательности dispatch. Зови `/smith` когда понимаешь чего хочешь, но не знаешь какую команду запускать.
+> **BMAD-мастер экосистемы ForgePlan.** Рекомендует методологию и последовательность dispatch для 14 контекстов (greenfield, brownfield, audit, sprint, refactor, supersede, …). Зови `/smith`, когда понимаешь цель, но не знаешь, какую команду запустить.
 
-Smith — Profile B-orchestrator агент с четырьмя скилами. Читает задачу, выбирает методологию из routing-map на 27 записей (BMAD, OpenSpec, FPF ADI, C4, SPARC, …) и диспатчит правильную цепочку скилов. Используй как парадную дверь к любой нетривиальной задаче в этом маркетплейсе.
+Smith — Profile B-orchestrator агент с четырьмя скиллами. Он читает задачу и рекомендует методологию из routing-map для 14 контекстов (BMAD, OpenSpec, FPF ADI, C4, SPARC и др.) и последовательность диспатча. Сам он ничего не запускает: основная сессия решает, выполнять ли рекомендацию.
 
 | Компонент | Где |
 |---|---|
 | Агент `smith` | `plugins/agents-pro/agents/smith.md` |
 | Скиллы `/smith` (×4) | `plugins/fpl-skills/skills/smith*/` |
-| Routing map (14 контекстов × 33 методологий) | `plugins/fpl-skills/skills/smith/routing-map.md` |
+| Routing map (14 контекстов) | `plugins/fpl-skills/skills/smith/routing-map.md` |
 
 Полный гайд: [`docs/SMITH-RU.md`](docs/SMITH-RU.md).
 

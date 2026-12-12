@@ -600,7 +600,7 @@ Install plugins in three priority tiers. Show the user the table, install MUST a
 | MUST | `structurizr-c4` | Primary native C4 skill + `structurizr-c4:structurizr-architect`; install before architectural packs; requires `structurizr`, `python3` and browser capability for complete delivery |
 | MUST | `forgeplan-workflow` | `/forge-cycle` reactive enforcer + `/forge-audit` + guardian agent (gate enforcement) |
 | MUST | `agents-pro` | `smith` (master orchestrator) + `adr-architect` + `guardian` + `brief-intake` + `architect-reviewer` + `security-expert` + 20+ other Profile A/B agents |
-| MUST | `agents-sparc` | `specification` + `architecture` + `pseudocode` + `refinement` + `sparc-orchestrator` (Profile A SPARC phase agents — smith dispatches `agents-sparc:specification` for the first PRD) |
+| MUST | `agents-sparc` | Bootstrap calls `specification` directly for the first PRD. `specification` and `architecture` are Profile A; `pseudocode` and `refinement` have scoped C-coder capabilities. `sparc-orchestrator` returns handoffs unless explicitly delegated dispatch on a capable host. |
 | MUST | `agents-core` | `coder`, `code-reviewer`, `tester` (canonical Profile C-coder / Profile B agents) |
 | SHOULD | `fpf` | First Principles Framework ADI reasoning — **mandatory at Standard+** per Sprint Z7 (CLAUDE.md FPF ADI discipline) |
 | SHOULD | `fpl-hsmem` | Hindsight v2 memory plugin — cross-session memory per-project bank (recommended for projects >1 week) |

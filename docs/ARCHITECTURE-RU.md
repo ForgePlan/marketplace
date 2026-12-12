@@ -75,18 +75,12 @@ S — Specification    -> Что строить? Требования, огра�
 P — Pseudocode       -> Как строить? Алгоритмы, структуры данных, сложность
 A — Architecture     -> Где строить? Дизайн системы, компоненты, Mermaid диаграммы
 R — Refinement       -> Как улучшить? TDD red-green-refactor, оптимизация
-C — Completion       -> Готово? Интеграция, деплой, документация
+C — Completion       -> Свидетельство проверок и покрытия критериев приёмки
 ```
 
-### Quality Gates
+### Независимые гейты фаз
 
-| Фаза | Агент | Quality Gate |
-|------|-------|-------------|
-| S | specification | Требования полные, критерии приёмки определены |
-| P | pseudocode | Алгоритм выбран, сложность оценена |
-| A | architecture | Компоненты определены, границы чёткие |
-| R | refinement | Тесты зелёные, покрытие > 80% |
-| C | (orchestrator) | Всё интегрировано, документация готова |
+SPARC идёт по порядку и имеет три независимых гейта: Specification, Architecture и Refinement. Независимый ревьюер проверяет S; независимый ревьюер Architecture проверяет RFC и подтверждает поглощение псевдокода (отдельного гейта Pseudocode нет). После работы кодера над Refinement фазу R независимо проверяют `tester`, затем `code-reviewer`. На Completion `evidence-recorder` записывает свидетельство; отдельного гейта C нет. В режиме MICRO Pseudocode пропускается. По умолчанию диспетчеризацию выполняет основная сессия; координатор передаёт handoff между фазами. Вложенная диспетчеризация допустима только при явном разрешении, ограниченном скоупе и подтверждённой поддержке хоста.
 
 ### Агенты
 
@@ -126,17 +120,19 @@ Agents:              specification  pseudocode  architecture  refinement
 ### Конкретный пример
 
 ```
-1. forgeplan route "add OAuth"           -> Standard depth
-2. forgeplan new prd "OAuth Integration" -> PRD-010
-3. /sprint "implement OAuth"
-     | Sprint запускает цикл SPARC (Deep scale):
-     Wave 1: specification agent -> требования, потоки, edge cases
-     Wave 2: pseudocode agent    -> алгоритм валидации токенов
-             architecture agent  -> компоненты, Mermaid диаграмма
-     Wave 3: refinement agent    -> TDD, тесты, рефакторинг
-4. /audit -> ревьюеры проверяют результат
-5. forgeplan new evidence "OAuth implemented, tests pass"
-6. Commit -> PR -> Merge
+1. Выберите одну фичу в существующей активной системе; задайте её границы.
+2. Запустите /sparc. Основная сессия запускает каждую фазу и проверку.
+   Координатор возвращает ей следующее задание. Сам он запускает только
+   явно порученные этапы при подтверждённой поддержке вложенных запусков.
+3. S: независимое ревью требований. После активации спецификации
+   P описывает алгоритм (кроме MICRO), затем A создаёт RFC.
+4. Независимый рецензент проверяет RFC и учёт алгоритма, если P выполнялась.
+   После обязательных проверок и отдельного явного согласия только основная
+   сессия активирует каждый черновик и проверяет его статус перед переходом.
+5. R: с активным RFC диспетчер запускает coder и затем refinement в одном
+   рабочем дереве либо выбирает /tdd вместо этой пары. Независимые проверки:
+   tester, затем code-reviewer. C: evidence-recorder записывает результаты.
+   /sprint не запускает SPARC автоматически.
 ```
 
 ### SPARC + Orchestra
@@ -163,7 +159,7 @@ Orchestra: Task "OAuth" Status=Review, Phase=Evidence
 | Orchestra | forgeplan-orchestra | `/sync` и `/session` для multi-session координации. |
 | Forgeplan | forgeplan-workflow | `/forge-cycle` и `/forge-audit` — узкий forgeplan-only loop (альтернатива broader bundle fpl-skills). |
 | FPF | fpf | Структурное мышление: decompose / evaluate / reason / lookup. Пара к `/refine` и `/diagnose` из fpl-skills. |
-| SPARC | agents-sparc | 5 фазных агентов — `/sprint` активирует их при детекции Deep задачи. |
+| SPARC | agents-sparc | Явный `/sparc` для одной фичи в существующей активной системе; три независимых гейта S/A/R, диспетчеризация основной сессией по умолчанию. |
 | TDD | agents-tdd | Pack методологии enforced-TDD: tdd-orchestrator + RED/GREEN агенты + fail-closed PreToolUse gate. |
 | BMAD | agents-bmad | Pack greenfield-методологии BMAD: bmad-orchestrator проводит по аркам персон (Analyst → PM → Architect → SM → Dev → QA) + no-code-before-plan gate. |
 | CANVAS | agents-canvas | Pack методологии design-system→код (инстанс #5): canvas-coordinator (Profile B-orchestrator) мастер + tokens-before-code hook-gate + ролевые агенты. v1.0.0 stack-AGNOSTIC — генерирует нативно в ЕДИНСТВЕННОМ фреймворке, который объявляет проект, через Step-0 stack detect (Lit/Web-Components + Spread-обёртки = опциональный out-of-default multi-framework путь, ADR-016). Роутинг = smith Row 14. |

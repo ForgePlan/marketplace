@@ -18,9 +18,9 @@ route to section 05 (trivial). For an active outage, route to section 12
 
 ## Dispatch sequence
 
-1. **debugger** (Profile C) — produces NOTE with stack-trace analysis + repro steps. Why first: confirm the bug is real and reproducible; without a repro, all downstream work is speculation.
-2. **error-detective** (Profile C) — produces NOTE correlating logs + metrics + recent deploys. Why second: many production bugs are deploy-correlated; finding the offending commit shortcuts the rest.
-3. **research-analyst** (Profile A) — produces NOTE applying 5 Whys to walk from symptom to root cause. Why third: this is the RIPER-5 Research mode formalised; without it, the fix patches the symptom.
+1. **debugger** (C-coder capability; read-only for this assignment) — returns stack-trace analysis + repro steps to the orchestrator, which persists any NOTE. Why first: confirm the bug is real and reproducible; without a repro, all downstream work is speculation.
+2. **error-detective** (Profile C, read-only) — returns findings correlating logs + metrics + recent deploys; the authorized orchestrator or artifact creator persists any NOTE. Why second: many production bugs are deploy-correlated; finding the offending commit shortcuts the rest.
+3. **research-analyst** (Profile C, read-only) — returns a 5 Whys analysis from symptom to root cause; the authorized orchestrator or artifact creator persists any NOTE. Why third: this is the RIPER-5 Research mode formalised; without it, the fix patches the symptom.
 4. **adr-architect** (Profile A, **only if architectural**) — produces ADR-NNN if the root cause is a wrong architectural assumption. Why conditional: not every bug is architectural; ADR'ing every bug is overhead.
 5. **coder** (Profile C-coder) — implements the fix + regression test. Why fifth: only after the root cause is documented can the fix be both surgical and complete.
 6. **code-reviewer** (Profile B) — produces line-level review EVID. Why sixth: standard adversarial line-level check.
@@ -29,8 +29,8 @@ route to section 05 (trivial). For an active outage, route to section 12
 
 ## Evidence requirements
 
-- [ ] NOTE with confirmed repro steps (`debugger` output)
-- [ ] NOTE with 5 Whys root-cause analysis
+- [ ] Authorized orchestrator or artifact creator persists a NOTE with confirmed repro steps (`debugger` findings)
+- [ ] Authorized orchestrator or artifact creator persists a NOTE with 5 Whys root-cause analysis
 - [ ] PRD-NNN with the fix plan + acceptance criteria
 - [ ] If architectural: ADR-NNN with delta-spec (Sprint Z8) if supersedes a prior ADR
 - [ ] ADI EVID with ≥3 hypotheses for fix approach (per S10)
@@ -42,7 +42,7 @@ route to section 05 (trivial). For an active outage, route to section 12
 
 1. **Skipping the 5 Whys and patching the symptom.** The bug recurs in three weeks in a different shape; team loses confidence in the codebase. **Recovery**: open a new PRD for the recurrence; this time mandate the 5 Whys walk; reference both PRDs in the new ADR.
 2. **The repro is flaky and the team gives up trying to reproduce.** Fix is shipped without verification; bug returns or worse, the fix breaks something else. **Recovery**: stop, invest in a reliable repro (often a unit/integration test that exposes the race); only then move forward.
-3. **The fix is correct but no regression test is added.** A future refactor reintroduces the bug. **Recovery**: dispatch `tester` to write the regression test post-fix; backfill is acceptable but the test must exist before the PRD activates.
+3. **The fix has no regression test.** Assign the test to `coder` or the designated test author. Have `tester` independently run it and record the result before activation.
 4. **Root cause is architectural but no ADR is filed.** Team treats it as a one-off; same root cause produces a different bug six months later. **Recovery**: file the retroactive ADR; if the bug recurs, the ADR makes it visible.
 5. **The team blames an individual instead of the system.** Postmortem becomes a witch-hunt; future incidents are hidden. **Recovery**: invoke blameless post-mortem norms explicitly; reframe findings in system terms.
 
@@ -55,18 +55,19 @@ User: "We have a race condition in our billing reconciliation job.
 
 Smith: Context=bug-fix-prod (row 4). Methodology=RIPER-5 + 5 Whys.
        Dispatch:
-       1. debugger → NOTE (confirmed repro: load test
-          1000 concurrent reconciliations against staging,
-          reproduces 0.02% double-count)
-       2. error-detective → NOTE (Tuesday deploy added
-          parallel batch processing; race in unique-constraint check)
-       3. research-analyst → NOTE (5 Whys:
+       1. debugger → findings from existing staging load-test results
+          (concurrent reconciliations double-counted invoices) and repro steps;
+          authorized orchestrator or artifact creator → NOTE
+       2. error-detective → findings (Tuesday deploy added
+          parallel batch processing; race in unique-constraint check); authorized orchestrator or artifact creator → NOTE
+       3. research-analyst → findings (5 Whys:
           1. Why double-counted? No unique constraint on (invoice_id, batch_run)
           2. Why no constraint? Schema migration deferred for "speed"
           3. Why deferred? Sprint deadline pressure
           4. Why deadline pressure? Q-end commit to leadership
           5. Why commit before schema review? No ADR for batch-processing schema
-          → Root cause is systemic: batch jobs lack schema review gate)
+          → Root cause is systemic: batch jobs lack schema review gate);
+          authorized orchestrator or artifact creator → NOTE
        4. adr-architect → ADR-NNN (Batch job schema review gate)
                           + native Structurizr C4 delivery/report (L1+L2, batch subsystem, 4 modules; reuse current delivery or dispatch structurizr-c4:structurizr-architect)
        5. coder → DB migration + idempotency key + dedup query + tests
@@ -76,7 +77,8 @@ Smith: Context=bug-fix-prod (row 4). Methodology=RIPER-5 + 5 Whys.
                   added; coverage 88%; PASS)
        8. guardian → gate EVID (PASS)
 
-       Evidence required: repro NOTE + 5 Whys NOTE + PRD + ADR + C4 file +
+       Evidence required: repro and 5 Whys NOTEs persisted by authorized
+                          orchestrator or artifact creator + PRD + ADR + C4 file +
                           ADI EVID + code-reviewer EVID + tester EVID + guardian
        Methodology refs: RIPER-5  https://github.com/johnpeterman72/CursorRIPER
                          5 Whys (Toyota)

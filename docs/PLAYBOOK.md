@@ -108,7 +108,7 @@ After `/shape`:
 
 ## Use-case 3 — Full automation with AgentTeams
 
-**Scenario**: You want one command that does the whole thing — shaping, planning, building with a team of agents, auditing, evidence, activation. Hands-off.
+**Scenario**: Start a workflow with one command. It proceeds within the authorized scope and stops at missing approvals.
 
 **Setup**:
 ```
@@ -135,13 +135,16 @@ After `/shape`:
         ├── Step 3 — route (decides depth)
         ├── Step 4 — shape (PRD, validate)
         │   └── if Deep: ADI mandatory (forgeplan reason → 3+ hypotheses)
-        ├── Step 5 — build → /sprint
-        │   ├── TeamCreate(team-lead + 5-8 teammates in 2-5 waves)
-        │   ├── if Deep: SPARC phases (Spec → Pseudocode → Architecture → Refinement)
-        │   └── each teammate spawns sub-agents from agents-pro/domain
+        ├── Step 5 — choose the build route
+        │   ├── /sprint: group independent work into waves
+        │   └── SPARC for one feature in an active system: S → [P] → A → R → C
+        │       Main dispatches by default, not /sprint workers.
+        │       Start with an active parent. After independent S and A checks,
+        │       main pauses for separate approval to activate each draft.
+        │       Verify active SPEC before P/A and active RFC before R.
         ├── Step 6 — audit (4-6 reviewers in parallel)
         ├── Step 7 — evidence (verdict + congruence_level + R_eff scoring)
-        └── Step 8 — activate + prepare commit
+        └── Step 8 — activation requires checks and separate explicit consent
 ```
 
 Red lines (push to main, secrets writes, deploys) **stop autopilot** and ask for explicit approval.
@@ -192,7 +195,7 @@ The output is a forgeplan graph populated with PRDs, RFCs, ADRs derived from the
 
 ## Use-case 5 — Night-run with full methodology
 
-**Scenario**: You want to start a complex task before bed, wake up to a finished feature with full methodology applied (SPARC for code, ADI for decisions, evidence with R_eff).
+**Scenario**: Start authorized work overnight. A valid result may be a reviewed draft awaiting your approval, not a finished feature.
 
 **Setup** (full stack):
 ```
@@ -214,11 +217,11 @@ The output is a forgeplan graph populated with PRDs, RFCs, ADRs derived from the
 - `forgeplan health` first — surfaces blind spots before starting
 - Route → if Deep, ADI required (forgeplan reason → 3+ hypotheses with deduction → induction)
 - Shape → PRD + RFC + ADR with BMAD validation rules (built into `forgeplan validate`)
-- Build → SPARC phases via agents-sparc; each phase delegates to domain agents from agents-pro
-- Audit → 4-6 expert reviewers (logic, architecture, security, tests; +ux-reviewer if frontend)
-- Evidence → R_eff scoring with CL penalties (CL3 same-context = best, CL0 opposing = penalty 0.9)
-- Activate → if R_eff > 0; otherwise stops and surfaces missing evidence
-- Commit prepared with `Refs: PRD-NNN, ADR-MMM`
+- Build → for a single feature in an active system on the SPARC route, main dispatches phases and independent S, A and R checks. Nested dispatch requires an explicit grant and host support. R requires an active RFC.
+- Audit → independent checks for the selected route
+- Evidence → record results and score R_eff
+- At any stage, main stops before activation without separate explicit consent. A positive R_eff is not approval.
+- After the required checks and approvals, prepare a commit with `Refs: PRD-NNN, ADR-MMM`
 
 **What stops autopilot** (red lines):
 - `git push --force` or push to main
@@ -227,7 +230,7 @@ The output is a forgeplan graph populated with PRDs, RFCs, ADRs derived from the
 - Cross-system effects (deploy, package publish)
 - Cost-bearing operations (mass LLM calls beyond a threshold)
 
-When you wake up: check `forgeplan health` and `git log` to see what shipped vs stopped.
+On return, check the handoff and artifact states. Even “run all” does not authorize activation. Main must confirm an active parent, then an independently reviewed active specification before P/A and an independently reviewed active RFC before R.
 
 ---
 

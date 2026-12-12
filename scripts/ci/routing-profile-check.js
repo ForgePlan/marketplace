@@ -29,11 +29,8 @@
  *                       (which constrains harder — anything unlisted is unreachable) and a
  *                       `disallowedTools:` denylist (everything not denied is inherited).
  *
- * WHAT IT DELIBERATELY DOES NOT ASSERT
- *   Rows marked with a dagger. The Agent index states in its own footnote that for those the letter
- *   is ADVISORY and the body, not the frontmatter, carries the shape (code-analyzer, debugger,
- *   platform-engineer, ddd-domain-expert). Enforcing a label that the document itself calls advisory
- *   would manufacture findings against a recorded decision. They still get checks 1-3.
+ *   No profile label is advisory. Every named profile is checked against the declared tool surface;
+ *   task-level read-only limits belong in the assignment instructions, not as an exemption here.
  *
  * Fixture override (self-test only): CI_ROUTING_MAP_PATH + CI_ROUTING_PLUGINS_ROOT.
  */
@@ -51,8 +48,7 @@ const PLUGINS_ROOT = process.env.CI_ROUTING_PLUGINS_ROOT
 
 /**
  * Per profile: what the letter promises about the tool surface.
- * Measured against every indexed agent on disk before being written down — every rule below holds
- * for every non-dagger row today, so a failure here is a regression, not a backlog item.
+ * These checks cover named tools, not shell access or a host's enforcement of the assignment.
  */
 const PROFILES = {
   'A': {
@@ -89,10 +85,10 @@ const PROFILES = {
     why: 'C returns a synthesis to the orchestrator and never persists it',
   },
   'C-coder': {
-    label: 'source mutator',
+    label: 'scoped local writer',
     requires: ['Write', 'Edit'],
     forbids: ['forgeplan_new', 'forgeplan_update', 'forgeplan_link', 'forgeplan_activate'],
-    why: 'the one profile that writes source files, and the one that never authors artifacts',
+    why: 'local write capability, limited by the assignment, never grants artifact authorship',
   },
   'D': {
     label: 'maintainer',
@@ -105,7 +101,6 @@ const PROFILES = {
 const problems = [];
 let rowsSeen = 0;
 let rowsChecked = 0;   // rows whose profile surface was actually asserted
-let rowsAdvisory = 0;  // dagger rows: structural checks only
 
 function problem(code, where, message) {
   problems.push({ code, where, message });
@@ -183,19 +178,18 @@ function reaches(fm, tool) {
   return true; // no restriction declared: inherits the parent session
 }
 
-/** `**name**` -> name; `` `plugin` `` -> plugin; `C†` -> {profile:'C', advisory:true}. */
+/** `**name**` -> name; `` `plugin` `` -> plugin. */
 function parseRow(line) {
   const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
   if (cells.length < 3) return null;
   const name = cells[0].replace(/\*/g, '').replace(/`/g, '').trim();
   const plugin = cells[1].replace(/`/g, '').trim();
   const rawProfile = cells[2].trim();
-  const advisory = rawProfile.includes('†');
   const profile = rawProfile
-    .replace(/\*/g, '').replace(/†/g, '')
+    .replace(/\*/g, '')
     .replace(/\s*\(.*\)\s*$/, '')
     .trim();
-  return { name, plugin, profile, rawProfile, advisory };
+  return { name, plugin, profile, rawProfile };
 }
 
 function main() {
@@ -265,8 +259,6 @@ function main() {
       continue;
     }
 
-    if (row.advisory) { rowsAdvisory++; continue; }
-
     const spec = PROFILES[row.profile];
     if (!spec) {
       problem('UNKNOWN-PROFILE', rel,
@@ -297,8 +289,7 @@ function main() {
     for (const p of problems) byCode[p.code] = (byCode[p.code] || 0) + 1;
     console.error('routing-profile-check FAILED\n');
     for (const p of problems) console.error(`  [${p.code}] ${p.where}\n      ${p.message}`);
-    console.error(`\n  rows seen: ${rowsSeen}, profile-surface checked: ${rowsChecked}, ` +
-                  `advisory (dagger, structural checks only): ${rowsAdvisory}`);
+    console.error(`\n  rows seen: ${rowsSeen}, profile-surface checked: ${rowsChecked}`);
     console.error(`  problems: ${Object.entries(byCode).map(([c, n]) => `${c}=${n}`).join(', ')}`);
     console.error('\n  The routing map tells smith what to dispatch and what evidence to expect.');
     console.error('  A profile letter the agent cannot honour makes that instruction unfollowable.');
@@ -307,7 +298,7 @@ function main() {
 
   console.log(
     `Routing profiles OK: ${rowsSeen} index row(s); ${rowsChecked} profile surface(s) verified ` +
-    `against agent frontmatter, ${rowsAdvisory} advisory (dagger) row(s) structurally checked only.`);
+    `against agent frontmatter; no profile-label exemptions.`);
 }
 
 // Exported so the self-test can drive the REAL parser rather than a copy of it. A hand-written

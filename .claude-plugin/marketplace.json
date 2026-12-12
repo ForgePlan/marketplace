@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Official ForgePlan plugin marketplace for Claude Code — UX, frontend, workflow, and developer tools",
-    "version": "1.195.0"
+    "version": "1.196.0"
   },
   "plugins": [
     {
@@ -51,7 +51,7 @@
         "claude-code"
       ],
       "description": "Flagship workflow plugin of the ForgePlan ecosystem — the skills, templates and authoring contract the rest of the marketplace is written against: the smith methodology router (14 contexts), the agent-authoring guide every forgeplan-aware agent follows, and the gate, cleanup and insight skills that keep a pipeline honest. Use when you want the methodology itself rather than one specialist — deciding how to approach a task, gating an artifact before activation, or authoring a new agent to the house canon. Full history in CHANGELOG.md.",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "category": "developer-tools",
       "requires": {
         "cli": [
@@ -176,7 +176,7 @@
         "claude-code"
       ],
       "description": "Structured engineering workflow for forgeplan users: `/forge-cycle` drives one artifact through the full pipeline to activation with the quality gates enforced at each stage, and `/forge-audit` reviews what came out. Use when a piece of work is Standard depth or above and should not reach activation without evidence, a review and a gate — the cycle refuses to advance rather than letting a stage be skipped quietly. Full history in CHANGELOG.md.",
-      "version": "1.27.0",
+      "version": "1.28.0",
       "category": "workflow",
       "requires": {
         "cli": [
@@ -230,7 +230,7 @@
         "claude-code"
       ],
       "description": "[DEPRECATED — superseded by fpl-skills] Universal engineering toolkit: multi-expert audit, wave-based sprints, session context recall, structured reports with auto-trigger hooks, and safety hooks. Works with any project and language. Use only if you already depend on it — new users should install fpl-skills instead, which supersedes it. Full history in CHANGELOG.md.",
-      "version": "1.11.0",
+      "version": "1.12.0",
       "category": "developer-tools",
       "deprecated": true,
       "supersededBy": "fpl-skills",
@@ -381,7 +381,7 @@
         "claude-code"
       ],
       "description": "Core engineering agents: the source-mutating coder, the code reviewer and test runner that record evidence, plus debugger, planner, researcher, performance and production-readiness roles. Use when the work is ordinary engineering — implement this, review that diff, run the suite and report coverage against the acceptance criteria — and the reviewer should be a different context from the author. Full history in CHANGELOG.md.",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "category": "developer-tools",
       "author": {
         "name": "ForgePlan"
@@ -417,7 +417,7 @@
         "claude-code"
       ],
       "description": "Professional specialist agents: security and prompt-injection review, PII detection, architecture and staff-level system review, the pre-activation guardian gate, ADR and specification authors, research analysts and infrastructure roles. Use when a task needs a named expert rather than a generalist — an OWASP/STRIDE pass, an architectural fitness review, a decision recorded as an ADR, or the last gate before an artifact is activated. Full history in CHANGELOG.md.",
-      "version": "1.36.0",
+      "version": "1.37.0",
       "category": "developer-tools",
       "author": {
         "name": "ForgePlan"
@@ -462,8 +462,8 @@
       "targets": [
         "claude-code"
       ],
-      "description": "SPARC methodology agents — specification, pseudocode, architecture, refinement, and the orchestrator that walks a single feature through all five phases with a blocking quality gate between each. Use when adding one feature to an existing, active system and the design should be settled before code: the middle path between greenfield BMAD and a tactical fix. Full history in CHANGELOG.md.",
-      "version": "1.11.0",
+      "description": "SPARC methodology agents for one feature in an existing system. The coordinator plans the five phases and checks independent review gates. The main session dispatches workers by default; only an explicitly authorized delegate on a capable host can take over dispatch. Use when the design should be settled before coding, not for greenfield projects or tactical fixes. Full history in CHANGELOG.md.",
+      "version": "1.12.0",
       "category": "workflow",
       "author": {
         "name": "ForgePlan"

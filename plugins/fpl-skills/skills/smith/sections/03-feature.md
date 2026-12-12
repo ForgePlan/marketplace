@@ -14,36 +14,34 @@ modules or implies a new bounded context, route to ADR decision (section
 2. **Secondary**: Hexagonal Architecture (Ports & Adapters) — keeps the feature port-shaped so it composes into the existing service without leaking.
 3. **Tertiary**: Jobs-To-Be-Done (JTBD) framing in the PRD — forces the feature description into outcome language ("the user hires this feature for X"), not implementation language.
 
-## Dispatch sequence
+## Optional preflight (separate from SPARC)
 
-1. **brief-intake** (Profile A) — produces Brief NOTE. Why first: the user's framing of the feature in chat is rarely the framing the PRD needs.
-2. **specification** (Profile A) — produces PRD-NNN with JTBD framing + FRs + acceptance criteria. Why second: PRD is the source of truth for what "done" means.
-3. **architecture** (Profile A) — produces RFC-NNN scoping the feature into existing modules with a port-and-adapter shape. Why third: SPARC's Architecture phase, but lightweight — no new ADRs unless ≥3 modules affected.
-4. **goal-planner** (Profile A) — produces task DAG. Why fourth: partition feature into parallelisable units for coder dispatch.
-5. **coder** (Profile C-coder) — implements the DAG. Why fifth: only after PRD + RFC + plan are gated.
-6. **code-reviewer** (Profile B) — produces line-level review EVID. Why sixth: adversarial code-level audit; mandatory under S11 BMAD layer.
-7. **tester** (Profile B) — produces tester EVID with coverage vs gate. Why second-to-last: feature without regression-safe tests is not done.
-8. **guardian** (Profile B-gate) — produces gate EVID with PASS/CONCERNS/BLOCKER.
+`brief-intake` (Profile A) may be dispatched before SPARC when the request needs clarification into a Brief NOTE. This is a separate, optional preflight, not a SPARC phase or gate; it does not replace Precondition C1 or any independent review.
+
+## Dispatch sequence — RFC-016 / `/sparc`
+
+Recommend `/sparc`. The main session dispatches each phase and independent gate once per attempt. A child `sparc-orchestrator` returns the next actionable handoff unless explicitly assigned sole dispatch for that scope with confirmed nested dispatch in this session. Reconcile in-flight work before changing owners. Preserve assigned artifact creation and claim/release rights.
+
+Start with an active existing system and parent. Respect the approved phase selection; “run all” covers phase execution only. A failed gate blocks advancement. Only the main session activates after the required gates and explicit activation consent, then verifies active status.
+
+| Phase | Deliverable and independent checks |
+|---|---|
+| Specification | `specification` authors the PRD/SPEC. `artifact-reviewer` or `architect-reviewer` verifies it. Require active input before advancing. |
+| Pseudocode | `pseudocode` writes only local algorithm notes. Carry the exact notes and digest to Architecture; only MICRO may omit this phase. |
+| Architecture | `adr-architect` records required decisions; `architecture` authors the RFC. `architect-reviewer` checks RFC fitness and records `## Pseudocode-absorption` when P ran. Add `system-dev` for SYSTEM. No source or test dispatch before the RFC is active. |
+| Refinement | `coder` and `refinement` implement and test, or use `/tdd` for enforced test immutability. Require a non-empty source diff and independent PASS from `tester`, then `code-reviewer`, in separate contexts. |
+| Completion | `evidence-recorder` records terminal EVIDENCE with reviewer identities, verdicts and acceptance coverage. |
 
 ## Evidence requirements
 
-- [ ] PRD-NNN with JTBD framing + explicit Non-Goals
-- [ ] RFC-NNN (lightweight — just the port + adapters affected)
-- [ ] ADI EVID with ≥3 hypotheses per S10 (Standard+ depth only)
-- [ ] BMAD adversarial EVID with ≥1 finding from `code-reviewer` or `artifact-reviewer`
-- [ ] tester EVID with verdict=PASS and coverage ≥ `min_test_coverage` gate
-- [ ] guardian Profile B EVID with verdict=PASS
-
-If the feature touches ≥3 modules, additionally:
-
-- [ ] ADR-NNN for the architectural impact + C4 L1+L2 diagrams (per Sprint Z9)
+Retain the phase evidence above and applicable outer gates. For Standard+, include FPF ADI with at least three hypotheses (including doing nothing) and adversarial review under ADR-013, including its documented honest-zero path. For ≥3 modules include the architectural ADR and C4 L1+L2 diagrams.
 
 ## Failure modes
 
 1. **The PRD is written in implementation language** ("add a `/users/notify` endpoint with POST + JWT auth") **instead of JTBD outcome language** ("notify users when X happens so they can Y"). The team builds the endpoint; the user need is met in a clumsier way than necessary. **Recovery**: rewrite PRD Goals section with JTBD; re-run `artifact-reviewer`.
 2. **The architecture phase is skipped because "it's a small feature".** Coder lands code that breaks the hexagonal boundary; existing tests pass but the codebase now has a worse layering. **Recovery**: dispatch `architecture` retroactively, identify the boundary violations, refactor in a follow-up PRD.
-3. **No tester EVID because "the existing tests pass".** Means the feature is untested; coverage drops silently. **Recovery**: dispatch `tester` with explicit instruction to write tests for the new feature, not just verify existing tests pass.
-4. **Feature crosses ≥3 modules but no ADR is filed.** Sprint Z9 rule violated; `guardian` flags CONCERNS. **Recovery**: dispatch `adr-architect` retroactively; reuse a suitable native C4 delivery or obtain one via `structurizr-c4:structurizr-architect` under the [canonical contract](../../../../structurizr-c4/skills/structurizr-c4/references/forgeplan.md), then fresh independent architectural review before guardian.
+3. **No tester EVID because "the existing tests pass".** Means the feature is untested; coverage drops silently. **Recovery**: have `refinement`/`coder` add tests under the active RFC, then dispatch `tester` to run them and report the coverage delta; tester is the independent verifier, not the test author.
+4. **Feature crosses ≥3 modules but no ADR is filed.** Sprint Z9 rule violated; the architecture gate flags CONCERNS. **Recovery**: dispatch `adr-architect`; reuse a suitable native C4 delivery or obtain one via `structurizr-c4:structurizr-architect` under the [canonical contract](../../../../structurizr-c4/skills/structurizr-c4/references/forgeplan.md), then obtain fresh independent architectural review before advancing.
 
 ## Example invocation
 
@@ -54,22 +52,24 @@ User: "Add a webhook-replay feature to our existing billing service.
 
 Smith: Context=feature (row 3). Methodology=SPARC + Hexagonal.
        Dispatch:
-       1. brief-intake → Brief NOTE (target user: support team,
-          not end customer; non-goal: bulk replay)
-       2. specification → PRD-NNN (JTBD: "support hires this feature
-          to recover from Stripe outages without engineering escalation")
-       3. architecture → RFC-NNN (new port: WebhookReplayPort;
-          new adapter: AdminDashboardAdapter; reuses existing
-          StripeAdapter)
-       4. goal-planner → task DAG (5 nodes, 1 parallel pair)
-       5. coder → source files (port interface + 2 adapters + tests)
-       6. code-reviewer → EVID (1 finding: missing idempotency key
-          on replay — CONCERNS) → fixer dispatch → re-review (PASS)
-       7. tester → EVID (coverage 84%, gate 80%, PASS)
-       8. guardian → gate EVID (PASS)
+       Optional preflight: brief-intake → Brief NOTE (support team,
+       not end customer; non-goal: bulk replay).
 
-       Evidence required: PRD + RFC + ADI EVID + code-reviewer EVID +
-                          tester EVID + guardian EVID
+       SPARC (main dispatch owner; RFC-016):
+       1. specification → PRD-NNN (JTBD outcome, requirements, acceptance criteria)
+       2. artifact-reviewer → independent Validate-spec EVID (PASS); main session verifies authorized activation
+       3. pseudocode → algorithm notes + digest (non-freezable)
+       4. adr-architect (if a decision is needed) → ADR; architecture → RFC-NNN
+       5. architect-reviewer → independent RFC-fitness + Pseudocode-absorption EVID (PASS);
+          main session verifies authorized RFC activation
+       6. coder then refinement → implementation and tests (or /tdd if test-critical)
+       7. tester → independent Refine EVID (PASS)
+       8. code-reviewer → independent diff-review EVID (PASS)
+       9. evidence-recorder → terminal Completion EVID (C6); main orchestrator handles activation
+
+       Evidence required: active parent + PRD/SPEC + Validate-spec EVID + pseudocode
+       notes/absorption (unless MICRO) + active RFC + RFC-fitness EVID + non-empty
+       implementation diff + tester EVID + code-reviewer EVID + Completion EVID.
        Methodology refs: SPARC  https://github.com/ruvnet/sparc
                          Hexagonal Architecture (Cockburn 2005)
                          JTBD   https://hbr.org/2016/09/know-your-customers-jobs-to-be-done

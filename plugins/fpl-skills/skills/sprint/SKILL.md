@@ -275,6 +275,16 @@ Options:
 
 ### 4a. Setup
 
+Before any redispatch after an interrupted parent run, reconcile live attempts and
+claims, the run journal, and every expected output in the authorized checkout. Verify
+current proof against the required acceptance criteria; completed and verified units
+stay closed, while an inaccessible or otherwise unknown unit stays blocked. Do not
+redispatch an author for that unit unless inspection confirms missing work or an actual
+defect requiring a repair. Redispatch only that isolated unit when the host supports
+it; never replay a whole author batch or launch a duplicate while an attempt or claim is
+live. The authorized claim owner retains, renews, releases or explicitly reassigns the
+claim. Then follow the detailed crash/review recovery rules in **4c-bis**.
+
 1. CHECK existing teams only when a team is warranted or explicitly requested:
    - If a "sprint-*" / "wave-*" team exists — check state:
      · all teammates finished? → DONE
@@ -327,19 +337,21 @@ substitute.
    workspace, never an assumed MCP startup default. Concurrent writers use distinct
    verified checkouts or are serialized.
 3. **Assign integration ownership.** Name an authorized integration owner and checkout.
-   The integration owner applies the completed work and records the integrated revision.
-   For serial work, the single authorized worker may own both writing and integration;
-   the verifier must still be a different person.
-4. **Independently verify integration.** A verifier other than the writer inspects the
+   Compare outputs to the assigned checkout. Apply only confirmed outstanding changes;
+   never replay integrated work. Block unresolved differences. Record the integrated
+   revision and pending checks. One serial worker may own writing and integration.
+4. **Hand off implementation before review.** Once writes and integration are finished,
+   the authorized outer orchestrator releases its implementation claim. Confirm release
+   before any same-artifact reviewer claim, including on review-only recovery. Do not
+   acquire a writer claim just to review. Release does not complete the wave.
+   For incomplete implementation, including interruption, its owner retains, renews or
+   explicitly reassigns the claim. Each role manages only its own authorized claims;
+   never sweep another role's claim. Confirm a fresh implementation claim before repairs.
+5. **Independently verify integration.** A verifier distinct from writer and integrator inspects the
    actual integrated diff and runs required checks against that revision; worker reports
    alone are not verification. Record exact commands and outcomes. Conflicts or failed
    required checks block dependent work and evidence cannot mark a failed wave ready.
    Keep any separately required reviewer or test-owner gate intact.
-5. **Preserve claim ownership.** The authorized outer orchestrator releases the
-   implementation claim after complete handoff; for incomplete, blocked, crashed, or
-   interrupted work it retains/renews or explicitly reassigns it. Before a same-artifact
-   role-specific claim, confirm parent release. Role-specific agents manage claims only
-   under their own contracts; never release or sweep another role's claim.
 6. **Report truthfully.** Preserve source/revision, changed files, checks and outcomes,
    approvals, retries, evidence needs, and blockers. Deduplicate without losing evidence;
    state omitted scope and provide an accessible full report at the same revision.
@@ -357,25 +369,27 @@ You are the team lead for "{title}".
 - You do NOT edit files. EVER.
 - You do NOT run tests. EVER.
 - You ONLY: spawn teammates → monitor → verify → report → next wave.
-- Extra work discovered? → Spawn NEW teammate. NEVER add to existing.
+- Report extra work for scope and ownership decisions before assigning it.
 
-## Full Plan
-{plan from Step 3}
+## Authorized work
+{approved plan reference; current decisions, ownership, outstanding work and checks from 4a}
+On recovery the original plan is context only. Preserve accepted results, wait for
+live attempts, block unknowns and send unverified results for verification, not rewriting.
 
 ## Execution Protocol
 
-For each Wave (sequential):
+For each authorized wave with outstanding work (sequential):
 
 1. ANNOUNCE: "🌊 Wave {N}/{total}: {wave name} — spawning {M} agents"
 
-2. SPAWN writers only after checkout assignment:
+2. SPAWN writers only for outstanding production or confirmed repairs after checkout assignment. If only review remains, skip writer dispatch:
    a) Their specific task, owned files, study material and requirements.
    b) One verified absolute physical `checkout_root` per concurrent writer; writers in parallel must use distinct checkouts. If the runtime cannot provision and verify those checkouts, serialize the writers.
    c) Absolute ForgePlan `workspace`, parent artifact and implementation claim owner.
    d) Designate one authorized integration-owner teammate or caller and one integration checkout. The team-lead remains coordination-only. Only the integration owner integrates work; all final checks run against the integrated revision.
    e) Follow CLAUDE.md and report files, revision, checks and blockers.
    f) If a real parent artifact exists, the authorized outer orchestrator must confirm its implementation claim before any write dispatch. Refusal or unconfirmed acquisition blocks the task; never reclassify it as chat-only or bypass it through shell. If no real parent exists from the outset, no claim is required; report chat-session attribution without inventing an artifact.
-   g) The outer orchestrator releases the implementation claim after complete handoff. For incomplete, blocked, crashed or interrupted work it retains/renews or explicitly reassigns it. Before a same-artifact role-specific claim, confirm parent release; the next authorized role may claim only after release succeeds. Role-specific agents manage claims only under their own contracts. Never release/sweep another role's claim.
+   g) Use the common claim gates in 4b, including handoff after integration and before review.
 
       Teammates read/write/check only their assigned checkout; ForgePlan reads use the supplied workspace. Missing/mismatched bindings block edits. Never guess a worktree or use the MCP startup workspace.
 
@@ -386,8 +400,8 @@ For each Wave (sequential):
 3. WAIT for all wave agents to complete.
 
 4. INTEGRATE and VERIFY before evidence or any dependent wave:
-   a) The designated integration owner merges/applies every completed writer's changes into the assigned integration checkout and records the integrated revision.
-   b) A verifier other than the writer and integration owner independently inspects that integrated diff and runs the wave's relevant checks there; record exact commands and outcomes. Teammate reports alone do not verify integration.
+   a) The designated integration owner applies only changes not already integrated into the assigned checkout and records the integrated revision.
+   b) Confirm the implementation handoff and release under 4b even if only review remains. A verifier other than the writer and integration owner independently inspects the integrated diff and runs relevant checks there; record exact commands and outcomes. Teammate reports alone do not verify integration.
    c) Integration conflicts or failed required checks keep this and dependent waves blocked. Evidence reporting a failure, or failure to create/link required evidence, never marks the wave ready or unblocks dependents.
 
 5. CAPTURE mandatory wave EvidencePacks before progress updates or asking whether to continue:
@@ -409,7 +423,9 @@ After ALL waves:
 
 ### 4b-bis. Mandatory wave-close EvidencePack
 
-After each wave, the designated integration owner attempts to integrate all completed writers' changes into the assigned integration checkout. If integration succeeds, record its revision; a verifier other than the writer and integration owner independently inspects the integrated diff and runs relevant checks there. Teammate reports alone are not verification. If integration conflicts or checks fail, record the observed failure against the affected real artifact(s) when evidence operations are authorized. Capture one EvidencePack per touched real artifact and link it with `informs`, or one unlinked session-level EvidencePack for a chat-only wave, before the cumulative handoff or any continue/pause prompt. Enumerate distinct targets from teammate reports, the wave plan/ownership table, and commit references. Deduplicate findings without dropping evidence, approvals, retries or blocker state.
+At wave close, the integration owner compares the completed work with the assigned checkout. Apply only changes confirmed outstanding. If already integrated, keep the revision and resume any missing checks without replaying patches. Block unresolved differences. Record the integrated revision; a verifier other than the writer and integration owner independently inspects the integrated diff and runs relevant checks there. Teammate reports alone are not verification.
+
+If integration conflicts or checks fail, record the observed failure against the affected real artifact(s) when evidence operations are authorized. Capture one EvidencePack per touched real artifact and link it with `informs`, or one unlinked session-level EvidencePack for a chat-only wave, before the cumulative handoff or any continue/pause prompt. Enumerate distinct targets from teammate reports, the wave plan/ownership table, and commit references. Deduplicate findings without dropping evidence, approvals, retries or blocker state.
 
 Each EvidencePack includes `## Structured Fields` with an observed `verdict`, `congruence_level`, and `evidence_type`, plus the source revision, checks actually run and outcomes, acceptance criteria covered when applicable, unresolved blockers, and approval/default decisions. Report integration conflicts and failed checks as observed concerns; never label a failed or incomplete wave as passing. Use authorized ForgePlan operations under applicable approval gates. An EvidencePack that reports failure, or failure to create/link required evidence, never marks the wave ready or unblocks dependents. If evidence creation or linking is unavailable or refused, report the exact omission and reason; never fabricate a placeholder. Excerpts state omitted scope and provide an accessible full report at the same revision. Independent reviewers inspect the actual integrated checkout/diff and run assigned checks.
 
@@ -428,7 +444,9 @@ If extra work surfaces mid-wave (bug, missing file, needed component):
 
 ### 4c-bis. Resilience: independent verification on teammate crash
 
-If a teammate crashes or a verify/review dispatch fails, do not close the wave on an unverified claim. Independently inspect the actual diff in the authorized checkout and rerun affected checks. The authorized outer orchestrator owns the implementation parent claim; each role-specific claim stays with its authorized owner. On crash, the claim owner retains/renews or explicitly reassigns its claim; the next role waits until the current owner releases before claiming the same artifact. Never sweep another role's claim. Record substitute checks, retries and unresolved blockers.
+If a teammate crashes or a verify/review dispatch fails, reconcile attempt IDs, claims, available run/journal results and expected outputs before any replacement, even if the parent is still running. Wait for live attempts; block unknown status. A failed dispatch response does not prove that the reviewer never started.
+
+Classify each unit as present and verified, present but unverified, missing, or unknown. Failed inspection is not proof of absence. Resume only confirmed outstanding units when the host can isolate them; otherwise reassign just those units. Preserve verified work. Missing review requires an independent reviewer, not an author retry. Repair and independently recheck actual defects on the integrated diff. Report completed, unverified, missing, unknown and blocked work separately. Only the claim owner retains, renews or explicitly reassigns its claim.
 
 ## Step 5: Cumulative wave handoff
 
@@ -518,7 +536,7 @@ Use the project's approved routing and validation workflow. A task may proceed a
 ### During `/sprint`
 
 ```text
-Authorized outer orchestrator: claim the real parent once; release after complete handoff, otherwise retain/renew/reassign.
+Authorized outer orchestrator: follow 4b for each implementation interval. Release after integration, before review; reacquire for repairs, not for review.
 Role-specific agents: manage their own authorized claims; serialize claims on the same target and never release another role's claim.
 Team: dispatch with exclusive files and verified checkout/workspace.
 Evidence: one per touched real artifact per wave, or one session-level unlinked EvidencePack for chat-only waves. Explicit approval before activation.
