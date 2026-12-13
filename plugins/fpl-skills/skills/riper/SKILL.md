@@ -16,7 +16,7 @@ Walks a task through the five RIPER phases — **Research → Innovate → Plan 
 
 ## The ADR-010 contract this instantiates (RFC-018)
 
-RIPER is the **fourth instance** of the AD/AID-PDLC sub-cycle contract (ADR-010); peers are `/tdd` (RFC-012), `/bmad` (RFC-013), `/sparc` (RFC-016). The ADR-012 **hook-gate** asks: does this methodology warrant a *fail-closed PreToolUse hook* binding human/out-of-band edits (as TDD's test-immutability and BMAD's no-code-before-plan do)? For RIPER the answer is **hook-gate=No**: there is **no dispatched master agent and no fail-closed hook** — the **MAIN SESSION orchestrates** the walk, dispatching each mode agent + each C4 verifier as a separate isolated context and activating each EVID before the next mode. (A dispatched orchestrator subagent cannot nest-dispatch the mode agents — proven in the SPARC dogfood, EVID-165 — so hook-gate=No instances have no dispatched executor; the main session is it.)
+RIPER is the **fourth instance** of the AD/AID-PDLC sub-cycle contract (ADR-010); peers are `/tdd` (RFC-012), `/bmad` (RFC-013), `/sparc` (RFC-016). The ADR-012 **hook-gate** asks: does this methodology warrant a *fail-closed PreToolUse hook* binding human/out-of-band edits (as TDD's test-immutability and BMAD's no-code-before-plan do)? For RIPER the answer is **hook-gate=No**: there is **no dispatched master agent and no fail-closed hook** — the **MAIN SESSION orchestrates** the walk, dispatching each mode agent + each C4 verifier as a separate isolated context and ensuring each gate's EVID is recorded before the next mode. Activation occurs only where lifecycle policy requires it and only by the authorized lifecycle owner after applicable gates and authorization; R_eff alone is not activation authorization. (A dispatched orchestrator subagent cannot nest-dispatch the mode agents — proven in the SPARC dogfood, EVID-165 — so hook-gate=No instances have no dispatched executor; the main session is it.)
 
 | Contract | RIPER instance |
 |---|---|
@@ -25,14 +25,14 @@ RIPER is the **fourth instance** of the AD/AID-PDLC sub-cycle contract (ADR-010)
 | **C3 Mode agents** | Research=`research-analyst` (+`debugger`/`error-detective` for bugs) → Innovate=`research-analyst`+`adr-architect` → Plan=`adr-architect`/`specification` → Execute=`coder` (optionally the TDD sub-cycle) → Review=`evidence-recorder`. |
 | **C4 Verifier** | mandatory, independent (different fresh context each — the addition over canonical RIPER, which has none): **Research-gate=`artifact-reviewer`** (the novel one — see below); Plan-gate=`architect-reviewer` (+`system-dev` for large blast-radius); Execute-gate=`tester`+`code-reviewer`. |
 | **C5 Enforcement** | hook-gate=No — no hook. Phase-ordering (no `coder` dispatch until the Plan RFC is `active`) + the **Deviate-Return-to-Plan** rule + a read-only Research agent (structural for `research-analyst`; social for the write-capable bug agents — see the enforcement note). |
-| **C6 Exit** | each gate emits an EVIDENCE carrying its C4 verdict + identity; the Research gate's EVID carries a `## Pinned revision` section (the C6 record for the non-freezable Research NOTE); the Review EVIDENCE is the terminal exit. The main session activates (sentinel → activate). |
+| **C6 Exit** | each gate emits an EVIDENCE carrying its C4 verdict + identity; the Research gate's EVID carries a `## Pinned revision` section (the C6 record for the non-freezable Research NOTE); the Review EVIDENCE is the terminal exit. Only the authorized lifecycle owner activates, after applicable gates and required authorization; never activate on R_eff alone or by virtue of the Profile A/B author or reviewer role. |
 
 ### Per-mode HARD constraints (name them; enforce socially + at the tool layer)
 
-- **Research** — gather information ONLY; **forbidden**: suggestions, plans, code, specs. Output: a Research NOTE (below).
+- **Research** — gather information ONLY; **forbidden**: suggestions, plans, code, specs. The Research agent returns observations/findings; the authorized orchestrator records the mandatory Research NOTE.
 - **Innovate** — explore approaches; ideas ONLY; **forbidden**: binding specs, code.
-- **Plan** — produce an exhaustive plan (an RFC); **forbidden**: any code, even examples. The Plan RFC going `active` IS the Plan-approval gate.
-- **Execute** — implement EXACTLY the plan; **forbidden**: any deviation. **Deviate-Return-to-Plan:** if Execute hits something unplanned, STOP and return to Plan — do not improvise (caught at the Execute C4 if violated).
+- **Plan** — produce or reuse the applicable Plan RFC; **forbidden**: any code, even examples. The independent Plan fitness gate applies even when an existing RFC is reused. The human approves the plan and scope; the authorized main session activates it, and no code dispatch begins until the Plan RFC is active and human-approved.
+- **Execute** — implement the approved result within its scope. **Deviate-Return-to-Plan:** return to Plan when requirements, authorization, significant risk, or a shared contract changes. Ordinary implementation choices within approved scope do not restart Research or Plan. If an observed blocker requires a new prerequisite, state which completion criterion it enables; keep adjacent improvements as follow-ups. If evidence disproves a diagnosis, reassess or remove the speculative change; never add fallback machinery by default.
 - **Review** — validate Execute against Plan; **forbidden**: changes; flag every deviation.
 
 **Enforcement is NOT uniform (be honest about it):** `research-analyst` is Profile C (denies Write/Edit/Bash — read-only Research is *structural* at the tool layer). But the bug-Research agents are NOT: `debugger` is write-capable (`tools:[Read,Write,Edit,Bash,Glob,Grep]`) and `error-detective` has Bash. When a bug-Research dispatch uses them, "Research gathers info only" is **social discipline + Deviate-Return-to-Plan + the Research C4 unbias check** (which flags a NOTE showing premature edits or a leaked solution), NOT tool-layer-structural. State this residual risk; do not over-claim "structural".
@@ -41,7 +41,7 @@ RIPER is the **fourth instance** of the AD/AID-PDLC sub-cycle contract (ADR-010)
 
 Research produces a **standalone NON-FREEZABLE product** — a Research NOTE (`kind="note"`, title `Research: <task>`: problem restated; files read + rationale; observations; open questions; explicit "no solution proposed"). **Who records it (EVID-172 F2):** `research-analyst` is Profile C (denies `forgeplan_new`) — it investigates read-only and *returns the synthesis*; the **orchestrator (or a Profile A agent) records** that synthesis as the NOTE via `forgeplan_new`. The NOTE is never absorbed by any later artifact (unlike SPARC's Pseudocode, which the RFC absorbed → SPARC could co-locate its C4+C6). So Research gets a **dedicated standalone gate**:
 
-1. **C4** — `artifact-reviewer` (a different context from the `research-analyst` producer) reviews the NOTE → verdict **SUFFICIENT / INSUFFICIENT / BIASED** on four checks: (a) **coverage** — right files/modules read vs the problem; (b) **unbiasedness** — no leaked solution, no premature source edits during Research; (c) **sufficiency** — can a reader generate ≥3 independent hypotheses (FPF ADI floor)?; (d) **no missing context** — names known-relevant unread areas.
+1. **C4** — `artifact-reviewer` (a different context from the `research-analyst` producer) reviews the NOTE → verdict **SUFFICIENT / INSUFFICIENT / BIASED** on four checks: (a) **coverage** — right files/modules read vs the problem; (b) **unbiasedness** — no leaked solution, no premature source edits during Research; (c) **sufficiency** — does evidence support the next decision? For an architectural decision governed by FPF ADI, keep its ≥3-hypothesis floor; do not expand research just to reach three hypotheses when a bounded diagnosis is already supported; (d) **no missing context** — names known-relevant unread areas. A bounded diagnosis is sufficiently supported when the user's original symptom is reproduced, evidence discriminates the cause, a bounded fix is identified, and relevant verification is available. Reuse valid existing evidence. Record unavailable reproduction or verification as a limitation, not certainty.
 2. **C6** — the C4 EVIDENCE body carries a **`## Pinned revision`** section: the exact NOTE id + a **body-content hash** (the basis is defined in step 3) + the verdict. *This EVID, not a frozen artifact, is what "pins the reviewed revision"* (ADR-010's conditional-freeze wording — no freeze step for a non-freezable product).
 3. **Plan-gate PIN-FRESHNESS re-check (MUST):** before dispatching Plan, the main session (or `/methodology-check`) **re-reads the Research NOTE, recomputes its body-content hash, and compares it to the hash in the C6 `## Pinned revision`. On mismatch the pin is STALE → Plan is REFUSED until a fresh C4+C6 cycle re-pins the current NOTE.** This is a read-time comparison, not a hook (hook-gate=No-compatible), and closes the TOCTOU between pin-time and Plan-gate-time. **Hash basis (MUST — EVID-172 F1):** hash the NOTE's **body content — the sections from the first `##` onward — explicitly EXCLUDING forgeplan's mutable frontmatter/metadata (status / R_eff / `updated_at` / links).** Do NOT hash the rendered projection file: forgeplan regenerates it (its sha256 flips) on UNRELATED graph events — e.g. activating an informing EVID re-scores the NOTE and rewrites its metadata — so a whole-file pin gives **false-stale** and spuriously refuses Plan on every downstream activation/link/score. Worked recipe (the demonstrated-stable basis in EVID-172): `awk '/^## /{p=1} p' Research-NOTE.md | shasum -a 256`.
 4. **Re-research invalidates the pin:** amending the NOTE (re-entry from Review) requires a NEW C4+C6 before Plan may proceed.
@@ -60,13 +60,13 @@ hook-gate=No is load-bearing on a **human at the Plan→Execute gate**. `/autoru
 
 | RIPER phase | Delegates to | Output |
 |---|---|---|
-| **R**esearch | [`/research <topic>`](../research/SKILL.md) | `research/reports/<topic>/REPORT.md` |
-| **I**nnovate | [`/refine <plan>`](../refine/SKILL.md) OR [`/fpf-decompose`](../../../fpf/skills/fpf-knowledge/SKILL.md) OR [`/ddd-decompose`](../ddd-decompose/SKILL.md) (DDD-flavoured) | Draft PRD/RFC/ADR + decomposition map |
-| **P**lan | [`/rfc create`](../rfc/SKILL.md) | RFC formalising the chosen approach |
-| **E**xecute | [`/sprint`](../sprint/SKILL.md) OR [`/forge-cycle`](../../../forgeplan-workflow/) | Code + tests + Evidence |
+| **R**esearch | RIPER-scoped, observation-only findings via [`/research <topic>`](../research/SKILL.md) | Orchestrator-recorded Research NOTE + independent C4 verdict SUFFICIENT and pinned body hash; no standalone REPORT.md by default |
+| **I**nnovate | [`/refine <plan>`](../refine/SKILL.md) OR [`/fpf-decompose`](../../../fpf/skills/fpf-knowledge/SKILL.md) OR [`/ddd-decompose`](../ddd-decompose/SKILL.md) (DDD-flavoured) | Ideas and decisions needed for this task; create only artifacts required by policy |
+| **P**lan | [`/rfc create`](../rfc/SKILL.md), reusing an applicable RFC when appropriate | Approved active Plan RFC plus independent Plan gate |
+| **E**xecute | [`/sprint`](../sprint/SKILL.md) for the approved build slice | Code + tests + required verification evidence; never the full `/forge-cycle` lifecycle |
 | **R**eview | [`/audit`](../audit/SKILL.md) | Multi-expert findings, decision to ship or revise |
 
-The skill **does not reimplement** any phase. It picks the right downstream skill, runs it, captures the artifact, and moves to the next phase.
+The skill does not duplicate downstream phase logic. Execute delegates only the scoped build slice; it must not start `/forge-cycle` end-to-end, which would repeat routing, planning, evidence and activation workflow.
 
 ---
 
@@ -92,12 +92,13 @@ The skill **does not reimplement** any phase. It picks the right downstream skil
 pwd
 test -d .forgeplan && echo "forgeplan workspace" || echo "no forgeplan"
 command -v forgeplan
-ls ~/.claude/plugins/cache/marketplaces/ForgePlan-marketplace/plugins 2>/dev/null | grep -E 'forgeplan-workflow|fpf|fpl-skills'
 ```
 
-If `forgeplan-workflow` is installed → Execute phase will use `/forge-cycle` (artifact-aware). Otherwise → `/sprint` standalone.
+### 2. Applicability, goal and plan
 
-### 2. Plan + ask once
+State the user's current requested result, observable completion condition, scope, and exclusions in the plan or hand-off; carry them forward on resume, updating them if the user revises the request. Before loading the full workflow, check project relevance, risk, authorization, and applicable accepted inputs. Smith is advisory; do not require a Smith plan, formal artifact, or new approval solely because work is in a project directory or is non-trivial. A user-requested full RIPER run uses every phase and mandatory independent gate below.
+
+Before widening diagnosis, spawning an adjacent task, or adding a formal artifact, identify the observed blocker and which completion criterion it enables. If it is only an improvement, keep it as a follow-up, not a prerequisite. Reuse applicable approved inputs and allow independently ready work to proceed while unrelated work is blocked.
 
 Show the user the planned phase chain before starting:
 
@@ -107,26 +108,24 @@ RIPER cycle plan for "<task>":
   R — Research      → /research "<topic>"
   I — Innovate      → /refine + /fpf-decompose
   P — Plan          → /rfc create
-  E — Execute       → /forge-cycle (forgeplan-workflow detected)
-                      OR /sprint (standalone)
-  R — Review        → /audit (4 reviewers)
+  E — Execute       → scoped build slice via /sprint or an authorized coder
+  R — Review        → /audit (independent reviewers required by applicable policy)
 
-Estimated time: 30-90 min depending on task scope.
-Stops on red lines (push to main, secrets, deploys).
+Stops on applicable safety boundaries (push to main, secrets, deploys).
 
-Proceed? [y/n/skip-research/skip-innovate]
+Proceed only with authorization for the requested full workflow. If it is not already established, request that authorization. Human approval of the Plan RFC and scope is always required before Execute.
 ```
 
-Allow user to skip phases they've already done. Common: skip Research if context is in chat already, skip Plan if RFC already exists.
+Non-trivial production defects always remain Row 4, with full RIPER as the default. A bounded route may omit other RIPER phases only when project policy explicitly permits it, sufficient evidence is already available, and neither the user nor policy requests/requires full RIPER; that route remains Row 4 but is not a full RIPER run. In every route, the Research NOTE must receive independent C4 verdict SUFFICIENT, its body hash must be pinned, and freshness must be checked before Plan or code; chat context and existing RFCs never waive this. A full RIPER run completes all five phases and mandatory gates, including Plan review, human approval, and an active Plan RFC before Execute.
 
 ### 3. Execute phase by phase
 
 For each phase:
 
-- **Announce**: `▶ Phase 1: Research — invoking /research <topic>`
+- **Announce**: `▶ Phase 1: Research — requesting RIPER-scoped, observation-only findings from /research <topic>`
 - **Run** the delegated skill
-- **Capture** the artifact path or forgeplan ID produced
-- **Confirm** to user (1 line) before moving on: `✓ Research complete → research/reports/auth/REPORT.md. Continue to Innovate? [y/n]`
+- **Capture** the findings for the authorized orchestrator; record an artifact path or ForgePlan ID only when that orchestrator creates or reuses the required Research NOTE
+- **Report** the result and gate outcome before the next mode. Continue under the existing authorization unless an applicable approval gate is reached, authorization is missing, or a material scope/risk/commitment change needs the user's decision.
 
 If user says no — stop, capture progress so far, exit cleanly. The skill is **resumable** — re-running picks up where it left off.
 
@@ -137,9 +136,9 @@ Maintain a phase tracker in chat:
 ```
 [██████████░░░░░░░░░░░░░░] 2/5 phases complete
 
-  ✓ Research      research/reports/auth/REPORT.md
-  ✓ Innovate      PRD-NNN, ADR-MMM
-  ▶ Plan          (in progress: drafting RFC)
+  ✓ Research      Research NOTE + independent C4 SUFFICIENT; `## Pinned revision` matches current body hash
+  ✓ Innovate      <actual decisions needed for the requested result>
+  ▶ Plan          RFC review pending; human approval required before activation/Execute
   ⏳ Execute       pending
   ⏳ Review        pending
 ```
@@ -147,21 +146,21 @@ Maintain a phase tracker in chat:
 ### 5. Final report
 
 After all 5 phases:
+The final report must compare the user's current acceptance condition with observed implementation and verification evidence. State what is proven, what remains blocked, and which artifacts/gates were completed; completed agents or documents alone do not prove the requested result.
 
 ```
 RIPER cycle complete for "<task>".
 
-  R   Research    → research/reports/auth/REPORT.md
-  I   Innovate    → PRD-042, ADR-019 (auth strategy decision)
-  P   Plan        → RFC-031 (magic-link implementation)
-  E   Execute     → 18 files changed, 47 tests added, all passing
-  R   Review      → 9 findings: 2 HIGH (resolved), 5 MED, 2 LOW
+  R   Research    → Research NOTE + independent C4 SUFFICIENT; pinned body hash verified fresh before Plan
+  I   Innovate    → <actual decisions needed for the requested result>
+  P   Plan        → <applicable RFC> (independent C4 PASS; human-approved and active before Execute)
+  E   Execute     → <actual change and relevant verification result>
+  R   Review      → <actual independent verdict and unresolved findings>
 
-Forgeplan artifacts created/updated:
-  PRD-042 → active (R_eff = 0.85)
-  ADR-019 → active
-  RFC-031 → active
-  EVID-027 → linked
+Acceptance check: <user's observable completion condition> — <evidence that it is met, or the remaining gap>
+
+Artifacts actually created or updated for this task, if any:
+  <artifact ID> → <observed status and task-relevant result>
 
 Next: gh pr create (you do this; the skill stops here for safety).
 ```
@@ -170,35 +169,21 @@ Next: gh pr create (you do this; the skill stops here for safety).
 
 ## Forgeplan integration (MCP-first per PRD-022)
 
-Each phase produces forgeplan artifacts. Detect MCP availability first (`mcp__forgeplan__forgeplan_new` in tool list). Prefer MCP; CLI fallback when MCP server not connected.
+Create only the artifacts required by the requested result, the applicable project policy, and the RIPER contract. Do not create a duplicate artifact when an applicable one can be reused. For every Row 4 route, the Research NOTE and its independent pinned C4+C6 EVID are mandatory. For a full RIPER run, the Plan artifact and gate requirements remain mandatory even when an existing RFC is reused as input. Detect MCP availability before any artifact write; use the authorized surface.
 
 ### Per-phase artifact creation
 
 | Phase | MCP path (preferred) | CLI fallback |
 |---|---|---|
-| Research | `mcp__forgeplan__forgeplan_new(kind="note", title="research outcome")` then `forgeplan_link` to future PRD | `forgeplan new note "research outcome"` |
-| Innovate | `mcp__forgeplan__forgeplan_new(kind="prd", title="<task>")` + `forgeplan_new(kind="adr", title="<key decision>")` (or `forgeplan_generate` for LLM-fill from report) | `forgeplan new prd "<task>"` + `forgeplan new adr "..."` |
-| Plan | `mcp__forgeplan__forgeplan_new(kind="rfc", title="<approach>")` + `forgeplan_link(source=RFC, target=PRD, relation="based_on")` | `forgeplan new rfc "<approach>"` + `forgeplan link RFC PRD --relation based_on` |
-| Execute | `mcp__forgeplan__forgeplan_new(kind="evidence", title="<task>: tests pass, smoke OK")` + `forgeplan_link` to PRD | `forgeplan new evidence "..."` |
-| Review | `mcp__forgeplan__forgeplan_new(kind="evidence", title="<task>: audit findings — N HIGH resolved")` | `forgeplan new evidence "..."` |
+| Research | The authorized orchestrator records the mandatory Research NOTE; the independent C4 EVID pins its body revision. Reuse an existing NOTE only if it is the current Research output and meets the gate. | Same requirement; use only where CLI writes are authorized. |
+| Innovate | Record only artifacts required by scope/policy; reuse applicable active decisions and do not manufacture a PRD/ADR. | Same requirement; use only where CLI writes are authorized. |
+| Plan | Produce/reuse the applicable Plan RFC; complete its independent fitness gate and approval before Execute. Existing RFCs are inputs, not a bypass of these gates. | Same requirement; use only where CLI writes are authorized. |
+| Execute | Record required implementation and verification evidence for the requested result. | Same requirement; use only where CLI writes are authorized. |
+| Review | Complete the mandatory independent Review gate and record its verdict. | Same requirement; use only where CLI writes are authorized. |
 
 ### After all phases
 
-**MCP path**:
-```
-mcp__forgeplan__forgeplan_link(source="RFC-NNN", target="PRD-MMM", relation="based_on")
-mcp__forgeplan__forgeplan_link(source="EVID-XXX", target="PRD-MMM", relation="informs")
-mcp__forgeplan__forgeplan_score(id="PRD-MMM")
-# Activation requires Profile A or B agent (orchestrator) — not invoked from this skill directly
-```
-
-**CLI fallback**:
-```bash
-forgeplan link RFC-NNN PRD-MMM --relation based_on
-forgeplan link EVID-XXX PRD-MMM --relation informs
-forgeplan score PRD-MMM
-forgeplan activate PRD-MMM   # if R_eff > 0
-```
+Link or score only artifacts that exist and only when the relationship or score is required by the task and applicable policy. The main-session orchestrator follows the applicable lifecycle and user authorization; R_eff alone is not activation authorization.
 
 ### Relationship to `/forge-cycle`
 
@@ -210,7 +195,7 @@ forgeplan activate PRD-MMM   # if R_eff > 0
 
 | Command | Phase names | When to pick |
 |---|---|---|
-| `/riper` | Research → Innovate → Plan → Execute → Review | A bug/scoped-change/investigation in an active system (Row 4) where investigate-before-touch matters — adds mandatory per-gate C4 + the non-freezable Research C4+C6 (ADR-010 instance #4) |
+| `/riper` | Research → Innovate → Plan → Execute → Review | Full methodology for a bug/scoped-change/investigation in an active system (Row 4); every phase and mandatory C4/C6 gate applies. A bounded route, where policy explicitly allows one, is not RIPER. |
 | `/forge-cycle` | Route → Shape → Build → Evidence → Activate | Default generic orchestration; forgeplan's native vocabulary; no Research-gate |
 | `/autorun` | Same as `/forge-cycle` (delegates to it) | Unattended overnight runs (no checkpoints) — **do NOT run RIPER work autonomously: hook-gate=No depends on the human Plan→Execute gate (DEFER-016)** |
 
@@ -220,11 +205,11 @@ forgeplan activate PRD-MMM   # if R_eff > 0
 
 ## Anti-patterns
 
-- ❌ **Reimplementing phase logic in this skill.** Always delegate. If `/research` doesn't do what you need — fix `/research`, don't reimplement it inside `/riper`.
+- ❌ **Reimplementing phase logic in this skill.** Use an available permitted research method. Repairing `/research` is methodology-maintenance work and requires separate authorization, unless a demonstrated indispensable blocker prevents the requested result and the user authorizes that repair. Report a genuinely missing capability or keep a workflow improvement as a follow-up; do not delay the product fix to repair the workflow.
 - ❌ **Running both `/riper` and `/forge-cycle` on the same task.** They produce overlapping artifacts. Pick one.
 - ❌ **Skipping Review at the end.** RIPER's loop closure is the Review phase. Without it, the loop is incomplete and the methodology contract isn't honoured.
 - ❌ **Using RIPER vocabulary in commit messages or PRD bodies.** The artifacts go into forgeplan which uses native vocabulary. Translate at the artifact boundary.
-- ❌ **Skipping the mandatory C4 at any mode gate, or treating the Research NOTE as optional.** Since RFC-018 the per-gate independent C4 and the non-freezable Research C4+C6 (+ Plan-gate pin-freshness re-check) ARE the contract — dropping them makes the run a plain `/forge-cycle`, not a RIPER instance. (This is the one capability difference from `/forge-cycle`; everything else is shared engine.)
+- ❌ **Skipping the mandatory C4 at any mode gate, or treating the Research NOTE as optional.** Since RFC-018, all five phases, the independent C4 at each mode gate, and the Research C4+C6 pin plus Plan-gate freshness re-check are required for a full RIPER run. Chat context or an existing RFC may be reused but never waives these gates. A narrower permitted route is not a RIPER run.
 - ❌ **Running RIPER fully autonomously (e.g. via `/autorun`) and assuming hook-gate=No holds.** It depends on a human at the Plan→Execute gate; autonomous use is a named accept-by-design gap (DEFER-016/017), not an enforced invariant.
 
 ---

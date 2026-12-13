@@ -53,7 +53,7 @@ Code         ████████████  4 findings   (existing upload
 Docs         ██████░░░░░░  2 findings   (no ADR yet — design space open)
 Status       ████████░░░░  3 findings   (issue #87, RFC-014 in flight)
 References   ████████████  6 findings   (S3, GCS, Cloudflare R2 patterns)
-Memory       ██████░░░░░░  2 findings   (prior decision in PRD-024)
+Memory       ██████░░░░░░  2 findings   (опционально: Hindsight включён opt-in и настроен; прежнее решение в PRD-024)
 
 Synthesis written to research/reports/uploads/REPORT.md
 Next: /refine to lock terminology, then /rfc create
@@ -129,7 +129,7 @@ Smith требует `agents-pro` (за телом агента smith) И `fpl-s
 
 | Фаза | Скилл | Что производит |
 |------|-------|----------------|
-| Observe | `/restore`, `/briefing`, SessionStart hook | Снапшот ветки/PR, обзор трекера, blind-spot dashboard |
+| Observe | `/restore`, `/briefing`, SessionStart hook | Снапшот ветки/PR; трекер — если он настроен и применим; blind-spot dashboard |
 | Route | `/fpl-init`, `/setup` | Решение о глубине (Tactical/Standard/Deep/Critical) |
 | Shape | `/refine`, `/rfc`, `/research` | Драфты PRD, RFC, ADR, Evidence |
 | Build | `/sprint`, `/build`, `/do`, `/autorun`, `/team` | Реализация с file-ownership и волнами |

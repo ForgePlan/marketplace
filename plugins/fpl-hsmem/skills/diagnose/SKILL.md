@@ -39,74 +39,100 @@ tell, miss **upward**. Saving cost means giving a skill less work, not a weaker 
 
 ## Step 1 — Configuration and server reachability
 
-Сначала проверь проектный `.hindsight.json`, границу git-root и opt-out. Отсутствующий или
-отключённый конфиг — штатное неактивное состояние; не делай сетевой запрос. Невалидный конфиг
-исправляют по единственной безопасной диагностике stderr, не выводя токен или сырой файл.
+Use the canonical project resolver: nearest `.hindsight.json` from cwd, bounded by the git
+toplevel; outside a repository, the walk stops at `$HOME`, and outside both only cwd is checked.
+`$HOME/.hindsight.json` is never read. Check `.hindsight-disabled` in cwd or beside the resolved
+config and `HINDSIGHT_DISABLED` values `1`, `true`, `yes`, or `on` (case-insensitive). Missing
+config or explicit opt-out is expected inactivity: make no network request or bank call. No tools
+may also mean invalid config or unavailable client; do not infer which without evidence. Invalid
+config has one redacted diagnostic. Never print raw config, tokens, token-file contents, or
+secret-bearing output.
 
-Для активного конфига используй его явный `url` или пользовательский `HINDSIGHT_URL`, а не
-жёстко заданный localhost. Read-only `/version` должен показать API >=0.10.2 и <0.11.0;
-`/health` проверяет доступность. Ошибка подключения не доказывает, что остановлен Docker:
-проверь адрес, сеть и фактический способ развёртывания. Не ослабляй проверку совместимости.
+For a valid opted-in config, the resolved endpoint is its configured `url`, overridden only by
+`HINDSIGHT_URL`. Report API compatibility only when the response establishes the supported range
+(>=0.10.2 and <0.11.0). Verify bank access only with evidence of a successful upstream read
+(returned stats, privacy data, or successful page data); a tool response alone does not establish
+bank access or compatibility.
+A verified upstream read does not establish a separate `/health` result.
+When specifically diagnosing reachability, `/health` and `/version` may be checked read-only.
+A failed request does not establish a local or Docker deployment. Report only a safe endpoint
+(with credentials and sensitive URL components omitted); do not suggest deployment-specific
+fixes until the selected endpoint is known. Do not create or substitute a server.
 
 ## Step 2 — Bank resolution
 
-- Call `memory_get_current_bank`
-- Compare with what the user expects (ask if unsure)
-- ✓ matches → resolution working
-- ✗ unexpected → inspect `config_file`, `default_bank` and `allowed_banks`; discovery stops at
-  the git root and never uses a home-wide config. A nested repository needs its own opt-in.
-- Zero tools → missing/disabled is expected; invalid config reports one safe stderr reason.
+- Call `memory_get_current_bank` when available. If absent, report the client/configuration as
+  unavailable or unverifiable; do not infer missing, disabled, or invalid configuration from that
+  alone.
+- Compare the resolved bank with the user's intended bank/current project context, not only
+  `defaultBank`. Use `defaultBank` when no intended bank is specified. Confirm any intended bank
+  is in the configured `banks` allowlist, and pass that same bank to every bank-scoped call.
+- Distinguish client refusal (not allowed) from a bank absent from the configured server and from
+  endpoint/network failure. Never infer one from another.
+- Missing/disabled configuration is inactive, not a bank-resolution failure. If configured
+  metadata says the bank is refused, check the project allowlist and server bank list; do not
+  widen the allowlist or create a bank.
 
-## Step 3 — Bank content
+## Step 3 — Bank content and response fields
 
-- Call `memory_status` for memory count and document count
-- Call `mental_model_list` for living pages
-- Note ratios:
-  - Memories = 0 → банк может быть новым или использовать только отобранные ручные записи.
-    Не включай autoRetain как средство диагностики.
-  - Documents = 0 → no `document_ingest` runs yet (normal for new bank)
+- Call `memory_status` and `mental_model_list` for the selected intended/default bank; pass the
+  same bank to each bank-scoped call. Report counts only when returned; otherwise `Stats:
+  UNAVAILABLE`, never zero by assumption.
+- Report each returned privacy field (masking, raw transcript storage, audit); mark a field
+  `UNKNOWN` only when unavailable or failed. Verify bank access only with evidence of a successful
+  upstream read: returned stats, privacy data, or successful page data. A tool response with
+  `Stats: UNAVAILABLE` and `Privacy: UNKNOWN` alone is not proof. A successful read does not prove
+  separate `/health`, retention success, or a full privacy audit.
+- Zero memories may be expected in a new or intentionally curated bank. With `autoRetain: false`,
+  do not suggest waiting for more turns or enabling automatic retention as diagnosis.
   - Mental models = 0 → either new bank, or user hasn't created any
     (suggest `mental-model` skill)
 
 ## Step 4 — Hook policy and optional state
 
-Сначала прочитай `autoRecall` и `autoRetain`: оба по умолчанию false. Retain state находится в
-`${CLAUDE_PLUGIN_DATA}/state`, если переменная задана, иначе в `~/.hindsight/state`. При выключенном
-autoRetain отсутствие `turns.json` и `retention.json` нормально. State не доказывает работу recall.
+Inspect `autoRecall` and `autoRetain` only in the project config; both default to false. Retain
+state is under `${CLAUDE_PLUGIN_DATA}/state` when set, otherwise `~/.hindsight/state`. Missing
+`turns.json` and `retention.json` is normal when auto-retain is off. State files do not prove recall
+works.
 
-Только если оператор уже отдельно разрешил соответствующий hook, проверь его регистрацию и
-диагностику. В Claude plugin-mode регистрация принадлежит плагину; в direct Codex/OMP —
-конфигурации конкретного host. Должен быть один MCP и один набор hooks, не оба режима сразу.
-Для разрешённого retain проверь state и результат operations; не считай один свежий mtime
-доказательством успешного сохранения. Само существование банка не разрешает включение hooks.
+Only inspect hook registration or state when relevant and already authorized. In Claude plugin
+mode, registration belongs to the plugin; in direct Codex/OMP mode, it belongs to that host's
+configuration. Do not enable hooks, alter registrations, or infer success from a recent mtime.
+Use `memory_operations` for a relevant retention result. A bank's existence does not authorize
+enabling hooks.
 
 ## Step 5 — Config resolution
 
-There is one source: the nearest `.hindsight.json` at or above cwd (see
-CONFIGURATION.md), walking no further than the git toplevel and never
-`$HOME/.hindsight.json`. Only `HINDSIGHT_URL` may override its url, and `HINDSIGHT_API_KEY` is
-used only together with it. Show the user `config_file`,
-`default_bank`, `allowed_banks`, `url` and `token_source` from
-`memory_get_current_bank` — never the token itself.
+Use Step 1's canonical resolver and configuration result; do not independently rediscover or
+reinterpret configuration. Distinguish endpoint configuration from a verified compatible API
+response and bank access. Verify bank access only with evidence of a successful upstream read
+(returned stats, privacy data, or successful page data); `Stats: UNAVAILABLE` plus
+`Privacy: UNKNOWN` alone is not proof. Report stats and privacy independently, preserving
+`UNAVAILABLE` and per-field `UNKNOWN`. `HINDSIGHT_API_KEY` is used only with a
+`HINDSIGHT_URL` override. Report `config_file`, `default_bank`, `allowed_banks`, and
+`token_source` only when returned by `memory_get_current_bank` or safely inspected. Never print
+credentials, raw config, token values, token-file contents, or secret-bearing output.
 
-## Step 6 — Opt-out check
+## Step 6 — Opt-out result
 
-Look for:
-- `.hindsight-disabled` in cwd or beside the resolved config
-- `HINDSIGHT_DISABLED=true` in the environment
-
-If present, report intentional opt-out. Do not remove it or enable hooks as remediation.
+Step 1 checks `.hindsight-disabled` and `HINDSIGHT_DISABLED` values `1`, `true`, `yes`, or `on`
+(case-insensitive) before any network request. If an opt-out is present, report it and stop without
+calling the server. Do not remove the marker, activate the integration, or enable hooks as
+remediation.
 
 ## Final summary
 
 ```
 Hindsight diagnostic
 ─────────────────────
-Server:     <green|red> (<details>)
-Bank:       <bank-id> resolved from <source>
-Content:    <N memories>, <M docs>, <K pages>
-Hooks:      <active|inactive> (state files: <found|missing>)
-Opt-out:    <yes|no>
+Server:     <verified compatible bank response | unavailable | inactive/unverifiable>
+Endpoint:  <configured/unverified | configured; compatible bank response verified | unknown>
+Bank:       <selected intended/default bank | not resolved> (<allowed | refused | absent | unknown>)
+Stats:      <counts | UNAVAILABLE>
+Privacy:    <Masking, raw transcript storage, audit fields as returned;
+             UNKNOWN only for unavailable/failed fields>
+Hooks:      <active|inactive|unknown> (state files: <found|missing|not checked>)
+Opt-out:    <yes|no|unknown>
 
 <verdict: "Everything looks correct" | "Issues: ..." | "Fix path: ...">
 ```

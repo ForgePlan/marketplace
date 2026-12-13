@@ -37,6 +37,36 @@ requires an active Architecture RFC before source/test work is dispatched. When 
 delegate Refinement to the existing TDD hook-gate. These enforcement choices do not determine who owns
 dispatch; by default that is the main session.
 
+### Approval validity under material change
+
+Before each phase dispatch and the separate activation step, recheck that the relevant approval
+covers the current contract and scope. A material change to requirements, acceptance criteria,
+deliverables, or affected slices invalidates prior execution approval only for the work it changes;
+obtain renewed approval for those affected phases/gates before proceeding. Activation approval is
+separate and must also cover the current artifact contract and scope. A prior `run all` does not
+authorize execution under a revised contract or scope. Keep unaffected approvals and completed
+gates when their inputs remain valid; renew only the affected authority and repeat only invalidated
+work.
+
+### Reuse existing work and progress independent slices
+
+Before creating or dispatching a phase, inspect applicable active SPEC/ADR/RFC inputs and any
+matching gate EVIDENCE already supplied or available in the verified workspace. Reuse an existing
+artifact only when its scope covers this feature/slice, its active status and revision are verified,
+its dependencies are satisfied, and its acceptance coverage matches the current requirements.
+Reuse gate evidence only when it identifies the same scope and artifact revision, has a passing
+independent verdict, and covers the required checks. Stale, absent, mismatched, or incomplete
+evidence means repeat only the affected gate; revise dependent outputs and re-run their affected
+gates as needed. Do not re-run completed preparation or gates without a material state change or
+uncovered requirement.
+
+Track slices by their actual dependencies. A blocked prerequisite holds only the slice and later
+steps that depend on it; proceed with independently ready slices when their own active inputs and
+required gates are satisfied. Do not impose a global freeze unless a concrete shared invariant
+requires it. If one does, name the invariant and the slices it constrains; otherwise keep unrelated
+slices moving. This reuse does not remove any phase or independent check required by a full SPARC
+request or applicable policy.
+
 ## The contract this runs (ADR-010 C1-C6)
 
 | Element | In SPARC |
@@ -56,7 +86,7 @@ When `/sparc` is invoked, the main session is the sole phase-dispatch owner by d
 
 1. Snapshot state: `forgeplan_health`, the active parent PRD/system, `git status`, and (if Hindsight is wired) `memory_recall("project context")`.
 2. Confirm the task is a **single feature in an existing active system**. If it's a brand-new product → `/bmad`; if brownfield → `/smith` Row 2 (Strangler); if Build-stage test-first only → `/tdd`. Do not start SPARC otherwise.
-3. Pick the **scale tier**: MICRO (bug-fix-sized — skip Pseudocode + collapse to a light spec) / STANDARD (a normal feature — all five phases) / SYSTEM (a large feature — all phases + `system-dev` at the Architecture gate).
+3. Pick the **scale tier**: MICRO (bug-fix-sized — may use the bounded light path) / STANDARD (a normal feature — all five phases) / SYSTEM (a large feature — all phases + `system-dev` at the Architecture gate). If the user explicitly requests the full SPARC methodology, use STANDARD or SYSTEM and retain every applicable phase and gate even for a small feature.
 
 ### Step 2 — assign one dispatcher and walk the phases
 
@@ -102,8 +132,9 @@ At each gate, only the main session activates after applicable checks and explic
 
 ## Bounded scale
 
-MICRO scope may skip Pseudocode and use a light Spec; it does not skip independent Refine review. No gate
-may be bypassed.
+MICRO scope may skip Pseudocode and use a light Spec only when a full SPARC walk was not explicitly
+requested. It does not skip independent Refine review or the active Architecture RFC requirement. No
+gate may be bypassed.
 
 ## HARD RULES
 

@@ -349,7 +349,7 @@ Independent review gates apply at Specification, Architecture and Refinement. Ar
 
 ### 3.4 RIPER-5 - five phases for a production bug
 
-**When applied**: non-trivial production bug (row 4 of the smith matrix). Does NOT apply to trivial hotfixes (typo in a log line) - those go the direct route without methodology (row 5).
+**When applied**: non-trivial production bugs (row 4 of the smith matrix); row 5 remains the direct route for trivial hotfixes. If a decisive reproduction already identifies the cause and a bounded fix, follow the applicable project policy for that proportionate route rather than repeating diagnosis to fill a hypothesis quota. This is still row 4, not a tactical hotfix. Use the complete five-phase method when requested or required by project policy.
 
 **Five phases**:
 
@@ -358,11 +358,13 @@ Independent review gates apply at Specification, Architecture and Refinement. Ar
 |  R - Research        Gather facts. Logs, stack traces, recent        |
 |                      commits, reproducibility.                       |
 |                      Assign read-only diagnosis to `debugger` and    |
-|                      `error-detective`. `research-analyst` (C)       |
-|                      returns the 5 Whys analysis without writes.     |
+|                      `error-detective`.                              |
 |        |                                                             |
 |        v                                                             |
-|  I - Innovate        At least 3 root-cause hypotheses via 5 Whys.    |
+|  I - Innovate        Develop and assess root-cause hypotheses;       |
+|                      use 5 Whys to probe the causal chain.            |
+|                      In a full run, test at least 3 hypotheses when   |
+|                      the cause remains uncertain.                     |
 |        |                                                             |
 |        v                                                             |
 |  P - Plan            Which checks to run to pick a hypothesis.       |
@@ -372,13 +374,15 @@ Independent review gates apply at Specification, Architecture and Refinement. Ar
 |                      Agent `coder` of Profile C-coder.               |
 |        |                                                             |
 |        v                                                             |
-|  R - Review          Blameless post-mortem (separate NOTE).          |
+|  R - Review          Verify the result against the original symptom; |
+|                      record a post-mortem only when required or      |
+|                      useful for the requested outcome.               |
 +----------------------------------------------------------------------+
 ```
 
-**5 Whys** is a technique inside the Innovate phase, not a separate methodology. You ask "why?" five times, starting from the observed symptom, until you reach a cause deep enough that you can fix it permanently.
+**5 Whys** is a technique for probing causes, not a second methodology or a quota to fill on a bounded route. Use it where the cause remains uncertain; an already decisive reproduction does not require inventing alternatives. In an explicitly requested full RIPER run, retain all phase gates and required checks, including testing at least three hypotheses when the cause is uncertain.
 
-**Blameless post-mortem** is a mandatory artifact after fixing a production bug. Not "who is to blame", but "what condition allowed this to happen". The goal is to prevent the class of bugs, not punish a person.
+**Blameless post-mortem** records conditions that allowed an incident or bug. It may be useful or required by project policy, but a separate NOTE is not a default prerequisite for completing a bounded production fix.
 
 ### 3.5 Strangler Fig + DDD + ACL - for legacy
 
@@ -731,6 +735,8 @@ The architecture-scoped producer returns the actual report path; Profile A links
 
 **Input**: a complaint about a production bug. "Export doesn't work for the client." "API is slow." "Crashes in 5% of cases on large files."
 
+This is the full-method example for non-trivial production bugs (row 4); trivial typos remain row 5. When a decisive reproduction already establishes the cause and a bounded fix, a shorter route is available only under project policy and current explicit authorization; a prior Plan is not consent. Both routes require an independent, current C4 Research EVID pinned `SUFFICIENT` before Plan; a stale or mismatched pin blocks progress. The FPF ADI floor applies to governed decisions and Standard+ work when required by policy, not to diagnosis itself: do not invent causes or add a hypothesis quota to a bounded diagnosis. Preserve required independent checks.
+
 **What happens**:
 
 ```
@@ -746,45 +752,50 @@ The architecture-scoped producer returns the actual report path; Profile A links
 | R - Research                                         |
 | `debugger` checks reproduction; `error-detective`     |
 | correlates logs and deployments. Both work read-only. |
-| `research-analyst` (C) returns a 5 Whys analysis.     |
-| Main or an authorized creator records the required   |
-| Research NOTE. Independent review pins its body hash  |
-| in EVID. Recheck before Plan; stale pins block Plan.  |
+| An authorized creator records the Research NOTE.     |
+| Independent C4 review pins its body hash in EVID    |
+| with verdict SUFFICIENT. Recheck freshness before   |
+| Plan; any mismatch blocks the transition.           |
 +------------------------------------------------------+
                           |
                           v
 +------------------------------------------------------+
 | I - Innovate                                         |
 | Orchestrator + (if architectural root cause)         |
-| `adr-architect` (Profile A) formulates and picks     |
-| the fix hypothesis.                                  |
-| Creates an EVID with hypotheses                      |
+| `adr-architect` (Profile A), when a governed         |
+| decision requires it, assesses evidence-backed      |
+| alternatives for addressing the cause. Do not invent|
+| unsupported causes or apply a hypothesis quota to   |
+| diagnosis. Record required decision EVID.            |
 +------------------------------------------------------+
                           |
                           v
 +------------------------------------------------------+
 | P - Plan                                             |
-| Orchestrator: which checks to perform to             |
-| confirm or refute each hypothesis                    |
+| Orchestrator: select checks against evidence and      |
+| alternatives; create and independently verify the    |
+| Plan RFC. Activate only after explicit human         |
+| approval; the active RFC is required before Execute. |
 +------------------------------------------------------+
                           |
                           v
 +------------------------------------------------------+
 | E - Execute                                          |
-| Dispatch `coder` (Profile C-coder):                  |
+| Only after explicit human approval of the Plan and   |
+| confirmation that its RFC is active, dispatch        |
+| `coder` (Profile C-coder):                           |
 |   - Minimal fix                                      |
-|   - Regression test (fails without the fix,         |
+|   - Regression test (fails without the fix,          |
 |     passes with the fix)                             |
 +------------------------------------------------------+
                           |
                           v
 +------------------------------------------------------+
 | R - Review                                           |
-| - code-reviewer + tester on the fix                  |
-| - Blameless post-mortem (separate NOTE):             |
-|   - what condition allowed this to happen            |
-|   - what to change so the class of bugs no longer    |
-|     arises (not this bug, but the whole class)       |
+| - `tester` independently verifies the regression;    |
+|   `code-reviewer` independently checks the change.   |
+| - Record a blameless post-mortem only when required  |
+|   by policy or useful to the requested outcome.      |
 +------------------------------------------------------+
                           |
                           v

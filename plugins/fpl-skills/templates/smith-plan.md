@@ -1,7 +1,7 @@
 # Smith Plan Template
 
-> Output template for `/smith` and `/smith-plan`. Smith fills this in and returns it to the orchestrator. Orchestrator uses it as the canonical hand-off artifact.
-> **Hard limit**: ≤500 lines. **All 8 sections MUST be present.**
+> Use only when the user requests a plan or applicable policy requires one; Smith is advisory, not a prerequisite for routine work. If used, Smith fills this in and returns it to the orchestrator as the hand-off.
+> **Hard limit**: ≤500 lines. Include all 8 sections in a plan that is actually warranted; this template does not require creating a plan.
 
 ---
 
@@ -17,7 +17,7 @@
 
 ## Context
 
-<2-3 sentences. What is being asked, what constraint forces a structured plan over ad-hoc action, what's the trigger. Cite the task / artifact ID (PRD-NNN, EVID-NNN, GitHub issue) if applicable.>
+<Requested result and observable completion condition, with relevant scope/exclusions, authorization, project relevance and risk. Name the concrete constraint that makes a structured plan useful; cite a task/artifact ID only when applicable. Carry this statement through handoffs/resumes and update it when the user revises the request.>
 
 ## Methodology routing decision
 
@@ -29,7 +29,7 @@ Picked from `routing-map.md` row: **<row identifier or context-type → methodol
 
 ## Dispatch sequence
 
-Numbered steps. Each step is one agent dispatch. Orchestrator runs them in order, closing the loop after each.
+Numbered steps only for work that needs dispatch. Run steps in dependency order, but allow independently ready slices to proceed; a blocked slice does not freeze unrelated work without a concrete dependency or shared invariant. Reuse accepted inputs and applicable active artifacts.
 
 1. **Step 1**
    - **Agent**: `<plugin>:<agent-name>` (e.g., `agents-pro:brief-intake`)
@@ -53,12 +53,12 @@ Numbered steps. Each step is one agent dispatch. Orchestrator runs them in order
 
 ## Evidence requirements
 
-Parseable checklist. Orchestrator marks `[x]` as each evidence item lands. Guardian gate uses this list to verify pre-activation completeness.
+Parseable checklist of criteria applicable to this requested result and governing policy. Do not make unrelated improvements or example artifacts prerequisites. Mark an item complete only after checking its evidence; guardian and activation gates apply only where required by policy and scope.
 
-- [ ] **Artifact**: <kind, e.g., evid> — <acceptance criteria, e.g., "Profile B EVID with ≥1 finding informs PRD-NNN">
-- [ ] **Artifact**: <kind, e.g., adr> — <acceptance criteria, e.g., "ADR with ≥3 hypotheses, F+G+R sum ≥12 on chosen option">
-- [ ] **Artifact**: <kind, e.g., evid> — <acceptance criteria, e.g., "ADI cycle EVID with 3 hypotheses + chosen + rationale">
-- [ ] **Artifact**: <kind, e.g., code-diff> — <acceptance criteria, e.g., "PR merged with green CI, validate-all-plugins.sh ALL PASSED">
+- [ ] **Applicable gate/artifact**: <required by this result or policy; state the acceptance condition and why it is a prerequisite>
+- [ ] **Applicable decision**: <include only when a real decision is in scope; use the governing decision standard>
+- [ ] **Applicable verification**: <independent or focused check required by policy and risk; name what it verifies>
+- [ ] **Requested result**: <observable completion condition; do not treat completed process documents as proof of delivery>
 
 ## Risks
 
@@ -79,18 +79,18 @@ Bullet list. Each risk has a mitigation. If a risk has no mitigation, surface it
 
 Smith has produced a plan. Orchestrator should now:
 
-1. **Review and consent** — review the dispatch sequence and Evidence checklist; obtain the user's explicit consent before execution. “Run all” waives per-step pauses only.
-2. **Refresh, then claim before work** — immediately before each affected dispatch, successfully refresh live claims rooted to `WORKSPACE_ROOT`; this read is not a lock. The authorized claim owner atomically claims the scoped artifact before work begins. If the reviewer is that owner, claiming is its first step. A claim collision defers the work; do not force-release or sweep. Smith never claims.
-3. **Dispatch and close each step** — dispatch only after applicable independent gates pass. Verify each result against its Evidence item and mark `[x]` before proceeding. A failed step returns to Smith rather than improvisation.
-4. **Before activation** — require the applicable independent guardian PASS and `/methodology-check` for each applicable Profile A artifact after draft. Guardian reports a verdict; only the orchestrator activates.
+1. **Confirm scope and authorization** — use the stated requested result and completion condition. Dispatch only within user authorization; if no explicit request or approval covers the action or sequence, obtain it. Approval to create or review a plan alone does not authorize its execution. One approval may cover the listed sequence; obtain fresh consent if a material change to scope, risk, commitment, outcome, or a claim change alters the Plan.
+2. **Claim where required** — successfully refresh live claims rooted to `WORKSPACE_ROOT` before each affected dispatch; this read is not a lock. If refresh fails or is unknown, stop affected dispatch. If refreshed claims change the Plan, re-present it and obtain explicit consent before proceeding. The authorized claim owner claims the scoped artifact before work. A collision defers that work, not independent ready slices. Smith never claims.
+3. **Dispatch and check** — dispatch only work required by the result and policy, after applicable gates pass. Verify applicable criteria; if a step fails, identify its blocker rather than restarting completed preparation.
+4. **Before activation** — require applicable independent guardian PASS and `/methodology-check` for each applicable Profile A artifact after draft. Guardian reports a verdict; only the orchestrator activates.
 
-Smith does NOT execute steps. Smith plans, orchestrator dispatches. This separation enforces ML-12 (ADI before action) and prevents smith from becoming a one-shot replacement for the conveyor.
+Smith does NOT execute steps. Smith plans only when planning is requested or warranted; otherwise it may recommend the directly applicable bounded route without making Smith itself a gate. The orchestrator dispatches. Applicable independent gates, including any required ADI, remain in force.
 
 ---
 
 ## How to use this template
 
-1. Run `/smith <task description>` — Smith fills the template using the verified routing-map row and task signals.
-2. Review and obtain explicit consent before execution. Before each affected dispatch, successfully refresh rooted claims or stop; if changes alter the Plan, obtain consent again.
-3. Close each Evidence item after checking its result. Before activation, require applicable guardian PASS and `/methodology-check` for each applicable Profile A draft; the orchestrator alone activates.
-4. If the Plan needs revision mid-execution, run `/smith-plan revise`; do not improvise around a failed step.
+1. Invoke `/smith` when a real routing choice or requested plan requires it; routine bounded work may take a directly applicable route when policy permits.
+2. Dispatch only within user authorization. If no explicit request or approval covers the action or sequence, obtain it; approval to create or review a plan alone does not authorize execution. One approval can cover the listed sequence, so do not prompt again for each step unless a material scope, risk, commitment, outcome, or claim change alters the Plan and requires renewed consent. Before each affected dispatch, successfully refresh rooted claims and let the authorized owner claim as required; if a changed request materially changes the goal, update the plan and obtain consent again.
+3. Check applicable evidence and gates; before activation, require applicable guardian PASS and `/methodology-check` for each applicable Profile A draft. The orchestrator alone activates.
+4. If a material requirement, authorization, risk or shared contract changes, revise the plan. Ordinary implementation choices within scope do not require a full reroute.

@@ -9,14 +9,13 @@ origin: forgeplan
 
 # /smith-routing — educational walkthrough
 
-This skill is the **teacher** companion to smith. Where `/smith-plan` produces a concrete Plan
-artifact for a specific task, `/smith-routing` explains the routing matrix in the abstract: it
+This skill is the **teacher** companion to smith. Where `/smith-plan` returns a conversational Plan
+for a specific task, `/smith-routing` explains the routing matrix in the abstract: it
 walks the user through smith's 14 contexts, compares methodologies side-by-side, and answers
 "which methodology fits my situation?" without committing to action.
 
-**Read-only contract**: this skill never writes artifacts (no PRD / RFC / ADR / EVID / NOTE),
-never calls `forgeplan_new`, `forgeplan_update`, or any mutating tool. It reads the routing-map
-and section playbooks and renders explanations.
+**Read-only contract**: this skill never creates or writes artifacts (no PRD / RFC / ADR / EVID /
+NOTE). It reads the routing map and relevant section playbooks and renders explanations in chat.
 
 Foundation: `plugins/fpl-skills/skills/smith/routing-map.md` (14 contexts × 33 methodology cards)
 + `plugins/fpl-skills/skills/smith/sections/NN-*.md` (per-context detailed playbooks).
@@ -38,7 +37,7 @@ Routing map — [../smith/routing-map.md](../smith/routing-map.md), playbooks �
 - The user is **unsure which context applies** to their situation and wants the matrix surfaced.
 - The user wants to **see all methodologies** in the routing matrix at once.
 - A **comparison** is asked — "BMAD vs SPARC for my case", "Strangler Fig or full rewrite?", "OWASP or STRIDE?".
-- **Before going to `/smith-plan`** — when the user hasn't yet formed a specific task and wants orientation first.
+- When orientation would help before planning a specific task. Users with a clear task may go directly to `/smith-plan`.
 - The user types a methodology name they've heard but isn't sure when it applies — "what's RIPER-5?", "что такое A3 Problem Solving?".
 
 ## When NOT to invoke
@@ -81,8 +80,11 @@ If ambiguous, ask the user one clarifying question before proceeding:
 ### Step 2 — Read the routing brain
 
 Always read `plugins/fpl-skills/skills/smith/routing-map.md` first. It contains the 14-row routing
-table (one row per context) and the 33 methodology cards. Treat it as the single source of truth —
-never invent rows, never blend rows.
+table (one row per context) and the 33 methodology cards. Treat it as the single source of truth:
+never invent rows, keep one primary context, and explain compatible secondary methods without
+misrepresenting them as a competing route.
+If the user explicitly asks for a full methodology, explain its complete applicable phases,
+prerequisites, and gates using the relevant playbook; do not substitute a compact summary.
 
 ### Step 3 — Comparison mode
 
@@ -91,8 +93,7 @@ If Comparison mode:
 1. Identify the 2 (or more) methodology names in the user's question.
 2. Look them up in the **Methodology cards** section of `routing-map.md`.
 3. Render a side-by-side table: name, year/author, style, best for, worst for, source link.
-4. Conclude with a one-paragraph recommendation tailored to whatever context the user mentioned.
-   If the user gave no context, ask one question to identify it before recommending.
+5. Conclude with a recommendation only when enough context is known. When no context is supplied, explain the trade-offs and ask one focused question; do not force a choice.
 
 ### Step 4 — Walkthrough mode
 
@@ -100,7 +101,7 @@ If Walkthrough mode:
 
 1. Render the 14-context table with one-line summaries (use the `sections/_index.md` one-liners for rows 1-12, and the `routing-map.md` row summary for rows 13-14, which do not yet have dedicated section files).
 2. Ask the user to pick a row to dig into.
-3. On pick, load the matching section file (`sections/NN-*.md`) and render its playbook. All 14 rows have a section file (13-tdd-first.md, 14-design-system.md added in marketplace#238) — read the full row in `routing-map.md`.
+3. On pick, load the matching section file (`sections/NN-*.md`) where available and read the complete routing-map row. Preserve all applicable phases and gates when the user asks for the full methodology.
 4. After the playbook, offer two follow-ups: "compare with another context?" or "ready to plan? → `/smith-plan <task>`".
 
 ### Step 5 — Question-Answer mode
@@ -118,7 +119,7 @@ If Question-Answer mode:
 
 At the end of every interaction, always offer the next step:
 
-- If the user has a specific task in mind → `/smith-plan <task>` (commits to action, produces Plan artifact).
+- If the user has a specific task in mind → `/smith-plan <task>` (returns a conversational Plan; it does not persist an artifact).
 - If the user still wants general orientation → `/smith` (default smith mode).
 - If the user wants to compare more methodologies → re-invoke `/smith-routing` with a new question.
 
@@ -150,8 +151,8 @@ tests already exist, SPARC's Refinement loop will give you faster iteration — 
 
 Tell me your situation (greenfield repo? existing service?) and I'll narrow further.
 
-If you're ready to commit, run `/smith-plan <task>` and smith will route to the right
-methodology automatically.
+If you have a specific task, `/smith-plan <task>` returns a conversational route or Plan. It does
+not dispatch agents or create an artifact.
 ```
 
 The Comparison mode never picks for the user without context — it surfaces the trade-off and asks.
@@ -170,7 +171,7 @@ Skill response shape:
 1. **Greenfield bootstrap** — fresh project with no legacy. Methodology: BMAD + GitHub Spec Kit. Pick if no `.git` history yet.
 2. **Brownfield modernisation** — legacy monolith that needs replacement. Methodology: Strangler Fig + DDD + Anti-Corruption Layer. Pick if existing codebase with running cashflow.
 3. **New feature** — adding capability to existing service. Methodology: SPARC + Hexagonal + JTBD. Pick if the service runs and you're extending it.
-4. **Production bug (non-trivial)** — race condition, data corruption, anything needing RCA. Methodology: RIPER-5 + 5 Whys. Pick if the bug is in prod and the cause is unclear.
+4. **Production bug (non-trivial)** — an unclear or consequential defect requiring disciplined diagnosis. Methodology: RIPER-5, with root-cause analysis as needed. Use a bounded repair path only when diagnosis is already sufficient and applicable policy permits it; do not stack redundant debugging or RCA recipes.
 5. **Trivial bug / hotfix** — typo, off-by-one, broken link. Methodology: tactical fast-path (no formal methodology). Pick if scope is genuinely one-line.
 6. **Refactor** — restructuring code without changing behaviour. Methodology: Branch-by-Abstraction + Mikado + DDD. Pick if you need to clean up without breaking callers.
 7. **Architecture decision** — "we need to choose between X and Y". Methodology: FPF ADI + ADR/MADR + C4 (if ≥3 modules). Pick when the choice is irreversible.
@@ -228,8 +229,8 @@ data-flow boundary; AI-specific apps need ASTRIDE which STRIDE alone misses.
 
 ---
 
-Want to make this concrete? Run `/smith-plan audit <module-name>` and smith will produce a
-Plan artifact with the exact dispatch sequence and evidence requirements for your module.
+Want a task-specific recommendation? Run `/smith-plan audit <module-name>` for a conversational
+route or Plan with applicable dispatch and evidence details; it does not persist an artifact.
 ```
 
 ---
@@ -238,7 +239,7 @@ Plan artifact with the exact dispatch sequence and evidence requirements for you
 
 Every interaction with `/smith-routing` ends with one or more of these offers:
 
-- **Ready to plan a specific task?** → `/smith-plan <task>` — converts education into a concrete Plan artifact.
+- **Ready to plan a specific task?** → `/smith-plan <task>` — returns a conversational route or Plan; it does not persist an artifact.
 - **Want default smith orientation?** → `/smith` — general routing decision for whatever you're working on.
 - **Want to bootstrap a fresh project?** → `/smith-bootstrap <project-name>` — produces the BMAD + Spec Kit greenfield scaffold.
 - **Want to compare more methodologies?** → re-invoke `/smith-routing` with a new comparison question.
@@ -250,10 +251,10 @@ The skill never pushes the user toward action. The user picks the next step.
 ## Hard rules
 
 1. **Read-only** — `/smith-routing` produces explanations only. It never creates NOTE, PRD, RFC, ADR, EVID, or any other artifact. It never calls `forgeplan_new`, `forgeplan_update`, `forgeplan_link`, `forgeplan_activate`, or any mutating tool.
-2. **Always cite the routing-map row and methodology source link** in every response. The user must be able to trace every claim back to `routing-map.md` and the upstream methodology source.
-3. **When the user's question doesn't match any of the 14 contexts** — explain why (e.g. "this sounds like both brownfield and a security audit — which is the primary risk?") and suggest the closest match. Never invent a 15th row. The 14 contexts are the canonical surface; if a situation truly doesn't fit, escalate to the user, don't paper over it.
-4. **Educational tone, not directive** — `/smith-routing` explains and asks. `/smith-plan` directs and commits. Keep the line clear. The user should leave `/smith-routing` more knowledgeable; `/smith-plan` should leave them with a Plan.
-5. **Never blend methodologies in an explanation** — if the user asks "BMAD + SPARC together?" explain that smith picks one row, never blends, and the same applies to methodologies. Show why blending is an anti-pattern (see `routing-map.md` paragraph 3).
+2. **Cite the applicable routing-map row** in each routing answer. Include methodology source links when they help explain the requested comparison or claim.
+3. **When the user's question doesn't match any of the 14 contexts** — explain why and identify the closest fit. Never invent a 15th row. If the fit is genuinely unclear, ask the user.
+4. **Educational tone, not directive** — `/smith-routing` explains and asks. `/smith-plan` returns a conversational Plan for a specific task; neither skill dispatches or commits changes.
+5. Keep one primary context row, but explain compatible methods that support it. Do not force a second route for harmless overlap; distinguish complementary methods from a true conflict in scope, risk, order, or authority.
 
 ---
 
@@ -262,20 +263,19 @@ The skill never pushes the user toward action. The user picks the next step.
 ### Example 1 — Comparison mode
 
 > **User**: "BMAD vs SPARC?"
-
-→ Comparison mode → side-by-side table (Year / author / Style / Best for / Worst for / Source) → one-paragraph recommendation framed around user's context (and if no context given, ask one clarifying question) → hand-off line "ready to commit? `/smith-plan <task>`".
+→ Comparison mode → side-by-side table (Year / author / Style / Best for / Worst for / Source) → recommend only when enough context is known; otherwise ask one focused question → hand-off to `/smith-plan <task>` when the user has a concrete task.
 
 ### Example 2 — Walkthrough mode
 
 > **User**: "show me all 14 contexts"
 
-→ Walkthrough mode → render 14-row table with one-line summaries (per `sections/_index.md` for rows 1-12, `routing-map.md` for rows 13-14) → "which row matches your situation?" → on pick, load corresponding `sections/NN-*.md` and render the detailed playbook → end with "/smith-plan to commit, /smith-routing to compare another".
+→ Walkthrough mode → render 14-row table with one-line summaries → "which row matches your situation?" → on pick, load the matching playbook when available and read the complete routing-map row → end with "/smith-plan for a task-specific route, /smith-routing to compare another".
 
 ### Example 3 — Question-Answer mode (brownfield)
 
 > **User**: "we have a legacy Rails monolith that we want to modernise — what methodology?"
 
-→ Question-Answer mode → classify situation: context #2 brownfield modernisation → cite routing-map row #2: primary Strangler Fig + DDD + ACL; secondary Event Storming + Branch-by-Abstraction + ADR-supersede → dispatch sequence (discover → research-analyst → ddd-domain-expert → adr-architect → goal-planner → coder → tester → architect-reviewer → guardian) → evidence (EVID with 9 brownfield findings + ADR + PRD + ADI EVID + BMAD EVID) → load `sections/02-brownfield.md` and render the phased walkthrough → hand-off "run `/smith-plan modernise rails-monolith` when you're ready to commit".
+→ Question-Answer mode → identify Row 2 and its primary/compatible methods, cite the route, and explain the full dispatch/evidence contract if requested → load `sections/02-brownfield.md` when relevant → offer `/smith-plan modernise rails-monolith` for a task-specific conversational route or Plan.
 
 ---
 
@@ -334,4 +334,4 @@ reads the same; only the slash-command surface differs.
 
 ---
 
-*This skill is the teacher; `/smith-plan` is the doer. Use this one to understand; use that one to commit.*
+*This skill explains routes; `/smith-plan` returns a task-specific recommendation. Neither dispatches agents or creates artifacts.*

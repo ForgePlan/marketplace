@@ -5,14 +5,15 @@
 ## When to use
 
 - **User has a specific task in mind** — verb + object + qualifier ("refactor auth module to OAuth2", "audit gateway for OWASP issues").
-- **Task is non-trivial (Standard+ depth)** — `/smith-plan`'s overhead only pays off when ≥3 dispatches are likely.
+- **Task needs routing** — use `/smith-plan` when methodology or dispatch is unclear, the task is non-trivial, or a structured plan is useful; do not add routing overhead to a clear bounded change.
 - **Multiple methodologies plausibly apply** — user wants the routing reasoning recorded ("is this RIPER-5 or just `/forge-cycle`?").
-- **Before invoking `/forge-cycle`** — `/smith-plan` picks the methodology; `/forge-cycle` enforces it.
-- **Before launching `/autorun`** — autonomous loops should call `/smith-plan` to lock in the dispatch sequence before burning sub-agent budget.
+- **Before invoking `/forge-cycle`** — use `/smith-plan` when the route is unclear, planning is useful, or the user requests it; it is not a mandatory pass when the route is already known. `/forge-cycle` still enforces the applicable workflow.
+- **Before launching `/autorun`** — use `/smith-plan` only when planning or routing is needed or requested; do not add it as a required pass when the task and route are already clear.
 
 **Do NOT use** when:
 
-- Task is Tactical (routing-map row 5, e.g. typo) — skip to `coder` + `code-reviewer` directly.
+- Task is a clear Tactical change (routing-map row 5, e.g. typo) — dispatch `coder` + `code-reviewer` and record the review EVID, even when the change is small.
+- A separately authorized, project-policy-permitted bounded correction outside row 5 may go directly to the edit with a focused check. Reuse applicable accepted contracts, require current explicit authority (a prior Plan is not consent), and do not add a formal plan or release artifact solely because of task size.
 - User wants a session-start "where are we" report — that is `/smith` default or `/smith-bootstrap`.
 - User wants methodology education without a concrete task — that is `/smith-routing`.
 
@@ -34,7 +35,7 @@
 The skill runs 8 steps:
 
 1. **Parse the task** — extract verb / object / qualifier.
-2. **Read project state** — `forgeplan_health`, recent artifacts, hindsight recall, `git status`.
+2. **Read relevant project state** — `forgeplan_health`, applicable recent artifacts, `git status`, and Hindsight only when the project has opted in and its endpoint and bank are verified.
 3. **Classify into 1 of 14 contexts** — apply the verb + state signals against [`routing-map.md`](../smith/routing-map.md). Pick exactly one row (no blending).
 4. **Read the methodology playbook** — load `sections/NN-<context>.md` for the detailed recipe.
 5. **Dispatch the `smith` agent** — pass task + state snapshot + section file reference.

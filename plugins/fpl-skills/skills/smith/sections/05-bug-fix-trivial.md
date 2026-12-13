@@ -21,7 +21,9 @@ is a conscious risk-cost trade-off; do not abuse it for non-trivial bugs.
 1. **coder** (Profile C-coder) — implements the fix directly. Why first: there is no spec/design phase; the fix is mechanical.
 2. **code-reviewer** (Profile B) — produces line-level review EVID. Why second: even tactical fixes get one Profile B pair of eyes; this is the one non-negotiable gate.
 
-That's the entire sequence. No `guardian` for purely tactical depth — the
+That's the entire recommended sequence. It is not dispatch authorization: the orchestrator
+obtains the user's explicit consent and refreshes any affected claims before dispatch, stopping if
+claim state is unknown or changed. No `guardian` for purely tactical depth — the
 `code-reviewer` EVID is the gate. No `tester` Profile B EVID required, but
 the coder MUST run existing tests locally and report green in the PR
 description (a regression test is welcomed but not gated).

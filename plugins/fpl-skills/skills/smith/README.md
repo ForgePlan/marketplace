@@ -29,7 +29,8 @@ Smith is the ForgePlan analogue of the **BMAD Master** pattern — adapted to th
 | Want to learn methodologies without commitment | `/smith-routing` |
 | Want a snapshot of state, no recommendation | `/smith status` |
 | Session-close summary | `/smith handoff` |
-| Trivial fix (one-liner, typo) | none — bypass smith, dispatch `coder` + `code-reviewer` directly |
+| Tactical Row 5 fix (one-liner, typo) | bypass smith; dispatch `coder` + `code-reviewer` and record review EVID |
+| Separately authorized bounded correction outside Row 5 | direct edit + focused check only when project policy permits; an existing Plan is not consent |
 
 ---
 
@@ -70,7 +71,7 @@ Grouped by phase of the SDLC they cover. Every methodology has a one-page card i
 
 **Quality / audit**: OWASP Top 10 2025, STRIDE/ASTRIDE, DORA Metrics, SRE
 
-**Diagnostics / RCA**: 5 Whys, Fishbone (Ishikawa), A3 Problem Solving, Blameless post-mortem
+**Diagnostics / RCA**: 5 Whys, Fishbone (Ishikawa), A3 Problem Solving, Blameless post-mortem. Row 4 uses RIPER as the full-method route. A decisive reproduction may support a bounded diagnosis/fix when project policy permits; do not combine overlapping bug recipes. Explicit full `/riper` retains every gate.
 
 **Discovery / product**: Jobs-To-Be-Done, Lean Startup, Double Diamond
 

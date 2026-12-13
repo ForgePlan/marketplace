@@ -1,6 +1,6 @@
 # /smith-bootstrap — greenfield onboarding
 
-> One-shot bootstrap for a fresh repo: `forgeplan init` + CLAUDE.md/AGENTS.md scaffold + plugin recommendations + first Brief NOTE + first PRD draft. End state is a project ready for `/forge-cycle`.
+> One-shot bootstrap for a fresh repo: `forgeplan init` + CLAUDE.md/AGENTS.md scaffold + plugin recommendations + first Brief NOTE + first PRD draft. Hindsight is optional and requires project opt-in, a configured endpoint, and a verified bank; bootstrap does not configure it. End state is a project ready for `/forge-cycle`.
 
 ## When to use
 
@@ -28,12 +28,15 @@
 The skill walks 6 steps top-to-bottom, marking `[x]` on the [`smith-bootstrap.md` template](../../templates/smith-bootstrap.md) as each lands:
 
 1. **Pre-flight detection** — verify the repo is genuinely greenfield (7-row PRESENT/ABSENT matrix; ≥3 PRESENT → exit and recommend brownfield).
-2. **`forgeplan init -y`** — create `.forgeplan/`, register MCP server in `.mcp.json`.
-3. **AGENTS.md scaffold** — cross-CLI context shim per [agents.md](https://agents.md) Linux Foundation standard (December 2025).
-4. **CLAUDE.md scaffold** — primary source of truth: methodology section, hard rules, smith pointer.
-5. **Plugin install recommendations** — MUST (`fpl-skills`, `forgeplan-workflow`, `agents-pro`, `agents-core`), SHOULD (`fpf`, `fpl-hsmem`), OPTIONAL (`laws-of-ux`, `forgeplan-brownfield-pack`).
-6. **First Brief** — dispatch `agents-pro:brief-intake` (Profile A) to capture the project idea as a Brief NOTE.
-7. **First PRD** — dispatch `agents-sparc:specification` (Profile A) to convert the Brief into a Standard-depth PRD draft. **Does NOT activate** — activation belongs to `/forge-cycle`.
+2. **Install the project MCP config** — run `forgeplan mcp install --client claude --scope project`.
+3. **Reload and confirm MCP connection** — verify the ForgePlan MCP server is connected. Before initialization, health may report an uninitialized workspace.
+4. **`forgeplan init -y`** — create `.forgeplan/`.
+5. **Verify the initialized workspace** — call live `forgeplan_health` through the connected MCP server and confirm it reports the intended project root/workspace before artifact dispatch or declaring readiness.
+6. **AGENTS.md scaffold** — cross-CLI context shim per [agents.md](https://agents.md) Linux Foundation standard (December 2025).
+7. **CLAUDE.md scaffold** — primary source of truth: methodology section, hard rules, smith pointer.
+8. **Plugin recommendations** — install only what the project chooses and needs. Hindsight (`fpl-hsmem`) is optional and requires project opt-in plus a configured endpoint and verified bank; it is not enabled or configured by bootstrap.
+9. **First Brief** — dispatch `agents-pro:brief-intake` (Profile A) to capture the project idea as a Brief NOTE.
+10. **First PRD** — dispatch `agents-sparc:specification` (Profile A) to convert the Brief into a Standard-depth PRD draft. **Does NOT activate** — activation belongs to `/forge-cycle`.
 
 See [SKILL.md](./SKILL.md) for the full per-step procedure, verify commands, acceptance criteria, and failure-mode handling.
 
@@ -56,8 +59,12 @@ The skill is a wrapper around the [`smith-bootstrap.md` template](../../template
 User: I want to start a new payment microservice from scratch.
 /smith-bootstrap
 
+→ Confirm checkout root and intended ForgePlan workspace.
 → Pre-flight: 0/7 PRESENT — confirmed greenfield.
-→ Step 1: forgeplan init -y → .forgeplan/ created, MCP registered.
+→ Run `forgeplan mcp install --client claude --scope project` to write the project MCP config.
+→ Reload the MCP client and confirm the ForgePlan MCP server connects; before initialization, health may report an uninitialized workspace.
+→ Run `forgeplan init -y` to create `.forgeplan/`.
+→ Call live `forgeplan_health` through MCP and confirm it reports the intended project root/workspace before artifact dispatch or declaring readiness.
 → Step 2-3: AGENTS.md + CLAUDE.md written (smith pointer + methodology section).
 → Step 4: User confirms MUST tier — 4 plugins installed.
 → Step 5: brief-intake dispatched → BRIEF NOTE-NNN created.
@@ -72,8 +79,8 @@ User: новый проект, давай настраивай
 /smith-bootstrap
 
 → Pre-flight: CLAUDE.md PRESENT, AGENTS.md ABSENT, .forgeplan/ ABSENT — partial greenfield.
-→ Diff existing CLAUDE.md vs scaffold → user chooses "extend, don't replace".
-→ Continue Steps 1-6 skipping CLAUDE.md write.
+→ Show a reviewable diff of the proposed CLAUDE.md additions; wait for explicit user approval.
+→ Apply only the approved merge, preserve existing content, then continue the remaining steps.
 → Hand-off: «Bootstrap done. PRD-NNN в драфте, активация — через /forge-cycle.»
 ```
 

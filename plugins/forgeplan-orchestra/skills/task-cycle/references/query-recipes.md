@@ -12,18 +12,16 @@ field holding `[]`.
 ## What can start right now
 
 ```js
-query_entities({ repoType:"folder", repoUid:"all",
-  fieldFilters:{ "<Area uid>": ["<System>","<Hub>","<Runtime>"],
-                 "<BlockedBy uid>": null },
-  excludeFilters:{ "status": "<Done option uid>" },
-  includeFields:["<BlockedBy uid>","<Area uid>","<Role uid>"] })
+query_entities({ repoType:"project", repoUid:"<project uid>", limit:50, offset:0,
+  includeFields:["<Status uid>","<BlockedBy uid>","<Area uid>","<Role uid>","<Executor uid>"] })
 ```
 
-Verify the arithmetic once per board: `null` plus `excludeFilters` on the same field must add up to
-the unfiltered total (measured 119 + 28 = 147). If it does not, you are on a build where `null` is
-broken — before 0.141-beta-0906 it matched **nothing at all**, on every field type, so this query
-reported "nothing to take" on a full board. Workaround there: drop the `null` filter, keep the
-entities whose `BlockedBy` is `[]` or absent client-side.
+Advance `offset` by the number returned until the project result is complete. Cross-check totals
+against a second project-scoped query; report gaps instead of assuming the first page is the board.
+For open work, an explicit blocked status or an unresolved dependency blocks pickup. Report ready
+only for unclaimed tasks in an eligible status with no outstanding blockers. Verify ambiguous
+references and unknown states before classifying. A `null` dependency filter alone misses explicit
+blocks and excludes the tasks needed for a blocked-work report.
 
 ## What unblocks when a task lands
 
@@ -63,13 +61,13 @@ not a Chat — assume a board-wide checklist query does **not** work until someo
 ## Protocol compliance audits
 
 ```js
-// Done tasks that never got a completion report
+// Candidates with no discussion messages
 query_entities({ repoType:"folder", repoUid:"all",
   numericFilters:{ messages_count:{ eq:0 } }, output:"uids" })
 ```
 
-`messages_count` is the only mechanical way to audit the report-on-completion rule. A non-zero count
-on a task also means the chat has content that must be read before starting.
+A count does not establish whether a completion report exists. Reports may stay in the session.
+A non-zero count means the discussion has content to read before starting.
 
 ```js
 // tasks whose chat has content — read before touching any of these

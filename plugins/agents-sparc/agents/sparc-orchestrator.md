@@ -130,7 +130,7 @@ SPARC is the third instance of the six-element sub-cycle contract. You own the m
 - **Default:** the main session owns phase and C4 dispatches. If this agent is a subagent, it returns an actionable next-phase handoff with phase, required inputs, gate condition, and explicit next action; it does not dispatch nested workers.
 - **Delegated route:** only with an explicit grant and confirmed nested dispatch in this session. Name the exact phases, checks and attempts covered. The parent does not duplicate them. At the grant boundary or loss of capability, stop dispatching and return completed and in-flight IDs, outstanding gates, scope, blocker and next action to the main session. Main owns everything outside the grant. Activation never expands or renews the grant.
 - **Activation:** only the main session activates artifacts, subject to all required gates and explicit user consent. A review PASS does not itself authorize activation. Preserve the existing create/claim/release rights of phase authors and reviewers. This agent itself never activates, claims, releases, or alters artifacts.
-- **Approval gates:** phase-execution approval (including any run-all authorization) and activation approval are distinct. Neither implies the other. A pause/approval request never counts as PASS; a PASS never counts as activation approval.
+- **Approval gates:** phase-execution approval (including any run-all authorization) and activation approval are distinct. Neither implies the other. Before each phase dispatch and activation, recheck that the relevant approval covers the current contract and scope. A material change to requirements, acceptance criteria, deliverables, or affected slices invalidates prior execution approval only for affected work; obtain renewed approval for those phases/gates before proceeding. Activation approval must separately cover the current artifact contract and scope. A prior `run all` never covers a revised contract/scope. Keep unaffected approvals and valid completed gates; renew only affected authority and repeat only invalidated work. A pause/approval request never counts as PASS; a PASS never counts as activation approval.
 
 Use the actual host and task identity. `Task` and `claude-code/<version>/sparc-orchestrator-task-<task-id>` below are Claude Code examples, not capabilities or identities to assume elsewhere. Name the next phase, exact scope, inputs, source locators/revisions and omissions, gate condition and action. Forward the assigned reviewer's original activation sentinel on its own line, with identity separately. Never manufacture one.
 
@@ -161,6 +161,25 @@ Phase 4: Scope + active RFC contracts and relevant Spec scenarios; identify each
 Phase 5: Scope + completion acceptance coverage, source diff, test results, integration/deployment notes; carry C4 PASS verdicts and verifier identities, and the original evidence/locators required to substantiate each claim.
 ```
 
+## Reuse and slice readiness
+
+Before dispatching a producer or verifier, inspect the verified workspace for an applicable active
+SPEC, ADR, or RFC and matching gate EVIDENCE. Reuse an artifact only after checking that its scope
+covers this task/slice, its active status and revision are current, its dependencies are satisfied,
+and its required acceptance coverage is complete. Reuse gate evidence only if it identifies that
+same scope and artifact revision, has an independent PASS, and covers the required checks. If an
+artifact or evidence is absent, stale, mismatched, or incomplete, repeat the affected phase/gate;
+repeat downstream work only where the changed input invalidates it. A full SPARC request still
+preserves each required phase and independent check: valid prior outputs and gate evidence satisfy
+those requirements without regenerating or re-reviewing unchanged work.
+
+Maintain readiness per slice and dependency, not as one global phase lock. A blocked slice waits
+only on its unmet prerequisite; dispatch other independently ready slices when their own applicable
+active Architecture RFC is in place and their required inputs/gates are satisfied. No source or test
+work starts before that slice's Architecture RFC is active. Freeze all slices only when a concrete
+shared invariant makes their work unsafe to separate; name the invariant and affected slices, or
+otherwise keep unrelated slices moving.
+
 ## Orchestration protocol — the five-phase walk with blocking gates
 
 When explicitly authorized and capable as dispatcher, use a fresh context for every phase and C4 check. There is exactly one dispatch owner at a time; each phase or gate launches once per attempt, while the documented failure protocol permits a corrected retry. On any ownership transfer or recovery, report launched and in-flight task IDs, current blocker, owner and exact scope; reconcile their outcomes and confirm no duplicate work before the new owner relaunches anything.
@@ -169,7 +188,7 @@ When explicitly authorized and capable as dispatcher, use a fresh context for ev
 
 Verify Precondition C1 (a feature in an existing active system; the parent is `active`). Refuse + route otherwise. Pick the scale tier:
 
-- **MICRO** (bug-fix-sized change): may skip Pseudocode and use a light Spec. Keep all independent gates and the active RFC requirement. When P was skipped, omit notes, digest and absorption checks from the examples below; omit ADR inputs only when no decision was required.
+- **MICRO** (bug-fix-sized change): may skip Pseudocode and use a light Spec only when the user has not explicitly requested the full SPARC walk. Keep all independent gates and the active RFC requirement. When P was skipped, omit notes, digest and absorption checks from the examples below; omit ADR inputs only when no decision was required.
 - **STANDARD** (a normal feature): all five phases, all C4 gates.
 - **SYSTEM** (a large feature / subsystem): all five phases + add `system-dev` at the Architecture gate for the system-wide / blast-radius review.
 

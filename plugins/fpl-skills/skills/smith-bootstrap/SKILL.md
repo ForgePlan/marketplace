@@ -1,7 +1,7 @@
 ---
 name: smith-bootstrap
 description: |
-  Greenfield-project onboarding skill. For a fresh repo (no CLAUDE.md, no forgeplan, no AGENTS.md), runs an active infrastructure setup (plugin gate → forgeplan MCP auto-wire via `forgeplan mcp install` → Hindsight detection + env-var remap guidance → `.claude/hooks/` baseline bundle → reload + verify) → pre-flight detection → forgeplan init → CLAUDE.md scaffold → AGENTS.md scaffold → plugin install recommendations → first Brief via brief-intake agent → first PRD via specification agent. Output: bootstrap checklist artifact + a confirmed greenfield project ready for the canonical /forge-cycle pipeline.
+  Greenfield-project onboarding skill. Helps users bootstrap a genuinely fresh project, with project-relevant setup and scaffold guidance. Hindsight is optional and project-scoped; no Hindsight activation, network request, hook enabling, or configuration write occurs without explicit project opt-in. Generates reviewable guidance for a ready project and its first Brief/PRD when requested.
 
   Triggers: "smith bootstrap", "/smith-bootstrap", "bootstrap project", "новый проект", "fresh start", "greenfield onboarding", "init this project"
 origin: forgeplan
@@ -9,9 +9,9 @@ origin: forgeplan
 
 # /smith-bootstrap — greenfield onboarding
 
-You bootstrap a fresh (greenfield) project into the ForgePlan canonical pipeline. The procedure is one-time: **Step 0 active infrastructure setup (5 sub-steps)** → pre-flight detection → forgeplan init → CLAUDE.md + AGENTS.md scaffold → MUST/SHOULD plugin recommendations → first Brief → first PRD. End state: project is ready for `/forge-cycle` on the first PRD with the MCP layer fully wired and verified.
+You help bootstrap a fresh (greenfield) project into the ForgePlan pipeline. Inspect applicability and existing project state first; do not overwrite existing files. Setup changes require the user's explicit choice and a reviewable diff. Hindsight remains optional and project-scoped. The workflow offers project scaffolds and, when requested, a first Brief and PRD; unrelated questions or maintenance do not become project tasks merely because the current directory is this repository.
 
-This skill is a **wrapper around `templates/smith-bootstrap.md`** (the output template). It procedurally drives the template top-to-bottom, marking `[x]` as each step lands. The skill is the doer; the template is the artifact.
+This skill uses `templates/smith-bootstrap.md` as its working checklist. It marks steps complete as they are actually done; saving a copy as a project artifact is optional and requires user request or an applicable project rule.
 
 Foundation: EPIC-002 «smith master orchestrator». Sibling skills: `/smith` (default routing entry), `/smith-plan` (planning mode), `/smith-routing` (depth router).
 
@@ -54,19 +54,25 @@ Foundation: EPIC-002 «smith master orchestrator». Sibling skills: `/smith` (de
 
 ---
 
-## Step 0 — Active infrastructure setup
+### Scope first: full bootstrap or requested slice
 
-This is the most important departure from a typical declarative bootstrap: `/smith-bootstrap` **actively wires** the project's MCP / Hindsight / hooks infrastructure rather than asking the user to do it manually elsewhere. We discovered through real-project usage (a sibling project bootstrapped on 2026-05-20) that delegating MCP wiring to "run `/fpl-init` first" creates a dead zone — the user thinks bootstrap is done, but the MCP layer is not actually wired, so subsequent agent dispatches silently shell-fall-back and produce degraded artifacts (e.g., a PRD created by `agents-pro:artifact-author` because `agents-sparc:specification` was not reachable).
+A full bootstrap covers the complete workflow, including the first Brief and draft PRD. For a narrowly requested setup, explanation, or check, do only the requested steps and do not imply full-bootstrap readiness. Inspect only relevant project state for a narrow request; unrelated maintenance must change neither this project's tracker nor its changelog.
 
-Five sub-steps, executed in order. Only Step 0a halts on miss — the rest act on what they find or print specific guidance and continue.
+Full bootstrap and operations requiring full access require verifying the intended workspace through the full-profile ForgePlan MCP connection as described in Step 0e. Do not require this gate for an authorized read-profile query.
+
+### Step 0 — Optional infrastructure setup
+
+Inspect the target project and explain relevant setup state before proposing changes. ForgePlan connection, Hindsight, hooks, and plugin installation are separate concerns. Do not treat plugin installation or current working directory as project opt-in. Hindsight is optional and project-scoped; absent or explicitly disabled configuration must not trigger a network request.
+
+Only continue with a setup action when the user requested it or explicitly opts in after seeing the proposed, reviewable change. Keep existing files intact and never silently overwrite configuration, guidance, or hooks.
 
 ### Step 0a — Plugin enablement gate (halt-only — cannot auto-fix)
 
-Required plugins for greenfield bootstrap (matches Step 4 MUST tier). Plus a SHOULD probe for `fpl-hsmem` (Hindsight) — not blocking, but Step 0c needs to know whether it's enabled.
+Required plugins for full greenfield bootstrap (matches Step 4 MUST tier). `fpl-hsmem` is OPTIONAL and is not probed as a prerequisite.
 
 ```bash
 REQUIRED=(fpl-skills structurizr-c4 agents-pro agents-sparc agents-core forgeplan-workflow)
-SHOULD=(fpl-hsmem fpf)
+SHOULD=(fpf)
 
 # Probe enabled plugins from Claude Code's user config (~/.claude/settings.json holds enabledPlugins).
 # Project-local .claude/settings.local.json holds permissions, not plugin enablement.
@@ -105,10 +111,13 @@ Install (one-time), then re-run /smith-bootstrap:
   /plugin install agents-core@ForgePlan-marketplace
   /plugin install forgeplan-workflow@ForgePlan-marketplace
 
-Strongly recommended (install before re-running if you don't want to backfill later):
+Recommended for Standard+ methodology:
 
   /plugin install fpf@ForgePlan-marketplace        # FPF ADI reasoning (Standard+ requirement, Sprint Z7)
-  /plugin install fpl-hsmem@ForgePlan-marketplace  # Hindsight cross-session memory bank
+
+Optional, only if this project chooses Hindsight:
+
+  /plugin install fpl-hsmem@ForgePlan-marketplace  # installing the plugin does not opt this project in
 
 Why agents-sparc is MUST: Step 6 dispatches agents-sparc:specification for the first PRD.
 Without it, the dispatch falls back to agents-pro:artifact-author (generic Profile A) — the PRD
@@ -120,7 +129,7 @@ Halting up-front is cheaper than a re-run after /methodology-check flags the gap
 
 ```
 ✓ Step 0a: 6/6 MUST plugins enabled (fpl-skills, structurizr-c4, agents-pro, agents-sparc, agents-core, forgeplan-workflow)
-[~] Step 0a: 1/2 SHOULD plugins enabled (fpf enabled, fpl-hsmem missing — Step 0c will print Hindsight setup guidance)
+[~] Step 0a: FPF enabled (Hindsight is optional and is not probed as a setup prerequisite)
 ```
 
 ### Step 0b — forgeplan MCP auto-wire (active)
@@ -196,65 +205,20 @@ Why the native command, not Python merge:
 
 Print `✓ Step 0b: forgeplan MCP wired via `forgeplan mcp install` (smart-merge preserved N existing entries)`.
 
-### Step 0c — Hindsight detection + guidance (informational, not aggressive)
+### Step 0c — Optional Hindsight configuration (project opt-in)
 
-Hindsight cross-session memory is SHOULD (not MUST). Detect what is already there, classify the situation, and either confirm or print specific guidance. Never write API keys into `.mcp.json` automatically — those are user secrets and may be checked into git by mistake.
+Hindsight is optional and project-scoped. Plugin installation alone does not opt this project in. Use the canonical fpl-hsmem project-config resolver; do not infer state from global environment variables or scan for an arbitrary config. A missing resolved project config is inactive and causes no request. `autoRecall: false` and `autoRetain: false` are normal defaults, not opt-outs.
 
-**Key insight**: when `fpl-hsmem` plugin is enabled (Step 0a SHOULD-probe `HSMEM_ENABLED=yes`), Claude Code reads the plugin's own MCP manifest and exposes the hindsight server at session level — **no project-local `.mcp.json` hindsight block is required**. The project-local block is only needed for advanced cases (e.g., different bank per project, or hindsight without the plugin). This was a smoke-test finding from PR #118 (fpl-skills 1.35.1).
+- Treat `HINDSIGHT_DISABLED` values `1`, `true`, `yes`, or `on` (case-insensitive), or `.hindsight-disabled` in the working directory or beside the nearest project config, as explicit opt-out. Do not make a network request, attempt activation, or enable hooks when opted out.
+- For a valid opted-in project config, resolve its endpoint; effective `HINDSIGHT_URL` may override it only for this valid opt-in. Never substitute localhost, Docker, or another service after failure.
+- Keep invalid configuration, endpoint/network/access failure, incompatible server, missing bank, and bank rejected by the project allowlist distinct. Do not reveal credentials or secret-bearing configuration.
+- Call `memory_get_current_bank` for bankless current/default-bank metadata. Verify the selected bank matches the user's intended project/bank and is allowed by that project's allowlist; do not assume the default is the requested bank. Then check compatibility (`>=0.10.2 <0.11`) and call `memory_status`, explicitly passing the selected `bank` (use the default only when no target bank was requested).
+- Report statistics and privacy independently. A `memory_status` text success with `Stats: UNAVAILABLE` and `Privacy: UNKNOWN` is not proof of bank access. Actual statistics, a privacy response other than `UNKNOWN`, or a successful bank-scoped page read verifies access. If all are unavailable/unknown and no page read succeeds, report access unverified. Unknown privacy is not full health, but does not block optional onboarding; never claim full health from partial evidence.
+- Do not enable hook flags, migrate credentials, or write config/secrets. For user-requested local deployment only, point to `plugins/fpl-hsmem/GETTING-STARTED.md` for supported pinned-version setup. Never use `latest`.
 
-```bash
-# Probe four signals: plugin enablement, .mcp.json hindsight block, env vars (both naming conventions)
-HSMEM_ENABLED="no"; echo "$ENABLED_LIST" | grep -q '^fpl-hsmem@' && HSMEM_ENABLED="yes"
+For requested project-local changes, inspect existing files and show a reviewable diff before any authorized write. Preserve existing configuration; missing or invalid configuration is not permission to repair it.
 
-MCPJSON_HINDSIGHT=$(python3 - <<'PY' 2>/dev/null
-import json, pathlib
-p = pathlib.Path(".mcp.json")
-d = json.loads(p.read_text()) if p.exists() else {}
-hs = d.get("mcpServers", {}).get("hindsight")
-if not hs: print("MISSING")
-elif not hs.get("env", {}).get("HINDSIGHT_API_KEY"): print("BLOCK-BUT-NO-KEY")
-else: print("WIRED")
-PY
-)
-
-# Env var probe — both canonical (plugin reads HINDSIGHT_URL/HINDSIGHT_API_KEY) and
-# alternate (some users have HINDSIGHT_API_URL/HINDSIGHT_API_TOKEN from earlier setups)
-ENV_CANON="no"; [[ -n "${HINDSIGHT_URL:-}" && -n "${HINDSIGHT_API_KEY:-}" ]] && ENV_CANON="yes"
-ENV_ALT="no";   [[ -n "${HINDSIGHT_API_URL:-}" && -n "${HINDSIGHT_API_TOKEN:-}" ]] && ENV_ALT="yes"
-```
-
-Classify into one of **six** states (order matters — earlier rows take precedence):
-
-| # | State | `HSMEM_ENABLED` | `.mcp.json` hindsight | Env vars | Action |
-|---|---|---|---|---|---|
-| 1 | **Fully wired (project-local)** | yes | WIRED | any | `✓ Step 0c: Hindsight fully wired via project-local .mcp.json block (plugin enabled too — block overrides)` |
-| 2 | **Plugin handles it** (NEW — smoke finding) | yes | MISSING | any | `✓ Step 0c: Hindsight available via fpl-hsmem plugin-level registration (no project-local block needed). Plugin reads HINDSIGHT_URL/HINDSIGHT_API_KEY from env.` Healthy state; continue. |
-| 3 | **Plugin enabled, project-local block has no key** | yes | BLOCK-BUT-NO-KEY | env canon | Print: "project has `.mcp.json` hindsight block without `HINDSIGHT_API_KEY`. Either remove the project-local block (plugin-level registration will pick up the env-var key automatically — preferred), or add the key under the `env` block. **Do not commit `.mcp.json` if it contains the key inline.**" |
-| 4 | **Env-var naming mismatch** | yes/no | any | env alt only (no canon) | Print: "your shell env has `HINDSIGHT_API_URL`/`HINDSIGHT_API_TOKEN`, but `fpl-hsmem` plugin reads `HINDSIGHT_URL`/`HINDSIGHT_API_KEY`. Pick one of: (a) rename them in `~/.zshrc` / `~/.bashrc`, (b) set both pairs, (c) write the explicit env block under `.mcp.json` `mcpServers.hindsight.env` with proper names." |
-| 5 | **Plugin not enabled, creds exist** | no | any | env canon or alt | Print: "Hindsight credentials detected in env. Run `/plugin install fpl-hsmem@ForgePlan-marketplace` to enable the plugin, then re-invoke `/smith-bootstrap` (Step 0c will pick the wired state up)." |
-| 6 | **No plugin, no creds — Docker quick-start** | no | MISSING | neither | Print: "Hindsight is SHOULD, not MUST. Quick path: `docker run -d --name hindsight -p 8888:8888 ghcr.io/vectorize-io/hindsight:latest` then `/plugin install fpl-hsmem@ForgePlan-marketplace`. Skip and continue without Hindsight if you want — Step 5 (Brief) does not depend on it." |
-
-Reference implementation:
-
-```bash
-if [ "$HSMEM_ENABLED" = "yes" ] && [ "$MCPJSON_HINDSIGHT" = "WIRED" ]; then
-    STATE="fully-wired"
-elif [ "$HSMEM_ENABLED" = "yes" ] && [ "$MCPJSON_HINDSIGHT" = "MISSING" ]; then
-    STATE="plugin-handles-it"   # NEW — covers the normal case
-elif [ "$HSMEM_ENABLED" = "yes" ] && [ "$MCPJSON_HINDSIGHT" = "BLOCK-BUT-NO-KEY" ]; then
-    STATE="block-no-key"
-elif [ "$ENV_ALT" = "yes" ] && [ "$ENV_CANON" = "no" ]; then
-    STATE="env-var-mismatch"
-elif [ "$HSMEM_ENABLED" = "no" ] && { [ "$ENV_CANON" = "yes" ] || [ "$ENV_ALT" = "yes" ]; }; then
-    STATE="plugin-not-enabled"
-elif [ "$HSMEM_ENABLED" = "no" ] && [ "$MCPJSON_HINDSIGHT" = "MISSING" ] && [ "$ENV_CANON" = "no" ] && [ "$ENV_ALT" = "no" ]; then
-    STATE="docker-quickstart"
-else
-    STATE="unclassified"  # should never happen with 6-state matrix; report probe values to user
-fi
-```
-
-`/smith-bootstrap` itself never modifies `.mcp.json` Hindsight env values, never writes secrets, never auto-enables plugins. All Hindsight state changes are user actions guided by this step's print.
+Acceptance for Step 0c: missing/opted-out is inactive with no request. Report bank access only with upstream evidence; report statistics and privacy state separately. Unknown privacy prevents a full-health claim but does not block optional onboarding. Hindsight does not block unrelated bootstrap work.
 
 ### Step 0d — `.claude/hooks/` baseline check (additive, opt-in)
 
@@ -262,7 +226,7 @@ A canonical safety bundle ships with this plugin at `plugins/fpl-skills/template
 
 | Hook | Trigger | Purpose |
 |---|---|---|
-| `safety-hook.sh` | `PreToolUse:Bash` | Blocks destructive git/rm patterns (`git push --force`, `rm -rf /`, `git push origin main`, etc.). The minimal safety baseline; every project should have it. |
+| `safety-hook.sh` | `PreToolUse:Bash` | Blocks destructive git/rm patterns (`git push --force`, `rm -rf /`, `git push origin main`, etc.). Optional safety baseline; offer it without making it a bootstrap requirement. |
 | `pre-pr-evidence-check.sh` | `PreToolUse:Bash` (gates `gh pr create`) | Forgeplan-aware: scans branch name + last 20 commit messages for artifact IDs (PRD/RFC/ADR/EPIC/...), then verifies each referenced artifact has linked EVID. Blocks PR creation if evidence is missing. Bypass via `FORGEPLAN_SKIP_EVIDENCE=1` env var or branch patterns (`docs/*`, `hotfix/*`, `release/v*`). |
 | `forge-safety-hook.sh` | `PreToolUse:Bash` | Forgeplan operations safety: blocks destructive forgeplan commands (`forgeplan delete`, `forgeplan reset`) without explicit `--yes`. Delegates to `dev-toolkit` safety hook when both plugins are installed. |
 
@@ -309,10 +273,12 @@ After reload, this skill verifies via ToolSearch:
   • mcp__plugin_fpl-hsmem_hindsight__*    — Should appear if Hindsight is wired (Step 0c)
 ```
 
-After reload, discover `forgeplan_health` on the intended **full** connection and call it in the target project. A read-profile tool or Hindsight alone is not proof of full ForgePlan access. Report a missing tool, wrong workspace or actual health refusal; do not dump configuration values. Hindsight remains optional and is verified separately using `memory_status`.
+After reload, before full-bootstrap readiness or any operation requiring full access, invoke `forgeplan_health` through the intended full-profile MCP connection from the target project. Confirm that the reported workspace is the intended target workspace; record the health verdict and workspace in the working bootstrap template. Tool discovery and local CLI health alone do not prove which workspace MCP reached. If this check fails, stop full-access operations and report the actual failure without exposing configuration values. Do not require the full-profile gate for an authorized read-profile query.
+
+For Hindsight verification, follow Step 0c: the canonical resolver and explicit opt-outs govern whether to make a request; verify the intended allowlisted bank, compatibility, upstream access evidence, and privacy state independently. Unknown privacy is not full health but does not block optional onboarding.
 
 ```
-✓ Step 0e: full ForgePlan connection verified for this workspace. Hindsight: verified or skipped in Step 0c.
+✓ Step 0e: full ForgePlan connection verified for this workspace. Hindsight: bank access verified, unverified, or skipped; report privacy separately.
 ```
 
 Acceptance for Step 0 overall: every sub-step printed a `✓` or `[~]` line (warning-but-continue), no `✗` halt occurred.
@@ -382,52 +348,9 @@ If `forgeplan init` fails — see Failure modes below.
 
 Acceptance for Step 1: `forgeplan health` exit code 0; `forgeplan list` shows 0 artifacts.
 
-### Step 1b — LLM provider for `forgeplan reason` (uses native `migrate-secrets`)
+### Step 1b — Optional LLM provider guidance
 
-`forgeplan reason` is required by S10 FPF ADI (PRD-059) for every Standard+ artifact before activation. It is the **only** forgeplan command that needs an external LLM — every other command (`list`, `validate`, `score`, `dispatch`, …) is pure-Rust per `forgeplan reason --help`. The `llm:` block lives in `.forgeplan/config.yaml`; the API key lives in `.forgeplan/secrets.env` (gitignored).
-
-`forgeplan init` writes a `.forgeplan/config.yaml` with the `llm:` block commented out, and Anthropic / Gemini / OpenAI keys are not yet migrated from the user's shell env. Without the block and key, `/forge-cycle` Step 4.5 halts with `LLM not configured`.
-
-**Use the native migration command — `forgeplan migrate-secrets`** (PRD-077 FR-023 Part B). It probes the process env for `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, and copies whichever are present into `.forgeplan/secrets.env`. Default is dry-run; `--apply` writes the file.
-
-```bash
-# Step 1b — dry-run first to see what would be migrated
-cd "$REPO" && forgeplan migrate-secrets
-
-# If the dry-run shows ≥1 "would add" line, apply:
-cd "$REPO" && forgeplan migrate-secrets --apply
-```
-
-After `--apply`, do one of:
-
-| Situation | Action |
-|---|---|
-| The migrated key is `GEMINI_API_KEY` | Default config template already targets gemini. Uncomment the `llm:` block in `.forgeplan/config.yaml` and you are done — the template's `provider: gemini / api_key_env: GEMINI_API_KEY` matches what `migrate-secrets` wrote. |
-| The migrated key is `ANTHROPIC_API_KEY` | Uncomment the `llm:` block, change `provider:` to `anthropic`, `model:` to `claude-opus-4-7`, `api_key_env:` to `ANTHROPIC_API_KEY`. |
-| The migrated key is `OPENAI_API_KEY` | Uncomment the `llm:` block, change `provider:` to `openai`, `model:` to `gpt-4o`, `api_key_env:` to `OPENAI_API_KEY`. |
-| `migrate-secrets` dry-run found nothing | User has no LLM key in env. Print the docker-claude-code or manual-key guidance; user obtains a key, exports it in their shell, re-runs Step 1b. |
-
-Probe expression for the skill to drive this automatically:
-
-```bash
-DRY_RUN=$(cd "$REPO" && forgeplan migrate-secrets 2>&1)
-KEYS_FOUND=$(echo "$DRY_RUN" | grep -c "would add" || true)
-
-if [ "$KEYS_FOUND" -gt 0 ]; then
-    echo "  → Step 1b: migrate-secrets found $KEYS_FOUND API key(s). Running --apply…"
-    cd "$REPO" && forgeplan migrate-secrets --apply | tail -3
-    echo "  → Next: uncomment 'llm:' block in .forgeplan/config.yaml (default template targets gemini; adjust provider/model/api_key_env if your migrated key is anthropic or openai)."
-else
-    echo "  [~] Step 1b: no LLM API key found in env (ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENAI_API_KEY)."
-    echo "      forgeplan reason will fail until you set one of these in your shell"
-    echo "      and re-run 'forgeplan migrate-secrets --apply' from within this project."
-    echo "      Steps 2-6 of bootstrap don't need an LLM — you can configure later."
-fi
-```
-
-This is **informational, not blocking**. Steps 2-6 of bootstrap don't need `forgeplan reason`. The user can wire the LLM provider any time before invoking `/forge-cycle` for the first time. `forgeplan setup-skill` is forgeplan's own canonical onboarding entry — run it for an interactive walk-through if the user prefers a guided flow.
-
-Acceptance for Step 1b: either ✓ printed (keys migrated) or informational [~] printed (no keys); bootstrap proceeds either way.
+`forgeplan reason` needs a configured LLM provider for Standard+ FPF ADI. This is separate from bootstrap readiness. Do not inspect environment variables, migrate credentials, or write secrets automatically. If the user asks to configure a provider, explain the available supported options and point to `forgeplan migrate-secrets --help` and the ForgePlan configuration documentation. Any migration or configuration change requires explicit user authorization and a reviewable diff; never include credential values in output.
 
 ---
 
@@ -456,19 +379,16 @@ Cross-CLI context shim. Source of truth: `CLAUDE.md`.
 - Lint: `<command>` (TBD)
 
 ## Smith pointer
-This project uses **smith** as master orchestrator. For any non-trivial task, invoke:
+Use `/smith` for project-relevant work that needs routing or coordination. Direct answers and authorized policy-permitted bounded corrections OUTSIDE Row 5 use focused checks. Row 5 ALWAYS requires coder then independent code-reviewer with review EVID. Reuse accepted decisions and independently ready slices; do not recreate artifacts or block a slice without a concrete dependency or shared invariant. The user may request the full methodology, which remains available.
 
-- `/smith` — default routing entry (figures out depth automatically)
-- `plugins/agents-pro/agents/smith.md` — agent definition
-
-Smith reads CLAUDE.md, picks the right depth (tactical / standard / deep / critical), then dispatches the canonical pipeline (FPF → BMAD → OpenSpec → Forgeplan).
+This guidance applies to this project, not every request merely because the shell is in its directory. Unrelated maintenance must change neither the project tracker nor changelog; keep unrelated general questions out of the tracker. For project work, distinguish tracker inspection/reporting (read-only), a requested scoped tracker update, and execution. Do not treat issue creation or inspection as execution. Use an existing local task when applicable; external tracker writes require user request or applicable authority. Report real blockers promptly: use a native blocked state when available; only when unavailable, keep the task in progress with a blocker note.
 
 ## MCP servers
-- `forgeplan` — project artifacts (PRD/RFC/ADR/Evidence)
-- `hindsight` — cross-session memory (installed when `fpl-hsmem` plugin added)
+- `forgeplan` — project artifacts, when this project is configured to use it
+- `hindsight` — optional project memory; enabled only when `.hindsight.json` opts in, including its endpoint, bank selection/allowlist and hook flags
 
 ## Task discipline
-The task list is the only durable record of work in flight — a unit of work becomes a task **before** code is touched. Every task has an owner; `in_progress` is set on start; a blocked task stays `in_progress` with a note; `completed` means verification was **re-run**, not self-reported. Findings mid-task become new tasks; deferred work gets an explicit trigger. A task **references** an artifact by ID, never copies its body. Full rules + the forgeplan layer table live in `CLAUDE.md`.
+For project-relevant work, track meaningful outcomes, ownership, real blockers, handoffs, and verified completion in the project's chosen task system. Do not create a task for every read, tool call, or small edit. Reuse an existing local task when applicable; external tracker writes require user request or applicable authority. Report real blockers promptly, using a native blocked state when available or, only as fallback, `in_progress` with a blocker note. A task references an artifact by ID rather than copying its body. Unrelated maintenance must change neither the project tracker nor changelog; keep unrelated general questions out of the tracker. Full applicable rules and the ForgePlan layer table live in `CLAUDE.md`.
 
 ## Conventions
 See `CLAUDE.md` for full project conventions, commit format, branch protection, and security rules.
@@ -531,26 +451,30 @@ forgeplan activate PRD-NNN             # after evidence linked
 
 ## Smith orchestrator
 
-For any task: `/smith <description>` — figures out depth, dispatches the canonical pipeline.
+For project-relevant work that needs routing or coordination: `/smith <description>`. Direct answers and authorized policy-permitted bounded corrections OUTSIDE Row 5 use focused checks. Row 5 ALWAYS requires coder then independent code-reviewer with review EVID. Reuse accepted decisions and ready slices. The full methodology remains available when explicitly requested.
+
+This guidance applies to work on this project, not every request merely because the shell is in its directory. Unrelated maintenance must change neither the project tracker nor changelog; keep unrelated general questions out of the tracker. Distinguish read-only tracker inspection/reporting, a requested scoped update, and execution; creating or inspecting an issue does not mean work has started. Reuse an existing local task when applicable; external tracker writes need user request or applicable authority. Report real blockers promptly, using a native blocked state when available or `in_progress` with a blocker note only as fallback.
 
 See `AGENTS.md` for cross-CLI context.
 
 ## Task discipline
 
-The task list is the only durable record of work in flight. Chat scrolls away,
-agents go idle, context is compacted — anything that lives only in prose is lost.
-A unit of work becomes a task **before** anyone touches code, not after.
+For project-relevant work, use the project's chosen tracker for meaningful outcomes,
+ownership, blockers, handoffs and verified completion. Do not turn unrelated work
+into a project task because of the current directory. Read-only status requests
+stay read-only; a requested scoped tracker update is not execution. A unit of work
+under an existing task does not require a duplicate task merely to begin.
 
-- Every task carries an **owner** — an agent name or the main session. An
+- Each tracked task carries an **owner** — an agent name or the main session. An
   `in_progress` task with no owner is orphaned work.
 - `in_progress` is set **on start**, not at planning time.
-- A blocked task **stays** `in_progress` and gets a blocker note — it does not
-  silently fall back to `pending`, or the blocker vanishes with the status.
+- Use the tracker's native blocked state when available. Only if unavailable,
+  keep the task `in_progress` with a blocker note.
 - `completed` means **you re-ran verification yourself**, not that an agent
   reported success. Re-running the project's checks is cheap; a false green is not.
 
-**Nothing is lost.** A finding discovered mid-task becomes a new task, not a
-comment in a report. Deferred work gets a task with an **explicit trigger** — what
+**Preserve useful outcomes.** Record a finding as a new task only when it needs
+separate ownership or follow-up. Deferred work gets a task with an **explicit trigger** — what
 must become true for it to be picked up; "later" is not a trigger. The task keeps
 **what was decided and why**, including corrections.
 
@@ -576,7 +500,7 @@ its task is closed.
 | Decisions | `.forgeplan/{epics,prds,rfcs,adrs,specs}/` | EPIC / PRD / RFC / ADR / SPEC |
 | Defects found | `.forgeplan/problems/` | finding + proof + direction, surviving the session |
 | Evidence | `.forgeplan/evidence/` | a run's verdict, not a retelling of an agent's report |
-| Conversational knowledge | Hindsight (if `fpl-hsmem` installed) | discussed in chat, not yet in any file |
+| Conversational knowledge | Hindsight (only when this project opts in via `.hindsight.json`) | discussed in chat, not yet in a project file |
 | Process rules | `CLAUDE.md`, `AGENTS.md` | how we work |
 ```
 
@@ -603,7 +527,7 @@ Install plugins in three priority tiers. Show the user the table, install MUST a
 | MUST | `agents-sparc` | Bootstrap calls `specification` directly for the first PRD. `specification` and `architecture` are Profile A; `pseudocode` and `refinement` have scoped C-coder capabilities. `sparc-orchestrator` returns handoffs unless explicitly delegated dispatch on a capable host. |
 | MUST | `agents-core` | `coder`, `code-reviewer`, `tester` (canonical Profile C-coder / Profile B agents) |
 | SHOULD | `fpf` | First Principles Framework ADI reasoning — **mandatory at Standard+** per Sprint Z7 (CLAUDE.md FPF ADI discipline) |
-| SHOULD | `fpl-hsmem` | Hindsight v2 memory plugin — cross-session memory per-project bank (recommended for projects >1 week) |
+| OPTIONAL | `fpl-hsmem` | Hindsight v2 memory plugin; project activation requires an explicit project-local `.hindsight.json` opt-in |
 | OPTIONAL | `laws-of-ux` | UX code review — install if project has a frontend |
 | OPTIONAL | `forgeplan-brownfield-pack` | Discover agent — only needed if you later import legacy code |
 
@@ -619,7 +543,7 @@ Install plugins in three priority tiers. Show the user the table, install MUST a
 /plugin install agents-sparc@ForgePlan-marketplace     # MUST — Step 6 dispatches agents-sparc:specification
 /plugin install agents-core@ForgePlan-marketplace
 /plugin install fpf@ForgePlan-marketplace              # SHOULD
-/plugin install fpl-hsmem@ForgePlan-marketplace        # SHOULD
+/plugin install fpl-hsmem@ForgePlan-marketplace        # OPTIONAL; install does not opt this project in
 ```
 
 Verify after install:
@@ -632,9 +556,9 @@ Acceptance: all 6 MUST plugins enabled. SHOULD plugins enabled if user confirmed
 
 ---
 
-## Step 5 — First Brief
+## Step 5 — First Brief (full bootstrap or explicit request only)
 
-Dispatch `agents-pro:brief-intake` (Profile A) to capture the project idea into a structured Brief NOTE artifact.
+Only for a full bootstrap or when the user explicitly requests a Brief, dispatch `agents-pro:brief-intake` (Profile A) to capture the project idea into a structured Brief NOTE artifact.
 
 ```text
 Task(subagent_type="agents-pro:brief-intake",
@@ -645,7 +569,7 @@ Task(subagent_type="agents-pro:brief-intake",
              Output: Brief NOTE artifact in forgeplan, draft status.")
 ```
 
-The agent asks clarifying questions, synthesizes the responses, and creates a Brief NOTE via `forgeplan_new(kind="note")`. If the user is unclear about the mission — that is expected; the agent's job is to extract it. Do not skip this step even if the user "just wants to start coding".
+For a full bootstrap, the agent asks clarifying questions, synthesizes the responses, and creates a Brief NOTE via `forgeplan_new(kind="note")`. If the user is unclear about the mission, help clarify the goal without expanding the requested scope. Do not run this step for a narrow setup unless requested.
 
 Verify:
 - `forgeplan list --type note` shows ≥1 new artifact (note: the CLI flag is `--type` / `-t`, not `--kind` — that name only exists in the MCP `forgeplan_new(kind=...)` form).
@@ -654,9 +578,9 @@ Verify:
 
 ---
 
-## Step 6 — First PRD
+## Step 6 — First PRD (full bootstrap or explicit request only)
 
-Dispatch `agents-sparc:specification` (Profile A) to convert the Brief into a Standard-depth PRD.
+Only for a full bootstrap or when the user explicitly requests a PRD, dispatch `agents-sparc:specification` (Profile A) to convert the Brief into a Standard-depth PRD. Reuse an existing applicable draft Brief/PRD rather than creating duplicate artifacts.
 
 ```text
 Task(subagent_type="agents-sparc:specification",
@@ -704,13 +628,13 @@ Verify:
 
 Bootstrap is complete when ALL the following hold:
 
-- [ ] Step 0a passed (5 MUST plugins enabled — fpl-skills, agents-pro, agents-sparc, agents-core, forgeplan-workflow)
+- [ ] Step 0a passed (6 MUST plugins enabled — fpl-skills, structurizr-c4, agents-pro, agents-sparc, agents-core, forgeplan-workflow); fpf is SHOULD and fpl-hsmem is OPTIONAL
 - Step 0b preserved a valid full launch or installed the standard `forgeplan serve` entry.
-- [ ] Step 0c reached a defined state (fully wired / waiting on user action / Hindsight skipped — but not silently broken)
+- [ ] Step 0c: missing config is inactive with no request; otherwise report verified only when target bank/project, allowlist, actual statistics, compatible server, and known privacy state are confirmed; keep stats failure distinct from `Privacy: UNKNOWN`
 - [ ] Step 0d either copied the hooks bundle or user declined
-- Step 0e confirms the `full` connection reaches the intended workspace.
-- [ ] `forgeplan health` returns "healthy" (exit 0)
-- [ ] Step 1b LLM provider check printed ✓ or informational [~] (not a hard gate, but visible to the user)
+- [ ] Step 0e recorded successful `forgeplan_health` and the confirmed target workspace for full bootstrap or operations requiring full access; this gate does not apply to authorized read-profile queries
+- `forgeplan health` returns "healthy" (exit 0)
+- [ ] Step 1b optional LLM provider guidance shown only if relevant; no environment probing, migration, or secret write occurred
 - [ ] `CLAUDE.md` present at repo root, ≥40 lines, first line is `# <Project Name> — Claude Code Configuration`, and carries a `## Task discipline` section (owner / re-verify / nothing-lost rules + forgeplan layer table)
 - [ ] `AGENTS.md` present at repo root, ≥30 lines, contains smith pointer + MCP servers section + the compact `## Task discipline` block pointing to `CLAUDE.md`
 - [ ] `.mcp.json` present at repo root with at least the `forgeplan` MCP server registered (already verified at Step 0b)
@@ -718,7 +642,7 @@ Bootstrap is complete when ALL the following hold:
 - [ ] At least one PRD in draft (`forgeplan list --type prd --status draft` shows ≥1); `forgeplan validate PRD-NNN` returns `Result: PASS`
 - [ ] PRD links to BRIEF via `informs` relation
 
-Save a copy of the filled `smith-bootstrap.md` template to `.forgeplan/notes/bootstrap-<YYYY-MM-DD>.md` for traceability.
+Do not write a filled checklist directly into `.forgeplan/`. If the user requests persistence or an applicable project rule requires it, create a NOTE using the supported ForgePlan operation and link it as appropriate.
 
 ---
 
@@ -753,15 +677,15 @@ Do NOT auto-dispatch `/smith` or `/forge-cycle` from inside this skill. Bootstra
 | Step 0a halt (MUST plugins missing) | Print the install block, exit cleanly without writing files. User runs the `/plugin install` commands, then re-invokes `/smith-bootstrap`. Do not silent-fallback to non-MUST agents. |
 | Step 0b halt (`forgeplan` CLI not on PATH) | Print the install instructions (brew / cargo), exit cleanly. After CLI install, user re-invokes `/smith-bootstrap`. Do not attempt a Python merge fallback — `forgeplan mcp install` is the canonical path. |
 | Step 0b input or install error | Report the error without full configuration values. Keep the existing file; ask the user to repair invalid JSON or resolve the custom launch, then re-probe. |
-| Step 0c env-var mismatch case | Print the rename / dual-set / `.mcp.json` env-block guidance. Do not modify shell rc files automatically. Continue to Step 0d if user wants to skip Hindsight; Hindsight is SHOULD, not MUST. |
+| Step 0c config or verification issue | Report inactive when configuration is absent and make no request; otherwise use the canonical resolver and distinguish bank-access/statistics failure from unknown privacy state. Do not infer opt-in from environment variables; use `HINDSIGHT_URL` only as an endpoint override after valid project opt-in. Do not print credentials, switch endpoints, or provision a replacement service. Hindsight is optional. |
 | Step 0d hooks templates absent | Older fpl-skills (<1.34) doesn't ship hooks templates. Print one-line warning and continue. Do not block bootstrap. |
 | Step 0e verification fails after reload | Halt. Report the missing tool, unreachable server, workspace mismatch or health error. Verify that the client loaded the intended profile; do not print `.mcp.json` or credentials. |
-| Step 1b `LLM_CONFIGURED=no` | Print the 3-provider config block from Step 1b (Anthropic / Gemini / OpenAI). Do NOT halt bootstrap — Steps 2-6 don't need the LLM. User can configure before the first `/forge-cycle` invocation. If user explicitly says "skip LLM, I'll configure later" — proceed silently. |
-| `/forge-cycle` Step 4.5 halts with "LLM not configured" later | This is the downstream consequence of Step 1b being skipped. Tell the user: edit `.forgeplan/config.yaml` per Step 1b guidance, then re-run `/forge-cycle`. Do not work around by skipping FPF ADI — that violates Sprint Z7 / PRD-059 discipline. |
+| Step 1b LLM not configured | Explain only when relevant and point to supported documentation. Do not inspect environment variables, migrate credentials, or write secrets without explicit authorization. |
+| `/forge-cycle` Step 4.5 halts with "LLM not configured" later | Explain that Standard+ ADI needs a configured provider. If the user asks for help, refer to Step 1b and supported documentation; do not inspect the environment, migrate credentials, or write secrets without authorization. Do not work around by skipping FPF ADI — that violates Sprint Z7 / PRD-059 discipline. |
 | `forgeplan init` fails with "command not found" | Should be caught at Step 0b. If reached here anyway, instruct user to install forgeplan CLI first (per forgeplan README). Do not proceed without it. |
 | `forgeplan init` fails with "already initialised" | Pre-flight missed something. Re-run pre-flight detection. If `.forgeplan/` is in fact present, exit and recommend `/smith` default mode. |
 | User has partial scaffold (e.g., CLAUDE.md exists but AGENTS.md does not) | Diff the existing file vs the minimal scaffold from Step 2/3. Surface the diff. Ask the user: extend existing, replace, or skip. Never silently overwrite. |
-| User is unclear about project mission ("just want to start coding") | Run `brief-intake` (Step 5) anyway. The agent's questions WILL extract the mission. Do not skip to Step 6 without a Brief — specification agent has nothing to convert from. |
+| Full bootstrap mission is unclear | Clarify the mission as part of the requested full bootstrap. Do not run Brief/PRD steps during a narrow setup unless requested. |
 | `brief-intake` produces a Brief but mission is still vague | Re-dispatch with a sharper prompt citing specific examples. If second attempt also fails, mark Brief as `draft` and ask the user to refine manually before Step 6. |
 | `/plugin install` fails (network, marketplace not added, version conflict) | Run `/plugin marketplace add ForgePlan/marketplace` first. Then retry install. If still failing, surface the exact error to the user. Do not proceed past Step 4 without ≥4 MUST plugins. |
 

@@ -55,7 +55,7 @@ Code         ████████████  4 findings   (existing upload
 Docs         ██████░░░░░░  2 findings   (no ADR yet — design space open)
 Status       ████████░░░░  3 findings   (issue #87, RFC-014 in flight)
 References   ████████████  6 findings   (S3, GCS, Cloudflare R2 patterns)
-Memory       ██████░░░░░░  2 findings   (prior decision in PRD-024)
+Memory       ██████░░░░░░  2 findings   (optional: opted-in, configured Hindsight; prior decision in PRD-024)
 
 Synthesis written to research/reports/uploads/REPORT.md
 Next: /refine to lock terminology, then /rfc create
@@ -131,7 +131,7 @@ Every skill delegates artifact lifecycle to `forgeplan`:
 
 | Phase | Skill | What it produces |
 |-------|-------|-------------------|
-| Observe | `/restore`, `/briefing`, SessionStart hook | Branch/PR snapshot, tracker overview, blind-spot dashboard |
+| Observe | `/restore`, `/briefing`, SessionStart hook | Branch/PR snapshot and tracker overview when configured/applicable; blind-spot dashboard |
 | Route | `/fpl-init`, `/setup` | Decide depth (Tactical/Standard/Deep/Critical) |
 | Shape | `/refine`, `/rfc`, `/research` | PRD, RFC, ADR, Evidence drafts |
 | Build | `/sprint`, `/build`, `/do`, `/autorun`, `/team` | Implementation with file-ownership and waves |

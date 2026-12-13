@@ -16,22 +16,27 @@ template), (3) which **dispatch sequence** of agents to fire in order, and
 (4) what **evidence artefacts** must exist before activation (per the
 4-layer S10–S13 pipeline in this repo's CLAUDE.md).
 
-Smith never blends rows — it picks one and commits. The single-row rule
-prevents methodology cocktails — when practitioners mix BMAD and SPARC and
-Spec Kit "to cover all bases", what emerges is none of them: the artefacts
-no longer fit any community pattern and the team has to re-invent review
-checklists from scratch.
+Smith uses one row when a route is clear; this avoids mixing incompatible
+methodologies merely to "cover all bases." Where multiple rows appear to fit,
+ask one focused question only if the answer changes the requested result,
+scope, risk, or commitment. Resolve harmless overlap locally. Do not invent
+three routing options to satisfy FPF ADI; its ≥3-hypothesis floor remains
+binding for real architectural decisions and other cases required by policy.
+**Applicability and readiness:** Smith's route is advisory, not a global
+execution freeze. First identify the requested result, observable completion
+condition, project relevance, scope, risk, authorization, and accepted inputs
+already available. Do not require a Smith plan, new formal artifact, or
+approval solely because work is non-trivial or occurs in a project directory.
+Reuse applicable active decisions/specs; a blocked slice does not block an
+independent ready slice unless a concrete dependency or shared invariant makes
+it unsafe. Preserve explicit requests for a full methodology and all applicable
+project-mandated gates. At a handoff or scope change, state the result and
+condition being carried forward; justify any new prerequisite by naming the
+observed blocker and the criterion it enables. Keep unrelated improvements as
+follow-ups. Smith resolves harmless overlap locally and asks the user only when
+alternatives materially change scope, risk, commitment, or outcome.
 
-If the user's situation truly sits between two rows (e.g. a greenfield
-service that ships inside a legacy monolith), smith MUST emit the
-`<<NEED_USER_INPUT>>` sentinel with ≥3 hypotheses on which row to pick
-(FPF ADI discipline per Sprint Z7/PRD-059 — Step 6 of the smith.md
-Procedure). **Never guess silently.** The only exception: if the
-orchestrator session explicitly invokes smith in autonomous mode AND the
-ambiguity blocks a live incident, smith picks the row whose **risk
-profile** is higher (brownfield over greenfield, audit over feature) and
-records the deviation in its Plan output for human review. In every other
-context, the sentinel-emit rule from smith.md HARD RULE 10 is binding.
+
 
 Every dispatch sequence respects the canonical 5 agent profiles documented
 in `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md`: **Profile A** (Creator,
@@ -53,8 +58,8 @@ this file for the canonical names and source plugins.
 | 1 | Fresh project (greenfield) | "new project", "from scratch", "bootstrap", "новый проект", "с нуля" | BMAD (RFC-013 instance) + GitHub Spec Kit | AGENTS.md scaffold + ADR/MADR + C4 L1+L2 | **Master-coordinated sub-cycle (RFC-013, ADR-010 instance #2):** dispatch the agents-bmad master — bmad-orchestrator (B-orchestrator) walks → brief-intake (A, Analyst) → specification (A, PM) → [C4 architect-reviewer Validate-PRD] → adr-architect (A) → architecture (A, Architect) → [C4 architect-reviewer RFC fitness] → goal-planner (A, Scrum-Master → story RFCs) → [C4 guardian Implementation-Readiness → unlock dev] → coder (C-coder, Dev) ⇄ tester (B) + code-reviewer (B) (QA, bounded) → evidence-recorder (retro). A fail-closed bmad-gate blocks any source/test write until readiness PASSes (no-code-before-plan). | PRD + RFC + ≥1 ADR + ≥3-hyp ADI EVID + BMAD adversarial EVID with ≥1 finding + the 3 mandatory C4 EVIDs (Validate-PRD / RFC-fitness / readiness) + C4 L1+L2 diagrams | Spec-driven shines when there is no legacy gravity; BMAD's analyst-PM-architect-dev split maps cleanly onto our Profile A creator chain; AGENTS.md gives cross-CLI portability from day one. **BMAD (Row 1) vs SPARC (Row 3) vs TDD (Row 13) vs Strangler (Row 2) — disambiguator:** pick Row 1 (BMAD) for a **brand-new product/service, idea→ship, full Analyst→QA arc**; Row 3 (SPARC) for a **single feature in an existing active system**; Row 13 (TDD) for **Build-stage test-first on an already-active SPEC**; Row 2 (Strangler) for **brownfield modernisation**. Rule of thumb: *new system from a raw idea → Row 1; one feature in a live system → Row 3; brownfield → Row 2.* Run `/bmad-init` once, then `/bmad`. |
 | 2 | Brownfield modernisation | "legacy", "modernize", "rewrite the monolith", "легаси", "переписать монолит" | Strangler Fig + Domain-Driven Design + Anti-Corruption Layer | Event Storming + Branch-by-Abstraction + ADR-supersede with delta-spec | discover (A) → research-analyst (C) → ddd-domain-expert (C-coder, read-only domain analysis; returns findings to main orchestrator) → adr-architect (A) → goal-planner (A) → coder (C-coder) → tester (B) → architect-reviewer (B) → guardian (B-gate) | discover findings + orchestrator-persisted DDD NOTE + ADR (boundary decisions, supersede chain) + PRD (modernisation plan) + ADI EVID + BMAD EVID | Risk-averse incremental replacement preserves the cashflow of running legacy while bounded contexts surface the seams; ACL keeps the new code semantically clean against legacy noise |
 | 3 | New feature in existing service | "add a feature", "build a new endpoint", "новая фича", "добавить функционал" | SPARC (RFC-016, ADR-010 #3) — Specification → Pseudocode → Architecture → Refinement → Completion | Hexagonal Architecture + JTBD framing + Ground-truth verification (generator≠verifier) | Recommend `/sparc` (hook-gate=No). Main session dispatches by default: specification (A) → [independent Validate-spec] → pseudocode (C-coder; notes only, optional for MICRO) → adr-architect (A, if required) + architecture (A) → [independent RFC fitness + Pseudocode-absorption if P ran; add system-dev for SYSTEM] → after active RFC, coder + refinement (C-coder; use /tdd if test-critical) → [independent tester then code-reviewer] → evidence-recorder (B). A child `sparc-orchestrator` returns a handoff unless explicitly assigned sole dispatch with confirmed nested capability. Only the main session activates after gates and explicit activation consent. | SPEC/PRD + required independent C4 EVIDs + Completion EVID; Standard+ ADI (≥3 hypotheses) and adversarial EVID per ADR-013; ADR + C4 L1+L2 if ≥3 modules | Single feature in an active system. For new products use BMAD (Row 1), modernization Strangler (Row 2), Build-only test-first on an active SPEC TDD (Row 13). |
-| 4 | Bug fix — production, non-trivial | "production bug", "incident postmortem fix", "race condition fix", "баг в проде", "продовый инцидент" | RIPER (RFC-018 instance, ADR-010 #4) — Research → Innovate → Plan → Execute → Review + 5 Whys root-cause | Blameless post-mortem + ADR if architectural cause + Ground-truth verification (generator≠verifier) | **Main-session-orchestrated sub-cycle (RFC-018, ADR-010 instance #4; hook-gate=No → no dispatched master, no hook):** run `/riper`; the MAIN SESSION walks → Research=research-analyst + debugger (C-coder capability, read-only assignment) + error-detective return analysis to the main dispatch owner, who persists the **Research NOTE** → **[C4 Validate-research: artifact-reviewer → SUFFICIENT + a `## Pinned revision` C6 EVID]** → Innovate=research-analyst+adr-architect → Plan=adr-architect/specification (RFC) → **[C4 architect-reviewer + Plan-gate PIN-FRESHNESS re-check: NOTE body-content hash (sections only, excluding mutable frontmatter — never the projection file, which false-stales on unrelated activation/link/score) == pinned hash, else stale→fresh C4]** → Execute=coder (delegates to /tdd Row 13 if test-critical) → **[C4 tester (B) + code-reviewer (B)]** → Review=evidence-recorder. No `coder` dispatch until the Plan RFC is `active`. | Research NOTE (non-freezable) + its `## Pinned revision` C4+C6 EVID (verdict SUFFICIENT) + Plan RFC + the mandatory C4 EVIDs (Validate-research / Plan-fitness+pin-freshness / Execute tester+code-reviewer) + BMAD adversarial EVID with ≥1 finding + tester EVID with regression test (+ ADR if architectural) | Production bugs need disciplined investigation before code touches — 5 Whys forces the root, not the symptom; RIPER's Research phase prevents "patch the symptom and move on", and the instance adds a mandatory independent C4 at EVERY mode gate plus the first end-to-end exercise of ADR-010's conditional-freeze path (the non-freezable Research NOTE gets a dedicated C4+C6 + a Plan-gate pin-freshness re-check). `/methodology-check` Step 10 verifies the bug-fix carries the RIPER Research discipline (a `## Pinned revision` C6 EVID, or — for pre-RFC-018 artifacts — a substantive `## Research` section). **RIPER (Row 4) vs SPARC (Row 3) vs BMAD (Row 1) vs TDD (Row 13) — disambiguator:** Row 4 (RIPER) for **a bug / scoped change / investigation in an existing system where you must understand before you touch** (Research-first, no-code-before-Plan); Row 3 (SPARC) for **a clean new feature** (design is the work, not investigation); Row 1 (BMAD) for **greenfield idea→ship**; Row 13 (TDD) for **Build-stage test-first on an active SPEC** (RIPER's Execute may delegate to it). **hook-gate=No boundary:** do NOT run RIPER fully autonomously (e.g. `/autorun`) — the human Plan→Execute gate is load-bearing; autonomous use is a named accept-by-design gap (NOTE-013 DEFER-016/017). |
-| 5 | Bug fix — trivial / hotfix | "typo", "off-by-one", "broken link", "хотфикс", "опечатка" | Tactical fast-path (no formal methodology) | None — depth=Tactical | coder (C-coder) → code-reviewer (B) | code-reviewer EVID with PASS verdict (no PRD/ADR — tactical is scoped to S12+S13 only per /methodology-check) | Process overhead must scale with risk; for a one-line fix, the full S10-S13 pipeline is more expensive than the fix and erodes team trust in the methodology |
+| 4 | Bug fix — production, non-trivial | "production bug", "race condition fix", "data corruption", "intermittent failure", "баг в проде" | RIPER (RFC-018 instance, ADR-010 #4) — Research → Innovate → Plan → Execute → Review + evidence-based 5 Whys | ADR for architectural cause; incident post-mortem only when policy/user requires it; ground-truth verification | **Dispatch:** Non-trivial production defects remain Row 4. Default to full `/riper`; a bounded route may omit other phases only when project policy explicitly permits it, sufficient evidence is already available, and no user or policy request requires full RIPER. Regardless of route, produce/reuse the Research NOTE, obtain independent C4 verdict **SUFFICIENT**, pin its body hash and verify freshness before Plan or code. A full RIPER run completes every phase and mandatory gate; reuse an applicable RFC/ADR/SPEC but do not skip Plan fitness C4, human approval, or active Plan RFC before Execute. Research uses the smallest relevant source set and stops when the original symptom is reproduced, evidence discriminates the cause, a bounded fix is identified, and relevant verification is available; do not research merely to fill a hypothesis quota. Ordinary in-scope choices continue; return to Plan for changed requirements, authorization, significant risk, or shared contract. Retain applicable Standard+ S10 ADI (≥3 genuine hypotheses), S11/ADR-013, and architecture/security gates. Add agents or prerequisites only when needed to satisfy a criterion; name the observed blocker and criterion, otherwise keep it as follow-up. No separate post-mortem NOTE by default. | Row 4 Research NOTE + independent C4/C6 EVID with verdict SUFFICIENT, pinned body hash, and freshness check before Plan/code. For full RIPER: all five phases and mandatory C4 gates, independent Plan fitness C4, human-approved active Plan RFC before Execute, required Execute/Review verification; add applicable S10/S11/ADR-013 and architecture/security evidence. A permitted bounded route omits only phases policy allows and retains the pinned Research. | This route investigates a non-trivial production defect with no active user-facing degradation. A small or one-line patch is not proof of triviality; classify by impact and risk. Row 5 is only for demonstrably low-consequence tactical fixes. Active degradation routes to Row 12 (`/incident`) first; a later fix may return to Row 4. Do not add a post-mortem NOTE or adjacent documentation by default. Explicit full-method requests retain every RIPER phase and gate. The human Plan→Execute gate is required for full RIPER; do not run it autonomously. |
+| 5 | Bug fix — trivial / hotfix | "typo", "off-by-one", "broken link", "хотфикс", "опечатка" | Tactical fast-path (no formal methodology) | None — depth=Tactical | coder (C-coder) → code-reviewer (B) | code-reviewer EVID with PASS verdict (no PRD/ADR — tactical is scoped to S12+S13 only per /methodology-check) | Use only for demonstrably contained, low-consequence corrections; a keyword or short patch alone does not establish triviality. Material production impact stays in Row 4 regardless of patch size. |
 | 6 | Refactoring | "refactor", "clean up the code", "рефакторинг", "почистить код" | Branch-by-Abstraction + Mikado Method | DDD bounded-context check + Clean Architecture layering | research-analyst (C) → code-analyzer (C-coder capability, read-only assignment) → architect-reviewer (B, pre-refactor) → adr-architect (A) → goal-planner (A) → coder (C-coder) → architect-reviewer (B, post-refactor) → tester (B) → guardian (B-gate) | ADR (target architecture) + PRD (refactor plan) + ADI EVID (≥3 hyp: refactor-now / strangler / leave-alone) + pre/post architect-reviewer EVID + BMAD EVID | Refactoring without an end-state ADR drifts into yak-shaving; Mikado walks dependencies safely; pre/post architect-reviewer prevents "I made it different, not better" |
 | 7 | Architecture decision | "we need to decide", "choose between X and Y", "architectural choice", "выбрать между", "архитектурное решение" | FPF ADI (Abduction → Deduction → Induction) + ADR/MADR | C4 L1+L2 (if ≥3 modules) + OpenSpec delta-spec (if supersedes) | research-analyst (C) → adr-architect (A) → structurizr-c4:structurizr-architect (C-coder, architecture-scoped; if ≥3 modules and author has not supplied suitable native delivery) → architect-reviewer (B) → guardian (B-gate) | ADR (full template, ≥3 modules → mandatory native C4 delivery + report) + ADI EVID with ≥3 hypotheses (including "do nothing") + BMAD EVID with ≥1 finding | ADI is the canonical thinking primitive for irreversible decisions per CLAUDE.md S10; the 3rd hypothesis ("do nothing / scope reduction") is the most often skipped and the most often correct |
 | 8 | Security audit | "security review", "OWASP", "secure this", "проверь безопасность", "аудит безопасности" | OWASP Top 10 2025 + STRIDE threat modelling | ASTRIDE for AI-specific threats + ADR for mitigation decisions | research-analyst (C) → security-expert (B) → injection-analyst (B) → pii-detector (B) → adr-architect (A, for mitigations) → guardian (B-gate) | EVID (security-expert + injection-analyst + pii-detector, all Profile B with PASS/CONCERNS/BLOCKER) + ADR (for any mitigation that changes architecture) + BMAD EVID | OWASP gives the checklist coverage; STRIDE forces threat-model reasoning; AI-specific apps need ASTRIDE (Prompt-injection, Model-theft, etc.) which STRIDE alone misses |
@@ -79,14 +84,18 @@ composes with a row rather than competing with one. You take the task **and** yo
 SPARC, or under RIPER, or under CANVAS.
 
 So the envelope is an agent, not a row: **`task-runner`** (`forgeplan-orchestra`, Profile
-B-orchestrator scoped to the tracker) drives the seven gated stages of the `task-cycle` skill —
-orient, read, claim, work, evidence, report, close — and at the WORK stage it **dispatches smith**
-to pick the methodology row for what the task actually asks for. It is tracker-agnostic by
-construction: it resolves the tracker from `docs/agents/issue-tracker.md`, never from a hardcoded
-product name, so the same envelope wraps Orchestra here and Jira, Linear or GitHub Issues elsewhere.
+B-orchestrator scoped to the tracker) uses the seven `task-cycle` stages — orient, read, claim,
+work, evidence, report, close — only when the user asks it to execute a task. For inspection or
+reporting, it reads and reports without claiming, dispatching, or changing tracker state. Within
+task execution, create/update only the task records and fields needed for that requested work,
+and only where the tracker policy permits; no general project-file, changelog, or unrelated
+tracker edits. At WORK, invoke Smith only when a real methodology-routing choice is needed;
+otherwise use the directly applicable bounded route when project policy permits it. Resolve the
+tracker from `docs/agents/issue-tracker.md`, never from a hardcoded product name, so the envelope
+can wrap Orchestra, Jira, Linear or GitHub Issues.
 
-Read the arrow as: **`task-runner` → smith → the row → the row's dispatch sequence.** Smith is never
-downstream of a row; it is downstream of the envelope. Nothing in the fourteen rows changes.
+Read the arrow as: **`task-runner` → (when routing is needed) smith → the row → its dispatch sequence.**
+Smith is advisory, not a prerequisite for every task. Nothing in the fourteen rows changes.
 
 ## Methodology cards
 
@@ -109,8 +118,8 @@ Each methodology referenced in the table above. Five lines per card: one-sentenc
 ### RIPER-5
 
 - One sentence: Five-mode operating discipline — **Research → Innovate → Plan → Execute → Review** — with strict mode-gating to prevent premature implementation.
-- When it shines: Production bug investigations where the team must resist the urge to patch before understanding.
-- When NOT to use: Trivial typo fixes (the Research mode produces zero signal); greenfield work (no extant code to research).
+- When it shines: Non-trivial production bug investigations in an existing system; the Row 4 Research NOTE must have an independent C4 verdict SUFFICIENT and a fresh pinned body hash before Plan or code, including on an explicitly policy-permitted bounded route.
+- When NOT to use: Demonstrably low-risk tactical corrections (Row 5); greenfield work (no extant code to research). A short patch or keyword alone does not make work trivial. RIPER does not require an additional incident post-mortem NOTE by default; use incident/post-incident process when applicable or requested.
 - Source: https://github.com/johnpeterman72/CursorRIPER
 
 ### Enforced-TDD sub-cycle
@@ -265,8 +274,8 @@ Each methodology referenced in the table above. Five lines per card: one-sentenc
 ### Blameless post-mortem
 
 - One sentence: Incident-review practice that separates **what happened** (a system fact) from **who did it** (a person), so the team learns instead of hides.
-- When it shines: Every production incident, full stop.
-- When NOT to use: Greenfield work; non-incident reviews (use BMAD adversarial review).
+- When it shines: A live incident's post-incident phase (Row 12), or another incident when project policy or the user requests it.
+- When NOT to use: A bounded non-incident production bug fix (Row 4) does not require a separate post-mortem NOTE by default; use the incident process for active user-facing degradation.
 - Source: John Allspaw, https://www.etsy.com/codeascraft/blameless-postmortems/
 
 ### Mikado Method
@@ -365,7 +374,7 @@ description.
 | **refinement** | `agents-sparc` | C-coder | Writes assigned source and tests only. For enforced TDD the dispatcher uses `/tdd` instead. |
 | **structurizr-architect** | `structurizr-c4` | C-coder | Writes only assigned architecture model/report/layout/export files; no product source, infrastructure or ForgePlan mutations; uses portable `structurizr-c4`. |
 | **system-dev** | `agents-pro` | B | Staff-level cross-Epic / long-horizon reviewer; pairs with guardian for system-wide go/no-go. |
-| **task-runner** | `forgeplan-orchestra` | B-orchestrator (tracker) | The task-board envelope, not a row — drives one task through the seven gated stages of `task-cycle` on whatever tracker the project configured, and dispatches smith at the WORK stage to pick the methodology row. Writes only to the tracker: no source files, no forgeplan mutations. |
+| **task-runner** | `forgeplan-orchestra` | B-orchestrator (tracker) | The task-board envelope, not a row — uses `task-cycle`'s seven stages only for requested task execution. Inspection/reporting is read-only; execution permits only scoped tracker create/update under tracker policy. At WORK, invokes Smith only for an actual routing need; otherwise uses a directly applicable bounded route when policy permits. No source files or ForgePlan mutations. |
 | **tester** | `agents-core` | B | Profile B test-coverage reviewer; produces tester EVID with coverage % vs `min_test_coverage` gate. |
 
 `tools:` allowlists constrain an agent more narrowly than inherited tools plus `disallowedTools`: on a host that enforces the allowlist, anything omitted is unreachable. The four disputed specialists have local `Write`/`Edit` capability and therefore carry C-coder labels, but Smith's assignments remain task-scoped: `debugger`, `code-analyzer`, and `platform-engineer` are read-only investigators in these routes; `ddd-domain-expert` returns domain findings rather than persisting a ForgePlan NOTE. The orchestrator owns persistence and lifecycle. The labels describe reachable tool powers, not permission to exceed the dispatched task. See marketplace#236. In non-Claude runtimes, Claude frontmatter constraints may not apply unless the body restates them; see `docs/CROSS-CLI.md` and marketplace#218. Bash remains exposed where present and does not itself authorize indirect mutation.

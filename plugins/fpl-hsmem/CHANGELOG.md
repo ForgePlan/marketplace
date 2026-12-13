@@ -6,6 +6,11 @@ All notable changes to `fpl-hsmem` are documented here. Format:
 
 ## [Unreleased]
 
+## [3.9.0] — 2026-12-13
+
+### Fixed
+- Align status and Smith onboarding with project opt-in and the configured Hindsight endpoint. Plugin installation alone no longer implies an active connection; an empty bank with automatic retention disabled is treated as expected, and local Docker guidance is conditional on a deliberately selected local deployment.
+
 ## [3.8.0] — 2026-12-08
 
 ### Security
