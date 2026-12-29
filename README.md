@@ -103,7 +103,7 @@ More detail: [Onboarding](docs/ONBOARDING.md) · [OMP and cross-CLI setup](docs/
 | Your role | Install these | Why |
 |-----------|--------------|-----|
 | **I want a master orchestrator** | **fpl-skills + agents-pro** | Start here → `/smith` routes 14 routing rows to 33 methodologies |
-| **Forgeplan user (recommended)** | **fpl-skills** | One install, 46 skills, full route → ship loop |
+| **Forgeplan user (recommended)** | **fpl-skills** | One install, 47 skills, full route → ship loop |
 | Any developer (no forgeplan) | dev-toolkit + agents-core | Universal tools, no CLI dependency |
 | Frontend | fpl-skills + laws-of-ux + agents-domain | UX + framework agents |
 | Architect | fpl-skills + structurizr-c4 + fpf + agents-pro + agents-sparc | Thinking + SPARC + native C4 |
@@ -128,7 +128,7 @@ Claude Code gets the full plugin (`targets: ["claude-code"]`), including the rea
 ### [fpl-skills](plugins/fpl-skills/)
 
 > [!TIP]
-> **Flagship — recommended for forgeplan users.** Bundles 46 engineering skills built on top of forgeplan's artifact lifecycle. Replaces `dev-toolkit` (now soft-deprecated).
+> **Flagship — recommended for forgeplan users.** Bundles 47 engineering skills built on top of forgeplan's artifact lifecycle. Replaces `dev-toolkit` (now soft-deprecated).
 
 Full **route → shape → build → audit → activate** loop in one install. Includes `/fpl-init` for one-command project bootstrap.
 
@@ -148,7 +148,7 @@ Full **route → shape → build → audit → activate** loop in one install. I
 /plugin install fpl-skills@ForgePlan-marketplace
 ```
 
-Skill Guard's [usage guide](plugins/fpl-skills/skills/skill-guard/README.md) · [Russian guide](plugins/fpl-skills/skills/skill-guard/README-RU.md).
+Skill Guard's [usage guide](plugins/fpl-skills/skills/skill-guard/README.md) · [Russian guide](plugins/fpl-skills/skills/skill-guard/README-RU.md). Agent Doctor's [read-only skill/routing diagnostics guide](plugins/fpl-skills/skills/agent-doctor/README.md) · [Russian guide](plugins/fpl-skills/skills/agent-doctor/README-RU.md).
 
 ---
 

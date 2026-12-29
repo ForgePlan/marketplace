@@ -11,6 +11,12 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 >
 > **Backfill (marketplace#250)**: entries v1.133.0 through v1.139.0 were written after the fact, each from the commit that carried its catalog bump. Where a change merged between two bumps and shipped without a version of its own, it is recorded under the release that first delivered it — the plugin cache is keyed on version, so an unbumped change reaches no user until the next bump.
 
+## [1.199.0] - 2026-12-29
+
+### Added
+- `fpl-skills 2.10.0` documents Agent Doctor for explicit read-only diagnostics and manual, blind routing evaluation. Optional OMP and agnix checks require trusted executables and consent; no automatic changes are made.
+- The fpl-skills catalog count is now 47.
+
 ## [1.198.1] - 2026-12-29
 
 ### Changed

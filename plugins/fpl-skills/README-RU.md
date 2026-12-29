@@ -2,7 +2,7 @@
 
 # fpl-skills
 
-> Флагманский workflow-плагин экосистемы [ForgePlan](https://github.com/ForgePlan/forgeplan). Одна установка — 46 инженерных скиллов, построенных поверх forgeplan-артефактов.
+> Флагманский workflow-плагин экосистемы [ForgePlan](https://github.com/ForgePlan/forgeplan). Одна установка — 47 инженерных скиллов, построенных поверх forgeplan-артефактов.
 
 Поставь `fpl-skills` + CLI `forgeplan` — и у тебя весь цикл **route → shape → build → audit → activate** в одном плагине. Заменяет старый `dev-toolkit` (мягко-deprecated).
 
@@ -19,7 +19,7 @@
 
 Полный walkthrough пустого репо → готового проекта см. [`GETTING-STARTED.md`](./GETTING-STARTED.md).
 
-Руководства и ограничения Skill Guard: [на английском](skills/skill-guard/README.md) / [на русском](skills/skill-guard/README-RU.md).
+Руководства и ограничения Skill Guard: [на английском](skills/skill-guard/README.md) / [на русском](skills/skill-guard/README-RU.md). Руководства Agent Doctor по read-only диагностике скиллов и маршрутизации: [английское](skills/agent-doctor/README.md) / [русское](skills/agent-doctor/README-RU.md).
 
 ## Примеры использования
 
