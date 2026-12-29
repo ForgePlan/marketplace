@@ -434,8 +434,18 @@ def main(argv=None):
         public = {key: value for key, value in result.items() if key not in ("file_hashes", "links", "_finding_keys", "_link_keys")}
         print(json.dumps(public, ensure_ascii=False, sort_keys=True))
     else:
+        ioc_count = sum(item["code"].startswith("ioc:") for item in result["findings"])
+        review_count = sum(item["code"].startswith("review:") for item in result["findings"])
+        error_count = sum(item["code"].startswith("error:") for item in result["findings"])
         print(f"Database: {safe_text(data['version'])}")
-        print(f"Areas: {len(result['areas'])}; skills: {result['skills']}; files: {result['files']}; lock entries: {result['lock_entries']}; sources: {len(result['sources'])}; findings: {len(result['findings'])}")
+        print(f"Areas: {len(result['areas'])}  Skills: {result['skills']}  Files: {result['files']}")
+        print(f"Locks: {result['lock_entries']}  Sources: {len(result['sources'])}")
+        print("Category     Count")
+        print("-----------  -----")
+        print(f"IOC matches  {ioc_count}")
+        print(f"Review       {review_count}")
+        print(f"Warnings     {len(result['warnings'])}")
+        print(f"Errors       {error_count}")
         for source in result["sources"][:3]:
             print("SOURCE " + safe_text(source))
         if len(result["sources"]) > 3:
@@ -452,12 +462,10 @@ def main(argv=None):
                 print(f"... {total - shown_findings.get(kind, 0)} more {kind} findings; see --json")
         if result["reference_files"]:
             print(f"Bundled reference files: {len(result['reference_files'])}")
-        if result["warnings"]:
-            print(f"Warnings: {len(result['warnings'])}")
-            for warning in result["warnings"][:3]:
-                print(f"WARNING {safe_text(warning['code'])}  {safe_text(warning['path'])}")
-            if len(result["warnings"]) > 3:
-                print("... remaining warnings are available in --json")
+        for warning in result["warnings"][:3]:
+            print(f"WARNING {safe_text(warning['code'])}  {safe_text(warning['path'])}")
+        if len(result["warnings"]) > 3:
+            print("... remaining warnings are available in --json")
         if result["drift"] is not None:
             print("Drift: " + json.dumps(result["drift"], ensure_ascii=False))
         if result["snapshot"] is not None:
