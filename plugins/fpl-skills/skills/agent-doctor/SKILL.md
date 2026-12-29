@@ -43,6 +43,19 @@ Exit status:
 
 Report the exact command, requested project scope, optional tools used, exit status, findings, and incomplete portions. A zero exit status means only that this diagnostic reported no issues in the scope it checked; it is not a safety certification.
 
+## Per-skill JSON classification
+
+When reporting JSON inventory results, classify each skill independently using its content comparison with the other discovered copies:
+
+- `single` — only one copy of the skill was discovered.
+- `identical-mirror` — multiple copies were discovered and their contents are identical. A mirror is not necessarily redundant; copies may serve different consumers, roots, or workflows.
+- `older-cache-version` — copies differ in content, and every discovered copy belongs to the recognized OMP alias cache form `market___package___X.Y.Z`; all copies must identify the same marketplace and package, and each version must be a distinct stable three-part numeric version (`X.Y.Z`). Mixed local/cache copies, unknown or different marketplace/package identities, prerelease versions, or versions outside that form do not qualify; classify differing content as `content-conflict`. The highest cache version does not prove which copy is active.
+- `content-conflict` — copies differ in content and do not meet the strict conditions for `older-cache-version`, or cannot be safely classified as a strictly older comparable version.
+
+Base classification on all discovered copies for that skill. Do not collapse the inventory to a single overall verdict: report the classification per skill, preserve the individual copy details needed to explain it, and keep every classification subject to human review. An `older-cache-version` is not automatically stale, safe to delete, or safe to replace; it still requires review.
+
+Before any user-requested source consolidation, manually review the relevant content and provenance, establish the authoritative source from trusted project configuration, identify affected consumers, and back up each source before changing it; identical mirrors are not necessarily redundant, and classifications alone never authorize changing a copy.
+
 ## Semantic routing checks
 
 Static diagnostics cannot establish that an agent will choose the right skill for a natural-language request. Do not claim semantic coverage from file presence, metadata, keyword overlap, or a routing table alone. Assess semantic grouping manually against the skill's actual purpose and boundaries. Record ambiguous overlaps and missing intent areas as human-review findings; do not generate or edit prompts, route definitions, or skill content.

@@ -22,6 +22,21 @@ python3 -ISB <absolute skill dir>/scripts/doctor.py --project /absolute/path/to/
 
 Exit status: `0` no reported issues; `1` findings requiring human review; `2` incomplete diagnostic or operational failure. A clean result is not a safety certification. Record the exact command and scope, optional tools used, status, findings, and incomplete portions.
 
+## Per-skill JSON classification
+
+When reporting a JSON inventory, classify each skill independently across its discovered copies:
+
+- `single` — exactly one copy was found.
+- `identical-mirror` — multiple copies have identical content; they may still serve different consumers, roots, or workflows.
+- `older-cache-version` — copies differ in content, and every discovered copy belongs to the recognized OMP alias cache form `market___package___X.Y.Z`; all copies must identify the same marketplace and package, and each version must be a distinct stable three-part numeric version (`X.Y.Z`). Mixed local/cache copies, unknown or different marketplace/package identities, prerelease versions, or versions outside that form do not qualify; classify differing content as `content-conflict`. The highest cache version does not prove which copy is active.
+- `content-conflict` — contents differ and the strict older-version conditions are not met, including unknown or differing provider/package identity.
+
+Preserve per-copy details, report the classification per skill, and leave all results subject to manual review. In particular, `older-cache-version` does not mean stale or safe to delete or replace; it still needs review. Identical mirrors are not necessarily redundant.
+
+### Manual review and source consolidation
+
+Inspect relevant copies and provenance manually before changing sources. For consolidation requested by the user, establish the authoritative source from trusted project configuration and provenance, identify affected consumers, and back up each source before changing it. Consolidate conservatively. Never delete, overwrite, or move a copy solely because of the JSON classification. If authority, impact, or backup is unclear, leave sources unchanged and report the blocker.
+
 ## Semantic routing evaluation
 
 Do not treat keywords, metadata, or file presence as proof of semantic routing. Group skills manually by their actual purpose and boundaries, and flag overlapping or uncovered intents for human review.

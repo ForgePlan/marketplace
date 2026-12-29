@@ -62,6 +62,64 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(len(report["skills"][0]["copies"]), 2)
         self.assertEqual(report["issues"], [])
 
+    def test_omp_versioned_aliases_classify_older_cache_and_keep_review_exit(self) -> None:
+        for version, text in (("1.2.0", "older"), ("1.10.0", "newer")):
+            make_skill(self.home, ".omp/plugins/cache/plugins/forgeplan-marketplace___pkg___%s/skills" % version, "versioned", text)
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        item = next(entry for entry in inventory if entry["name"] == "versioned")
+        self.assertEqual(item["classification"], "older-cache-version")
+        self.assertEqual(item["newest_cache_version"], "1.10.0")
+        self.assertEqual(len(item["copies"]), 2)
+        self.assertEqual(item["status"], "on-disk-conflict")
+        self.assertTrue(any(issue["code"] == "on-disk-skill-conflict" for issue in issues))
+
+    def test_prerelease_versions_remain_content_conflicts(self) -> None:
+        for version, text in (("1.0.0-rc.1", "pre"), ("1.0.0", "stable")):
+            make_skill(self.home, ".omp/plugins/cache/plugins/forgeplan-marketplace___pkg___%s/skills" % version, "pre", text)
+        inventory, _ = DOCTOR._inventory(self.project, self.home)
+        item = next(entry for entry in inventory if entry["name"] == "pre")
+        self.assertEqual(item["classification"], "content-conflict")
+
+    def test_different_cache_packages_remain_content_conflicts(self) -> None:
+        for package, version, text in (("pkg-a", "1.0.0", "one"), ("pkg-b", "2.0.0", "two")):
+            make_skill(self.home, ".omp/plugins/cache/plugins/forgeplan-marketplace___%s___%s/skills" % (package, version), "cross-provider", text)
+        inventory, _ = DOCTOR._inventory(self.project, self.home)
+        item = next(entry for entry in inventory if entry["name"] == "cross-provider")
+        self.assertEqual(item["classification"], "content-conflict")
+
+    def test_codex_inventory_is_included(self) -> None:
+        make_skill(self.home, ".codex/skills", "codex-only", "only")
+        inventory, _ = DOCTOR._inventory(self.project, self.home)
+        self.assertIn("codex-only", {item["name"] for item in inventory})
+
+    def test_codex_parent_symlink_does_not_duplicate_external_inventory(self) -> None:
+        make_skill(self.home, ".agents/skills", "shared", "only")
+        try:
+            (self.home / ".codex").symlink_to(self.home / ".agents", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlink creation is unavailable")
+        inventory, _ = DOCTOR._inventory(self.project, self.home)
+        item = next(entry for entry in inventory if entry["name"] == "shared")
+        self.assertEqual(item["classification"], "single")
+        self.assertEqual(len(item["copies"]), 1)
+
+    def test_local_copy_and_versioned_copies_are_content_conflict(self) -> None:
+        make_skill(self.project, ".agents/skills", "mixed", "local")
+        make_skill(self.home, ".omp/plugins/cache/plugins/forgeplan-marketplace___pkg___1.0.0/skills", "mixed", "old")
+        make_skill(self.home, ".omp/plugins/cache/plugins/forgeplan-marketplace___pkg___2.0.0/skills", "mixed", "new")
+        inventory, _ = DOCTOR._inventory(self.project, self.home)
+        item = next(entry for entry in inventory if entry["name"] == "mixed")
+        self.assertEqual(item["classification"], "content-conflict")
+
+    def test_older_version_count_is_printed_separately(self) -> None:
+        for version, text in (("1.0.0", "old"), ("1.1.0", "new")):
+            make_skill(self.home, ".omp/plugins/cache/plugins/forgeplan-marketplace___pkg___%s/skills" % version, "cached", text)
+        env = dict(os.environ, HOME=str(self.home))
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", str(SCRIPT), "--project", str(self.project)],
+                                env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        self.assertIn("older cache versions: 1", result.stdout)
+        self.assertEqual(result.stdout.count("Single:"), 1)
+
     def test_conflicting_mirrors_and_broken_content_symlink_are_review(self) -> None:
         first = make_skill(self.project, ".agents/skills", "conflict", "one")
         make_skill(self.project, ".claude/skills", "conflict", "two")

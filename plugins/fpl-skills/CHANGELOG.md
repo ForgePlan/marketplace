@@ -2,11 +2,15 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.11.0] — 2026-12-29
+
+### Changed
+- Agent Doctor reports per-skill copy classifications as `single`, `identical-mirror`, `older-cache-version`, or `content-conflict`; preserves the legacy JSON `status` values `single`, `mirrored`, and `on-disk-conflict`; and keeps cache-version/differing-content findings subject to manual review.
+
 ## [2.10.0] — 2026-12-29
 
 ### Added
 - [Agent Doctor](skills/agent-doctor/README.md) documents explicit, read-only diagnostics of skill structure and routing, with consent and trust boundaries for broader scans and optional OMP/agnix tools. Its manual blind routing protocol reports measurable results separately from actual runs; it performs no automatic changes.
-
 ## [2.9.1] — 2026-12-29
 
 ### Changed
