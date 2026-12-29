@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 CODEX_CONTEXT_LIMIT = 32 * 1024
 COMMAND_TIMEOUT = 30
+_VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,20 @@ class SkillCopy:
 
 def _resolve(path: Path) -> Path:
     return path.expanduser().resolve(strict=False)
+
+
+def _stable_version(value: str) -> Optional[tuple[int, int, int]]:
+    match = _VERSION_RE.fullmatch(value)
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def _copy_identity(member: SkillCopy) -> tuple[str, str, Optional[tuple[int, int, int]]]:
+    parts = member.path.parts
+    if member.source == "omp-cache" and len(parts) >= 7 and parts[-7:-3] == (".omp", "plugins", "cache", "plugins") and parts[-2] == "skills":
+        fields = parts[-3].split("___")
+        if len(fields) == 3 and all(fields):
+            return fields[0], fields[1], _stable_version(fields[2])
+    return "", "", None
 
 
 def _skill_name(directory: Path) -> str:
@@ -148,16 +164,19 @@ def _inventory(project: Path, home: Path) -> tuple[list[dict[str, Any]], list[di
         (".claude/skills", "user:.claude/skills"),
         (".omp/skills", "user:.omp/skills"),
         (".omp/agent/skills", "user:.omp/agent/skills"),
+        (".codex/skills", "user:.codex/skills"),
     ):
         owner = project if source.startswith("project:") else home
         root = owner / base_name
+        if root.parent.is_symlink():
+            if not root.parent.exists():
+                issues.append({"severity": "review", "code": "broken-symlink", "path": str(root.parent), "message": "Skill root parent symlink target is missing."})
+            continue
         root_key = os.path.abspath(str(root))
         if root_key in seen_skill_roots:
             continue
         seen_skill_roots.add(root_key)
         copies.extend(_direct_skills(root, source, issues))
-    # OMP caches plugin payloads in the user's data directory. Search only the
-    # known cache roots, then retain direct plugin skills under each skills dir.
     aliases = home / ".omp/plugins/cache/plugins"
     if aliases.is_symlink():
         if not aliases.exists():
@@ -223,13 +242,22 @@ def _inventory(project: Path, home: Path) -> tuple[list[dict[str, Any]], list[di
         variants: dict[str, list[SkillCopy]] = {}
         for member in members:
             variants.setdefault(member.digest, []).append(member)
-        results.append({
-            "name": name,
-            "status": "on-disk-conflict" if len(variants) > 1 else ("mirrored" if len(members) > 1 else "single"),
-            "scope": "on-disk inventory; this does not establish runtime visibility",
-            "copies": [{"source": member.source, "path": str(member.path), "sha256": member.digest} for member in members],
-        })
-        if len(variants) > 1:
+        classification = "single" if len(members) == 1 else "identical-mirror" if len(variants) == 1 else "content-conflict"
+        identities = [_copy_identity(member) for member in members] if len(variants) > 1 else []
+        if len(variants) > 1 and all(identity[2] is not None for identity in identities):
+            providers = {(identity[0], identity[1]) for identity in identities}
+            versions = {identity[2] for identity in identities}
+            if len(providers) == 1 and len(versions) == len(members):
+                newest = max(identity[2] for identity in identities)
+                classification = "older-cache-version"
+        status = "on-disk-conflict" if classification in ("content-conflict", "older-cache-version") else ("mirrored" if classification == "identical-mirror" else "single")
+        newest_version = None
+        if classification == "older-cache-version":
+            newest_version = ".".join(str(part) for part in max(identity[2] for identity in identities))
+        results.append({"name": name, "classification": classification, "newest_cache_version": newest_version, "status": status,
+                        "scope": "on-disk inventory; this does not establish runtime visibility",
+                        "copies": [{"source": member.source, "path": str(member.path), "sha256": member.digest} for member in members]})
+        if status == "on-disk-conflict":
             issues.append({"severity": "review", "code": "on-disk-skill-conflict", "path": name, "message": "On-disk copies with this skill name have different contents; runtime visibility is not inferred."})
     return results, issues
 
@@ -303,15 +331,12 @@ def _omp_diagnostics(omp: Path, project: Path, issues: list[dict[str, str]]) -> 
         except (ValueError, TypeError, json.JSONDecodeError):
             issues.append({"severity": "incomplete", "code": "omp-skill-list-invalid", "path": str(omp), "message": "OMP skill list returned unrecognized JSON; raw output was not retained."})
 
-    # Redirect render output to a temporary file: subprocess capture/pipe output
-    # may truncate large prompt renders. Only byte counts are retained.
     counts: dict[str, Any] = {}
     for label, args in (("without_skills", ["--no-skills"]), ("with_skills", [])):
         try:
             with tempfile.TemporaryFile(mode="w+b") as output:
-                proc = subprocess.run([str(omp), "render-system"] + args, cwd=str(project),
-                                      stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.PIPE,
-                                      timeout=COMMAND_TIMEOUT, check=False)
+                proc = subprocess.run([str(omp), "render-system"] + args, cwd=str(project), stdin=subprocess.DEVNULL,
+                                      stdout=output, stderr=subprocess.PIPE, timeout=COMMAND_TIMEOUT, check=False)
                 output.seek(0, os.SEEK_END)
                 byte_count = output.tell()
                 if proc.returncode:
@@ -322,7 +347,7 @@ def _omp_diagnostics(omp: Path, project: Path, issues: list[dict[str, str]]) -> 
         except subprocess.TimeoutExpired:
             issues.append({"severity": "incomplete", "code": "omp-render-timeout", "path": str(omp), "message": "OMP render-system %s timed out." % label})
             counts[label] = {"status": "failed", "exit_code": 124}
-        except OSError as exc:
+        except OSError:
             issues.append({"severity": "incomplete", "code": "omp-render-failed", "path": str(omp), "message": "Could not run OMP render-system."})
             counts[label] = {"status": "failed", "exit_code": 127}
     result["render_system"] = counts
@@ -338,14 +363,10 @@ def _guard_summary(payload: Any) -> dict[str, int]:
     errors = payload.get("errors", [])
     if not all(isinstance(value, list) for value in (findings, warnings, errors)):
         raise ValueError("skill-guard report has invalid aggregate fields")
-    return {
-        "iocs": sum(1 for item in findings if isinstance(item, dict) and str(item.get("code", "")).startswith("ioc:")),
-        "review": sum(1 for item in findings if isinstance(item, dict) and str(item.get("code", "")).startswith("review:")),
-        "warnings": len(warnings),
-        "errors": len(errors),
-        "files": int(payload.get("files", 0)),
-        "skills": int(payload.get("skills", 0)),
-    }
+    return {"iocs": sum(1 for item in findings if isinstance(item, dict) and str(item.get("code", "")).startswith("ioc:")),
+            "review": sum(1 for item in findings if isinstance(item, dict) and str(item.get("code", "")).startswith("review:")),
+            "warnings": len(warnings), "errors": len(errors), "files": int(payload.get("files", 0)),
+            "skills": int(payload.get("skills", 0))}
 
 
 def _optional_lint(tool: Path, project: Path, issues: list[dict[str, str]]) -> dict[str, Any]:
@@ -377,11 +398,9 @@ def _examples(inventory: Iterable[dict[str, Any]], issues: list[dict[str, str]])
         if item["status"] == "on-disk-conflict" and "on-disk-skill-conflict" not in categories:
             categories.add("on-disk-skill-conflict")
             examples.append("Compare the listed on-disk copies of skill '%s' and choose an authoritative version." % item["name"])
-    templates = {
-        "broken-symlink": "Repair or remove the broken symlink at %s.",
-        "external-symlink": "Replace the external instruction-file symlink at %s with project-local content or an approved reference.",
-        "agents-md-size": "Review %s and move reusable detail into referenced files.",
-    }
+    templates = {"broken-symlink": "Repair or remove the broken symlink at %s.",
+                 "external-symlink": "Replace the external instruction-file symlink at %s with project-local content or an approved reference.",
+                 "agents-md-size": "Review %s and move reusable detail into referenced files."}
     for issue in issues:
         template = templates.get(issue["code"])
         if template is not None and issue["code"] not in categories:
@@ -396,6 +415,7 @@ def _safe_text(value: Any, limit: int = 240) -> str:
     text = str(value)
     escaped = "".join("\\x%02x" % ord(char) if ord(char) < 32 or ord(char) == 127 else char for char in text)
     return escaped if len(escaped) <= limit else escaped[:limit - 3] + "..."
+
 
 def _optional_text(optional: dict[str, Any]) -> list[str]:
     lines: list[str] = []
@@ -417,17 +437,11 @@ def _optional_text(optional: dict[str, Any]) -> list[str]:
     agnix = optional.get("agnix")
     if isinstance(agnix, dict):
         summary = agnix.get("summary", {})
-        lines.append("agnix: %s (errors %s, warnings %s, info %s)" % (
-            agnix.get("status", "unknown"), summary.get("errors", "?"),
-            summary.get("warnings", "?"), summary.get("info", "?")))
+        lines.append("agnix: %s (errors %s, warnings %s, info %s)" % (agnix.get("status", "unknown"), summary.get("errors", "?"), summary.get("warnings", "?"), summary.get("info", "?")))
     guard = optional.get("guard")
     if isinstance(guard, dict):
         summary = guard.get("summary", {})
-        lines.append("skill-guard: %s (IOC %s, review %s, warnings %s, errors %s; %s skills, %s files)" % (
-            guard.get("status", "unknown"), summary.get("iocs", "?"),
-            summary.get("review", "?"), summary.get("warnings", "?"),
-            summary.get("errors", "?"), summary.get("skills", "?"),
-            summary.get("files", "?")))
+        lines.append("skill-guard: %s (IOC %s, review %s, warnings %s, errors %s; %s skills, %s files)" % (guard.get("status", "unknown"), summary.get("iocs", "?"), summary.get("review", "?"), summary.get("warnings", "?"), summary.get("errors", "?"), summary.get("skills", "?"), summary.get("files", "?")))
     return lines
 
 
@@ -450,7 +464,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         else:
             print(_safe_text(message), file=sys.stderr)
         return 2
-
     home = _resolve(Path.home())
     inventory, issues = _inventory(project, home)
     instruction_sizes, size_issues = _instruction_sizes(project)
@@ -487,19 +500,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 except (json.JSONDecodeError, ValueError, TypeError):
                     issues.append({"severity": "incomplete", "code": "guard-invalid", "path": str(guard), "message": "skill-guard returned invalid or incomplete JSON; raw output was not retained."})
                     optional["guard"] = {"status": "failed", "exit_code": 1}
-
     incomplete = any(issue["severity"] == "incomplete" for issue in issues)
     status = "incomplete" if incomplete else "review" if issues else "clean"
-    report = {"status": status, "project": str(project), "skills": inventory, "instruction_files": instruction_sizes,
-              "optional": optional, "issues": issues, "examples": _examples(inventory, issues)}
+    report = {"status": status, "project": str(project), "skills": inventory, "instruction_files": instruction_sizes, "optional": optional, "issues": issues, "examples": _examples(inventory, issues)}
     if args.json:
         print(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
     else:
         print("Agent Doctor: %s" % status.upper())
         print("Project: %s" % _safe_text(project))
         print("Skills: %d" % len(inventory))
-        status_counts = {status: sum(1 for item in inventory if item["status"] == status) for status in ("single", "mirrored", "on-disk-conflict")}
-        print("  Single: %d; mirrored: %d; on-disk conflicts: %d" % (status_counts["single"], status_counts["mirrored"], status_counts["on-disk-conflict"]))
+        counts = {classification: sum(1 for item in inventory if item["classification"] == classification) for classification in ("single", "identical-mirror", "older-cache-version", "content-conflict")}
+        print("  Single: %d; identical mirrors: %d; older cache versions: %d; content conflicts: %d" % (counts["single"], counts["identical-mirror"], counts["older-cache-version"], counts["content-conflict"]))
 
         print("Instruction files: %d" % len(instruction_sizes))
         for item in instruction_sizes:
