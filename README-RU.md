@@ -100,7 +100,7 @@ omp plugin doctor
 | Ваша роль | Установить | Зачем |
 |-----------|-----------|-------|
 | **Я хочу мастер-оркестратор** | **fpl-skills + agents-pro** | Начни с `/smith` — маршрутизирует 14 контекстов на 33 методологий |
-| **Пользователь Forgeplan (рекомендуется)** | **fpl-skills** | Одна установка, 44 скилла, полный цикл route → ship |
+| **Пользователь Forgeplan (рекомендуется)** | **fpl-skills** | Одна установка, 46 скиллов, полный цикл route → ship |
 | Любой разработчик (без forgeplan) | dev-toolkit + agents-core | Универсальные инструменты, без CLI зависимости |
 | Фронтенд | fpl-skills + laws-of-ux + agents-domain | UX + агенты фреймворков |
 | Архитектор | fpl-skills + structurizr-c4 + fpf + agents-pro + agents-sparc | Мышление + SPARC + нативный C4 |
@@ -125,7 +125,7 @@ Claude Code получает полный плагин (`targets: ["claude-code"
 ### [fpl-skills](plugins/fpl-skills/)
 
 > [!TIP]
-> **Флагман — рекомендуется пользователям forgeplan.** Бандл из 38 инженерных скиллов поверх forgeplan lifecycle. Заменяет `dev-toolkit` (мягко-deprecated).
+> **Флагман — рекомендуется пользователям forgeplan.** Бандл из 46 инженерных скиллов поверх forgeplan lifecycle. Заменяет `dev-toolkit` (мягко-deprecated).
 
 Полный цикл **route → shape → build → audit → activate** в одной установке. `/fpl-init` разворачивает проект одной командой.
 
@@ -144,6 +144,8 @@ Claude Code получает полный плагин (`targets: ["claude-code"
 ```bash
 /plugin install fpl-skills@ForgePlan-marketplace
 ```
+
+Руководства Skill Guard: [English](plugins/fpl-skills/skills/skill-guard/README.md) / [русский](plugins/fpl-skills/skills/skill-guard/README-RU.md).
 
 ---
 
