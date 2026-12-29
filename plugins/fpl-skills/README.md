@@ -2,7 +2,7 @@
 
 # fpl-skills
 
-> Flagship workflow plugin for the [ForgePlan](https://github.com/ForgePlan/forgeplan) ecosystem. One install bundles 38 engineering skills built on top of forgeplan's artifact lifecycle.
+> Flagship workflow plugin for the [ForgePlan](https://github.com/ForgePlan/forgeplan) ecosystem. One install bundles 46 engineering skills built on top of forgeplan's artifact lifecycle.
 
 Install `fpl-skills` + the `forgeplan` CLI and you have everything you need for the full **route → shape → build → audit → activate** loop. Replaces the older `dev-toolkit` plugin (which is now soft-deprecated).
 
@@ -18,6 +18,8 @@ Install `fpl-skills` + the `forgeplan` CLI and you have everything you need for 
 ```
 
 For a fresh repo from zero see [`GETTING-STARTED.md`](./GETTING-STARTED.md).
+
+For Skill Guard usage and safety limits, see [Skill Guard (EN)](skills/skill-guard/README.md) / [Skill Guard (RU)](skills/skill-guard/README-RU.md).
 
 For comprehensive context on how fpl-skills fits into the full workflow cycle (idea → planning → build → audit → activation), see the [Process Reference (EN)](../../docs/process-from-idea-to-delivery-EN.md) / [(RU)](../../docs/process-from-idea-to-delivery-RU.md).
 

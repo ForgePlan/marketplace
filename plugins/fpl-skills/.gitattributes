@@ -1,0 +1,4 @@
+# Skill Guard recognizes these reference files by their exact SHA-256.
+skills/skill-guard/ioc.json text eol=lf
+skills/skill-guard/scripts/rules.py text eol=lf
+tests/skill-guard/test_rules.py text eol=lf

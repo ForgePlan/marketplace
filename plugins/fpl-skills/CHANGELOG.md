@@ -2,6 +2,11 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.9.0] — 2026-12-29
+
+### Added
+- [Skill Guard](skills/skill-guard/README.md) checks installed skills or a candidate directory without running its scripts. It separates matches against JFrog's LeaderboardCoup indicators from patterns that need review and reports changes since a saved snapshot.
+
 ## [2.7.0] — 2026-12-12
 
 ### Fixed

@@ -40,7 +40,7 @@ Source of truth: [`.claude-plugin/marketplace.json`](../.claude-plugin/marketpla
 ### Workflow plugins (14) + memory (1)
 | Plugin | Path | One-line |
 |---|---|---|
-| **fpl-skills** | `plugins/fpl-skills/` | flagship — 44 engineering skills + dev-advisor agent + hooks; hosts **smith** routing brain (`skills/smith/`) |
+| **fpl-skills** | `plugins/fpl-skills/` | flagship — 46 engineering skills + dev-advisor agent + hooks; hosts **smith** routing brain (`skills/smith/`) |
 | **structurizr-c4** | `plugins/structurizr-c4/` | primary native C4: portable skill; Claude `/structurizr-c4:c4-build`, `/structurizr-c4:c4-review` and real `structurizr-c4:structurizr-architect` agent |
 | **fpl-hsmem** | `plugins/fpl-hsmem/` | Hindsight >=0.10.2,<0.11 memory client: project opt-in, explicit banks, 28 MCP tools, default-off hooks |
 | **forgeplan-workflow** | `plugins/forgeplan-workflow/` | `/forge-cycle`, `/forge-audit` — the reactive 4-layer enforcer |
@@ -89,7 +89,7 @@ CANVAS agents (`plugins/agents-canvas/agents/`): `canvas-coordinator` (master) �
 
 ## 5. Skills, hooks, scripts, CI
 
-- **fpl-skills skills (44)** — `plugins/fpl-skills/skills/<name>/SKILL.md` (agentic-RAG: `sections/*/_index.md` per skill). Notable: `smith/` (the 14-row routing brain + `routing-map.md`), `forge-cycle`, `autorun`, `audit`, `research`, `sprint`, `methodology-check`, `forge-heal`, `riper`, `conformance-vectors`.
+- **fpl-skills skills (46)** — `plugins/fpl-skills/skills/<name>/SKILL.md` (agentic-RAG: `sections/*/_index.md` per skill). Notable: `smith/` (the 14-row routing brain + `routing-map.md`), `forge-cycle`, `autorun`, `audit`, `research`, `sprint`, `methodology-check`, `forge-heal`, `riper`, `conformance-vectors`, `skill-guard/`.
 - **Authoring contract** — `plugins/fpl-skills/AGENT-AUTHORING-GUIDE.md` (agent frontmatter, Profile A/B/C/D, LR-8 denylist canon, Step 11 affected_files, ground-truth Step 4.5).
 - **Validation** — [`scripts/validate-all-plugins.sh`](../scripts/validate-all-plugins.sh) (run before every PR; `<plugin>` arg for one).
 - **CI gates** (`scripts/ci/`, run by the script + GH Actions; the list is derived from `validate-all-plugins.sh` — 13 gates): `catalog-check.js` (doc counts vs disk) · `cross-ref-check.js` · `check-unicode-safety.js` · `validate-no-personal-paths.js` · `validate-workflow-security.js` · `validate-install-manifests.js` · `omp-catalog-check.js` · `interop-skills-check.js` · `frontmatter-check.js` · `phase-canon-check.js` · `verdict-axis-check.js` · `official-plugin-validate.sh` · `gate-parity-check.js`. Plus every `plugins/*/tests/test-*.sh` suite.
@@ -108,6 +108,7 @@ CANVAS agents (`plugins/agents-canvas/agents/`): `canvas-coordinator` (master) �
 | [`SMITH.md`](SMITH.md) (+RU) | the 14-row routing matrix, human guide |
 | [`process-from-idea-to-delivery-EN.md`](process-from-idea-to-delivery-EN.md) (+RU) | full idea→commit process; §3.0 = the ADR-010 contract + 5 instances |
 | [`USAGE-GUIDE.md`](USAGE-GUIDE.md) (+RU) | command reference, hooks, agent activation, troubleshooting |
+| [Skill Guard (EN)](../plugins/fpl-skills/skills/skill-guard/README.md) / [RU](../plugins/fpl-skills/skills/skill-guard/README-RU.md) | explicit local skill inspection, command reference, limits, and IOC provenance |
 | [`PLAYBOOK.md`](PLAYBOOK.md) (+RU) | which command for which scenario |
 | [`FACTORY.md`](FACTORY.md) / [`-RU`](FACTORY-RU.md) | the one-sentence answer to "what are we building" — three commitments and the mechanism behind each |
 | [`GUIDE-PIPELINE.md`](GUIDE-PIPELINE.md) | the eleven canonical stages, where the gates are, and what executes conditionally |

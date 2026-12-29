@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""Check local AI-agent skills, their sources, and SHA-256 integrity."""
+
+import argparse
+import hashlib
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rules import Rules  # noqa: E402
+
+BLOCK = 65536
+OVERLAP = 4096
+LOCK_LIMIT = 16 * 1024 * 1024
+REFERENCE_FILES = {
+    # Marketplace caches also contain the plugin's inert regression examples.
+    "test_rules.py": "12a870c9c703e1d0a9dbe383169f4e3c222455fbaafbbccb3fea7405f95e7a8f",
+    "rules.py": "cc57e107cdb42f28acea12f60571831e6a0f5969534fadc98b571184a02d8e5f",
+    "ioc.json": "c13678d3d6612462ba1d4087e41cdd4f7863865aed7ea8056f2c4638ad5b9080",
+}
+AGENTS = "agents claude codex cursor hermes omp omp/agent pi/agent config/opencode opencode gemini gemini/config gemini/antigravity cline copilot config/agents codeium/windsurf roo trae kiro augment codebuddy commandcode continue crush factory goose junie kilocode kode mcpjam mux neovate openhands pochi qoder qwen zencoder config/goose config/crush windsurf openclaw/workspace".split()
+
+
+def parser():
+    p = argparse.ArgumentParser(description="Check local AI-agent skills, their sources, and SHA-256 integrity.")
+    p.add_argument("--project", action="append", type=Path, default=[], metavar="PATH", help="use PATH as a project root instead of the current directory; repeatable")
+    p.add_argument("--only", action="append", type=Path, default=[], metavar="PATH", help="scan only this file or directory; repeatable")
+    p.add_argument("--allow", type=Path, metavar="FILE", help="allowed sources, one per line")
+    p.add_argument("--json", action="store_true", help="print JSON instead of a short report")
+    p.add_argument("--snapshot", type=Path, metavar="NEW_FILE", help="create a new snapshot without overwriting an existing file")
+    p.add_argument("--compare", type=Path, metavar="FILE", help="compare against a snapshot")
+    return p
+
+
+def canonical(path):
+    return Path(path).resolve(strict=False)
+
+
+def has_symlink_component(path):
+    current = Path(path).absolute()
+    for component in (current, *current.parents):
+        try:
+            if stat.S_ISLNK(component.lstat().st_mode):
+                return True
+        except OSError:
+            return False
+    return False
+
+
+def default_roots(projects):
+    roots = []
+    bases = [Path.home(), *(projects or [Path.cwd()])]
+    for base in bases:
+        base = canonical(base)
+        for agent in AGENTS:
+            prefix = base / ("." + agent)
+            roots.extend((prefix / "skills", prefix / "plugins" / "cache", prefix / "plugins" / "marketplaces", prefix / "plugins" / "installed_plugins.json"))
+        roots.extend((base / "skills-lock.json", base / ".agents" / "skills", base / ".agents" / ".skill-lock.json"))
+    return roots
+
+
+def add_finding(result, code, path):
+    item = (code, str(path))
+    if item not in result["_finding_keys"]:
+        result["_finding_keys"].add(item)
+        result["findings"].append({"code": code, "path": str(path)})
+
+
+def load_database(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("version"), str) or not data["version"].strip():
+        raise ValueError("missing version")
+    for key in ("hosts", "repos", "sha256"):
+        values = data.get(key)
+        if not isinstance(values, list) or not values or any(not isinstance(value, str) or not value or value != value.lower() for value in values):
+            raise ValueError(f"invalid {key}")
+    return data
+
+
+def load_allow(path, rules):
+    if path is None:
+        return None
+    values = set()
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        value = line.strip()
+        if not value or value.startswith("#"):
+            continue
+        normalized, codes = rules.source(value)
+        if normalized is None or codes:
+            raise ValueError(f"invalid source in allow file: line {number}")
+        values.add(normalized)
+    return values
+
+
+def is_within(path, roots):
+    return path in roots or any(parent in roots for parent in path.parents)
+
+
+def add_link(result, path, target, state):
+    item = {"path": str(path), "target": str(target), "state": state}
+    key = (item["path"], item["target"], item["state"])
+    if key not in result["_link_keys"]:
+        result["_link_keys"].add(key)
+        result["links"].append(item)
+
+
+def record_path_links(path, boundaries, result):
+    path = Path(os.path.abspath(os.fspath(path)))
+    for prefix in (path, *path.parents):
+        if prefix == prefix.parent:
+            continue
+        try:
+            if not stat.S_ISLNK(prefix.lstat().st_mode):
+                continue
+            raw_target = os.readlink(prefix)
+        except OSError:
+            continue
+        try:
+            target = prefix.resolve(strict=True)
+            related = is_within(target, boundaries) or (prefix != path and any(target == root or target in root.parents for root in boundaries))
+            state = "internal" if related else "external"
+        except (OSError, RuntimeError):
+            state = "broken"
+        add_link(result, prefix, raw_target, state)
+
+
+def walk(roots, explicit_roots, result):
+    """Scan only real default roots or explicitly authorised roots and their descendants."""
+    roots = [Path(os.path.abspath(os.fspath(root))) for root in roots]
+    explicit = {Path(os.path.abspath(os.fspath(root))) for root in explicit_roots}
+    boundaries = []
+    valid_explicit = set()
+    for root in roots:
+        try:
+            root.lstat()
+        except OSError:
+            continue
+        if root in explicit:
+            try:
+                boundaries.append(root.resolve(strict=True))
+                valid_explicit.add(root)
+            except (OSError, RuntimeError):
+                continue
+        elif not has_symlink_component(root):
+            try:
+                boundaries.append(root.resolve(strict=True))
+            except (OSError, RuntimeError):
+                continue
+    boundaries = set(boundaries)
+    queue = []
+    for root in roots:
+        record_path_links(root, boundaries, result)
+        try:
+            root.lstat()
+        except FileNotFoundError:
+            if root in explicit:
+                result["errors"].append(f"{root}: explicit path missing")
+                add_finding(result, "error:path-missing", root)
+            continue
+        except OSError as exc:
+            result["errors"].append(f"{root}: {exc.__class__.__name__}")
+            add_finding(result, "error:stat", root)
+            continue
+        if root in explicit:
+            if root in valid_explicit:
+                queue.append((root, root))
+            else:
+                add_finding(result, "error:path-unavailable", root)
+                result["errors"].append(f"{root}: explicit path unavailable")
+            continue
+        if not has_symlink_component(root):
+            queue.append((root, root))
+            continue
+        try:
+            target = root.resolve(strict=True)
+        except (OSError, RuntimeError):
+            result["warnings"].append({"code": "link:broken", "path": str(root)})
+            continue
+        if is_within(target, boundaries):
+            queue.append((root, root))
+        else:
+            result["warnings"].append({"code": "link:external", "path": str(root)})
+            add_finding(result, "review:link-external", root)
+    files = {}
+    seen_dirs = set()
+    while queue:
+        logical, path = queue.pop()
+        try:
+            st = path.lstat()
+        except OSError as exc:
+            add_finding(result, "error:stat", logical)
+            result["errors"].append(f"{logical}: {exc.__class__.__name__}")
+            continue
+        if stat.S_ISLNK(st.st_mode):
+            try:
+                target = path.resolve(strict=True)
+            except (OSError, RuntimeError):
+                result["warnings"].append({"code": "link:broken", "path": str(logical)})
+                add_link(result, logical, os.readlink(path), "broken")
+                continue
+            target_text = os.readlink(path)
+            if not is_within(target, boundaries):
+                result["warnings"].append({"code": "link:external", "path": str(logical)})
+                add_link(result, logical, target_text, "external")
+                add_finding(result, "review:link-external", logical)
+                continue
+            add_link(result, logical, target_text, "internal")
+            path = target
+            try:
+                st = path.stat()
+            except OSError as exc:
+                add_finding(result, "error:stat", logical)
+                result["errors"].append(f"{logical}: {exc.__class__.__name__}")
+                continue
+        if stat.S_ISDIR(st.st_mode):
+            try:
+                physical_parent = path.resolve(strict=True)
+            except (OSError, RuntimeError) as exc:
+                add_finding(result, "error:directory", logical)
+                result["errors"].append(f"{logical}: {exc.__class__.__name__}")
+                continue
+            if physical_parent.name == ".git":
+                continue
+            identity = (st.st_dev, st.st_ino)
+            if identity in seen_dirs:
+                continue
+            seen_dirs.add(identity)
+            try:
+                with os.scandir(physical_parent) as entries:
+                    queue.extend((physical_parent / entry.name, Path(entry.path)) for entry in entries)
+            except OSError as exc:
+                add_finding(result, "error:directory", logical)
+                result["errors"].append(f"{logical}: {exc.__class__.__name__}")
+        elif stat.S_ISREG(st.st_mode):
+            actual = path.resolve(strict=True)
+            files.setdefault(actual, set()).add(str(logical))
+        else:
+            add_finding(result, "error:special-file", logical)
+            result["errors"].append(f"{logical}: special file")
+    return [(path, sorted(logical_paths)) for path, logical_paths in files.items()]
+
+
+def scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes):
+    digest = hashlib.sha256()
+    tail = b""
+    codes = {logical: set() for logical in logical_paths}
+    lock_paths = [logical for logical in logical_paths if Path(logical).name in ("skills-lock.json", ".skill-lock.json")]
+    lock_data = bytearray() if lock_paths else None
+    lock_too_large = False
+    try:
+        with path.open("rb") as stream:
+            while True:
+                block = stream.read(BLOCK)
+                if not block:
+                    break
+                digest.update(block)
+                data = tail + block
+                for logical in logical_paths:
+                    codes[logical].update(rules.inspect(Path(logical), data))
+                tail = data[-OVERLAP:]
+                if lock_data is not None and not lock_too_large:
+                    if len(lock_data) + len(block) > LOCK_LIMIT:
+                        lock_too_large = True
+                        lock_data.clear()
+                    else:
+                        lock_data.extend(block)
+    except (OSError, ValueError) as exc:
+        for logical in logical_paths:
+            add_finding(result, "error:read", logical)
+            result["errors"].append(f"{logical}: {exc.__class__.__name__}")
+        return
+    result["files"] += 1
+    hex_digest = digest.hexdigest()
+    reference_digest = REFERENCE_FILES.get(path.name)
+    is_reference = reference_digest is not None and hex_digest == reference_digest
+    for logical in logical_paths:
+        result["file_hashes"][logical] = hex_digest
+        if is_reference:
+            codes[logical].clear()
+            result["reference_files"].append({"path": logical, "sha256": hex_digest})
+        if hex_digest in sha256_iocs:
+            codes[logical].add("ioc:sha256")
+        for code in codes[logical]:
+            add_finding(result, code, logical)
+    if lock_paths:
+        for logical in lock_paths:
+            if lock_too_large:
+                lock_bytes[logical] = None
+                add_finding(result, "error:lock-too-large", logical)
+                result["errors"].append(f"{logical}: lock exceeds {LOCK_LIMIT} bytes")
+            else:
+                lock_bytes[logical] = bytes(lock_data)
+
+
+def inspect_locks(lock_bytes, rules, result):
+    for path, raw in lock_bytes.items():
+        if raw is None:
+            continue
+        try:
+            doc = json.loads(raw)
+            skills = doc.get("skills") if isinstance(doc, dict) else None
+            if not isinstance(skills, dict):
+                raise ValueError
+            result["lock_entries"] += len(skills)
+            for name, skill in skills.items():
+                if not isinstance(name, str) or not isinstance(skill, dict) or not any(isinstance(skill.get(key), str) for key in ("source", "sourceUrl")):
+                    raise ValueError
+                for field in ("source", "sourceUrl"):
+                    value = skill.get(field)
+                    if value is None:
+                        continue
+                    if not isinstance(value, str):
+                        raise ValueError
+                    normalized, codes = rules.source(value)
+                    result["sources"].update([normalized] if normalized else [])
+                    for code in codes:
+                        add_finding(result, code, f"{path}#skills[{name}].{field}")
+        except (ValueError, TypeError, UnicodeError, json.JSONDecodeError, RecursionError):
+            add_finding(result, "error:lock-structure", path)
+            result["errors"].append(f"{path}: invalid lock structure")
+
+
+def compare_snapshot(path, result):
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+        if (
+            not isinstance(old, dict)
+            or old.get("format") != 1
+            or not isinstance(old.get("files"), dict)
+            or any(not isinstance(key, str) or not isinstance(value, str) for key, value in old["files"].items())
+            or not isinstance(old.get("links"), list)
+            or any(not isinstance(item, dict) or not all(isinstance(item.get(key), str) for key in ("path", "target", "state")) for item in old["links"])
+        ):
+            raise ValueError
+    except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        result["errors"].append(f"{path}: invalid snapshot ({exc.__class__.__name__})")
+        add_finding(result, "error:snapshot", path)
+        return
+    before, after = old["files"], result["file_hashes"]
+    old_links = {(item["path"], item["target"], item["state"]) for item in old["links"]}
+    new_links = {(item["path"], item["target"], item["state"]) for item in result["links"]}
+    links_added = [{"path": path, "target": target, "state": state} for path, target, state in sorted(new_links - old_links)]
+    links_removed = [{"path": path, "target": target, "state": state} for path, target, state in sorted(old_links - new_links)]
+    result["drift"] = {
+        "added": sorted(after.keys() - before.keys()),
+        "removed": sorted(before.keys() - after.keys()),
+        "changed": sorted(k for k in before.keys() & after.keys() if before[k] != after[k]),
+        "links_added": links_added,
+        "links_removed": links_removed,
+        "links_changed": bool(links_added or links_removed),
+    }
+    if any((result["drift"]["added"], result["drift"]["removed"], result["drift"]["changed"])) or result["drift"]["links_changed"]:
+        add_finding(result, "review:snapshot-drift", path)
+
+
+def save_snapshot(path, result):
+    if any(f["code"].startswith("ioc:") for f in result["findings"]) or result["errors"]:
+        return False
+    payload = {
+        "format": 1,
+        "files": result["file_hashes"],
+        "links": sorted(result["links"], key=lambda item: (item["path"], item["target"], item["state"])),
+        "warnings": sorted(result["warnings"], key=lambda item: (item["code"], item["path"])),
+    }
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+    except BaseException:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
+    return True
+
+
+def safe_text(value):
+    return "".join(f"\\x{ord(char):02x}" if ord(char) < 32 or ord(char) == 127 else char for char in str(value))
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    result = {"areas": [], "skills": 0, "files": 0, "lock_entries": 0, "sources": set(), "findings": [], "warnings": [], "errors": [], "links": [], "file_hashes": {}, "reference_files": [], "drift": None, "snapshot": None, "_finding_keys": set(), "_link_keys": set()}
+    program_dir = Path(__file__).resolve().parent
+    try:
+        data = load_database(program_dir.parent / "ioc.json")
+        result["version"] = data["version"]
+        sha256_iocs = set(data["sha256"])
+        rules = Rules(data)
+        allow = load_allow(args.allow, rules)
+        rules = Rules(data, allow)
+    except Exception as exc:
+        print(f"skill-guard: could not load database/allow file ({exc.__class__.__name__})", file=sys.stderr)
+        return 2
+    if args.only:
+        roots = [Path(os.path.abspath(os.fspath(path))) for path in args.only]
+        explicit_roots = list(roots)
+    else:
+        roots = default_roots(args.project)
+        explicit_roots = []
+        if args.project:
+            for project in args.project:
+                project = canonical(project)
+                if not project.is_dir():
+                    add_finding(result, "error:project-unavailable", project)
+                    result["errors"].append(f"{project}: project unavailable")
+        # Additional paths are accepted only through --only.
+    result["areas"] = [str(path) for path in dict.fromkeys(roots) if path.exists() or path.is_symlink()]
+    lock_bytes = {}
+    files = walk(roots, explicit_roots, result)
+    result["skills"] = sum(Path(logical).name.casefold() == "skill.md" for _, logical_paths in files for logical in logical_paths)
+    for path, logical_paths in files:
+        scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes)
+    inspect_locks(lock_bytes, rules, result)
+    if args.compare:
+        compare_snapshot(args.compare, result)
+    if args.snapshot:
+        try:
+            created = save_snapshot(args.snapshot, result)
+            result["snapshot"] = {"path": str(args.snapshot), "created": created}
+        except OSError as exc:
+            add_finding(result, "error:snapshot-write", args.snapshot)
+            result["errors"].append(f"{args.snapshot}: {exc.__class__.__name__}")
+            result["snapshot"] = {"path": str(args.snapshot), "created": False}
+    result["sources"] = sorted(result["sources"])
+    result["findings"].sort(key=lambda item: (item["path"], item["code"]))
+    result["warnings"].sort(key=lambda item: (item["code"], item["path"]))
+    if args.json:
+        public = {key: value for key, value in result.items() if key not in ("file_hashes", "links", "_finding_keys", "_link_keys")}
+        print(json.dumps(public, ensure_ascii=False, sort_keys=True))
+    else:
+        print(f"Database: {safe_text(data['version'])}")
+        print(f"Areas: {len(result['areas'])}; skills: {result['skills']}; files: {result['files']}; lock entries: {result['lock_entries']}; sources: {len(result['sources'])}; findings: {len(result['findings'])}")
+        for source in result["sources"][:3]:
+            print("SOURCE " + safe_text(source))
+        if len(result["sources"]) > 3:
+            print(f"... {len(result['sources']) - 3} more sources")
+        shown_findings = {}
+        for finding in result["findings"]:
+            kind = finding["code"].split(":", 1)[0]
+            if shown_findings.get(kind, 0) < 3:
+                print(f"{safe_text(finding['code'])}  {safe_text(finding['path'])}")
+                shown_findings[kind] = shown_findings.get(kind, 0) + 1
+        for kind in ("ioc", "review", "error"):
+            total = sum(item["code"].startswith(kind + ":") for item in result["findings"])
+            if total > shown_findings.get(kind, 0):
+                print(f"... {total - shown_findings.get(kind, 0)} more {kind} findings; see --json")
+        if result["reference_files"]:
+            print(f"Bundled reference files: {len(result['reference_files'])}")
+        if result["warnings"]:
+            print(f"Warnings: {len(result['warnings'])}")
+            for warning in result["warnings"][:3]:
+                print(f"WARNING {safe_text(warning['code'])}  {safe_text(warning['path'])}")
+            if len(result["warnings"]) > 3:
+                print("... remaining warnings are available in --json")
+        if result["drift"] is not None:
+            print("Drift: " + json.dumps(result["drift"], ensure_ascii=False))
+        if result["snapshot"] is not None:
+            state = "created" if result["snapshot"]["created"] else "not created: IOC found or scan incomplete"
+            print(f"Snapshot {state}: {safe_text(result['snapshot']['path'])}")
+    return 2 if result["errors"] else 1 if result["findings"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
