@@ -25,6 +25,19 @@ For a project-only request, use repeated `--only` arguments for the requested pr
 
 ## Interpret results
 
+By default, present a compact ASCII summary table before the detailed examples. Keep these counts in separate rows; do not combine or derive one from another:
+
+| Category | Count |
+|---|---:|
+| Known IOC matches | number of matching indicators |
+| Review findings | number of findings that need human review |
+| Warnings | number of warnings |
+| Errors | number of scan errors |
+
+Warnings can overlap with IOC matches or review findings. Count each category independently, do not add the row counts together, and state when warning overlap is present. After the table, show detailed examples and explain what each observed item means without turning an indicator into a conclusion.
+
+Show an explicit action priority: first resolve errors and report any incomplete scan, then inspect known IOC matches, then review findings, then consider warnings in context. Keep the requested scope and every supplied option exact in the report.
+
 - Exit `0`: no findings or errors; warnings may still be present. This is not a safety certification.
 - Exit `1`: one or more IOC, review, or snapshot-drift findings.
 - Exit `2`: incomplete scan or operational/data errors; do not describe this as clean.

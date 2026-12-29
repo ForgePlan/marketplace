@@ -50,6 +50,19 @@ Run from the checkout root; `PROJECT_ROOT`, `SKILL_DIR`, and `PYTHON` are set as
 
 `--only` and `--project` can each be repeated. `--only` replaces the default scan scope with the named files/directories. `--project` replaces cwd-based project roots with the supplied roots; home-directory locations are still scanned. The commands do not change cwd. `--allow` accepts one source per line; blank lines and `#` comments are ignored. It concerns source provenance only; it does not suppress content or hash indicators. `--compare` reports additions, removals, changed file hashes, or changed symlink records as a review finding. `--snapshot` uses exclusive file creation and never overwrites an existing file; it is not created if IOC findings or scan errors exist. Snapshot creation is a write operation, unlike ordinary scans. The allow-file example writes a file, so use it only after choosing the source and file path yourself.
 
+## Default human-readable report
+
+The default report begins with a compact ASCII summary table and then keeps detailed examples:
+
+| Category | Count |
+|---|---:|
+| Known IOC matches | separate count |
+| Review findings | separate count |
+| Warnings | separate count |
+| Errors | separate count |
+
+Warnings may overlap with IOC matches or review findings. Counts are independent, so do not sum them; identify any overlap when present. Put action priority in this order: resolve errors and report incomplete scans, inspect known IOC matches, review findings, then warnings in context. Keep the exact requested scope and options in the report. This presentation change does not affect JSON output, exit codes, snapshot behavior, or detection.
+
 ## Exit status and limits
 
 - `0` — no findings or errors; warnings may still be reported.

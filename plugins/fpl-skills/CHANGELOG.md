@@ -2,6 +2,11 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.9.1] — 2026-12-29
+
+### Changed
+- Skill Guard's default human-readable report starts with a compact ASCII summary table: known IOC matches, review findings, warnings, and errors have separate counts. It notes warning overlap, gives action priority, and retains detailed examples and the exact scope/options. JSON output, exit codes, snapshot behavior, and detection are unchanged.
+
 ## [2.9.0] — 2026-12-29
 
 ### Added

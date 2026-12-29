@@ -325,8 +325,32 @@ class GuardCliTests(unittest.TestCase):
             (tree / f"broken-{number}").symlink_to(f"missing-{number}")
         proc = self.run_guard("--only", tree)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("Warnings: 5", proc.stdout)
+        self.assertIn("Warnings     5", proc.stdout)
         self.assertEqual(proc.stdout.count("WARNING"), 3)
+
+    def test_human_output_counts_ioc_review_warning_and_error_separately(self):
+        tree = self.cwd / "skills"
+        tree.mkdir()
+        sample = tree / "example.md"
+        sample.write_text(f"{self.database['repos'][0]}\n", encoding="utf-8")
+        outside = self.cwd / "outside.md"
+        outside.write_text("ordinary text", encoding="utf-8")
+        (tree / "external").symlink_to(outside)
+        lock = self.cwd / "skills-lock.json"
+        lock.write_text("{}", encoding="utf-8")
+        proc = self.run_guard("--only", tree, "--only", lock)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("IOC matches  1", proc.stdout)
+        self.assertIn("Review       1", proc.stdout)
+        self.assertIn("Warnings     1", proc.stdout)
+        self.assertIn("Errors       1", proc.stdout)
+
+        json_proc, report = self.json_result("--only", tree, "--only", lock)
+        self.assertEqual(json_proc.returncode, 2)
+        self.assertEqual(sum(f["code"].startswith("ioc:") for f in report["findings"]), 1)
+        self.assertEqual(sum(f["code"].startswith("review:") for f in report["findings"]), 1)
+        self.assertEqual(sum(f["code"].startswith("error:") for f in report["findings"]), 1)
+        self.assertEqual(len(report["warnings"]), 1)
 
 
 if __name__ == "__main__":
