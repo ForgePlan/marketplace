@@ -51,7 +51,7 @@ Show an explicit action priority: first resolve errors and report any incomplete
 ## Options
 
 - `--external-root ABS` adds one explicitly approved real directory per occurrence, including with `--only`. Select the actual target directory, not the link. Do not infer consent for other link targets. Repeat the same selection when comparing snapshots.
-- For direct-shell-download findings, report `context` as a heuristic about the surrounding text, not proof of execution or a reason to ignore a match.
+- For `review:direct-shell-download`, use `context` to decide what to inspect first. One path may contain several matches. The reported label summarizes the highest-priority match, not every use in that file. `executable` means the text looks like runnable code, not that it ran. Inspect `unknown` manually. No label establishes trust, changes severity or permits suppressing a match.
 
 - `--project PATH` may be repeated; it replaces the cwd-based project root(s) with the supplied project root(s). Existing utility-configured roots are still included. Keep the original cwd unchanged.
 - `--only PATH` may be repeated; inspect only the specified file(s) or directory/directories instead of default roots.

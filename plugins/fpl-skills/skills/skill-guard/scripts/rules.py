@@ -23,6 +23,34 @@ _REPO_TOKEN = re.compile(
     re.IGNORECASE,
 )
 _HOST_TOKEN = re.compile(rb"[a-z0-9.-]{1,253}", re.IGNORECASE)
+CONTEXT_PRECEDENCE = {
+    "example-warning": 0,
+    "historical": 1,
+    "documentation": 2,
+    "unknown": 3,
+    "agent-instruction": 4,
+    "executable": 5,
+}
+_DOWNLOAD_CONTEXT_COMMAND = re.compile(
+    rb"\b(?:curl|wget|invoke-webrequest|irm)\b[^\r\n]{0,2048}?\|[ \t]*(?:sh|bash)\b"
+)
+_DOWNLOAD_CONTEXT_REMOVAL = re.compile(
+    rb"\b(?:removed|removes|removal|deprecated|obsolete|previously|no longer)\b"
+)
+_DOWNLOAD_CONTEXT_PROCESS = re.compile(
+    rb"\b(?:subprocess\.(?:run|popen|call|check_call|check_output)|os\.system|"
+    rb"execsync|exec|system|popen|spawnsync|spawn)\s*\(",
+    re.IGNORECASE,
+)
+_DOWNLOAD_CONTEXT_PRINT = re.compile(
+    rb"\b(?:console\.(?:log|info|warn)|print|printf|write-output)\s*\(",
+    re.IGNORECASE,
+)
+_DOWNLOAD_CONTEXT_CODE = re.compile(rb"</?code(?:\s[^>]*)?>", re.IGNORECASE)
+_DOWNLOAD_CONTEXT_BOUNDARY = re.compile(rb"[.!?][ \t]+|\r?\n")
+_DOWNLOAD_PLACEHOLDER = re.compile(
+    rb"\b(?:curl|wget|invoke-webrequest|irm)\b(.*?)(?:\||$)", re.DOTALL
+)
 _GITHUB_PATH_PREFIX = re.compile(
     rb"(?<![A-Za-z0-9.-])(?:https?://)?github\.com\.?/$",
     re.IGNORECASE,
@@ -173,21 +201,76 @@ class Rules:
             findings.add("review:hidden-js-loader")
         return findings
 
-    def direct_shell_context(self, path: Path, chunk: bytes) -> str | None:
-        """Classify direct-shell downloads at the source location."""
-        matches = list(_direct_shell_matches(chunk.lower()))
+    @staticmethod
+    def is_shell_script(path: Path, header: bytes) -> bool:
+        """Identify shell source once, from its suffix or physical-file shebang."""
+        if path.suffix.casefold() in {".sh", ".bash", ".zsh"}:
+            return True
+        return re.match(rb"#![^\r\n]*(?:/|\b)(?:ba|z|k)?sh\b", header[:256].lower()) is not None
+
+    @staticmethod
+    def is_agent_instruction(path: Path, header: bytes) -> bool:
+        """Recognize conventional instruction names and generic agent frontmatter."""
+        if path.name.casefold() in {"skill.md", "agents.md", "claude.md", "instructions.md"}:
+            return True
+        frontmatter = header[:2048]
+        if not re.match(rb"---[ \t]*\r?\n", frontmatter):
+            return False
+        closing = re.search(rb"(?m)^---[ \t]*\r?$", frontmatter[4:])
+        if closing is None:
+            return False
+        fields = frontmatter[4:4 + closing.start()]
+        keys = {
+            key.lower()
+            for key in re.findall(rb"(?im)^[ \t]*(name|tools|model)[ \t]*:", fields)
+        }
+        return keys == {b"name", b"tools", b"model"}
+
+    def direct_shell_context(
+        self,
+        path: Path,
+        chunk: bytes,
+        shell_script: bool | None = None,
+        agent_instruction: bool | None = None,
+        right_context: bytes = b"",
+        ignore_complete_before: int = 0,
+    ) -> str | None:
+        """Classify direct-shell matches without ranking duplicates from overlap."""
+        matches_by_pipeline = {}
+        for kind, match in _direct_shell_match_groups(chunk.lower()):
+            pipeline = _DOWNLOAD_CONTEXT_COMMAND.search(match.group(0).lower())
+            if pipeline is None:
+                continue
+            pipeline_offset = match.start() + pipeline.start()
+            previous = matches_by_pipeline.get(pipeline_offset)
+            if previous is None or kind == "inline":
+                matches_by_pipeline[pipeline_offset] = (kind, match)
+        matches = [
+            match
+            for kind, match in matches_by_pipeline.values()
+            if (
+                match.end() if kind == "inline" else _matched_pipeline_end(match)
+            ) > ignore_complete_before
+        ]
         if not matches:
             return None
-        precedence = {
-            "example-warning": 0,
-            "historical": 1,
-            "documentation": 2,
-            "unknown": 3,
-            "agent-instruction": 4,
-            "executable": 5,
-        }
-        contexts = [_classify_download_context(path, chunk, match.start(), match.end()) for match in matches]
-        return max(contexts, key=lambda value: precedence[value])
+        if shell_script is None:
+            shell_script = self.is_shell_script(path, chunk[:256])
+        if agent_instruction is None:
+            agent_instruction = self.is_agent_instruction(path, chunk[:2048])
+        contexts = [
+            _classify_download_context(
+                path,
+                chunk,
+                match.start(),
+                match.end(),
+                shell_script,
+                agent_instruction,
+                right_context,
+            )
+            for match in matches
+        ]
+        return max(contexts, key=lambda value: CONTEXT_PRECEDENCE[value])
 
 
 def _github_repo_prefix(folded: bytes, start: int) -> bool:
@@ -220,7 +303,23 @@ def _has_forced_install_command(folded: bytes) -> bool:
     ) is not None
 
 
-def _direct_shell_matches(folded: bytes):
+def _direct_shell_line_matches(folded: bytes):
+    yield from re.finditer(
+        rb"(?im)^[ \t]*(?:[`$>*+-][ \t]*)?(?:curl|wget|invoke-webrequest|irm)\b"
+        rb"[^\r\n]{0,2048}?\|[ \t]*(?:sh|bash)(?:[ \t]|[`]|\r?$)[^\r\n]*\r?$",
+        folded,
+    )
+
+
+def _direct_shell_inline_matches(folded: bytes):
+    yield from re.finditer(
+        rb"`(?:curl|wget|invoke-webrequest|irm)\b[^`\r\n]{0,2048}?"
+        rb"\|[ \t]*(?:sh|bash)(?:[ \t][^`\r\n]*)?`",
+        folded,
+    )
+
+
+def _direct_shell_match_groups(folded: bytes):
     if not any(
         token in folded
         for token in (b"curl ", b"curl\t", b"wget ", b"wget\t", b"irm ", b"invoke-webrequest")
@@ -228,18 +327,15 @@ def _direct_shell_matches(folded: bytes):
         return
     if b"|" not in folded or not (b"sh" in folded or b"bash" in folded):
         return
-    line_matches = list(re.finditer(
-        rb"(?im)^[ \t]*(?:[`$>*+-][ \t]*)?(?:curl|wget|invoke-webrequest|irm)\b"
-        rb"[^\r\n]{0,2048}?\|[ \t]*(?:sh|bash)(?:[ \t]|[`]|\r?$)[^\r\n]*\r?$",
-        folded,
-    ))
-    inline_matches = list(re.finditer(
-        rb"`(?:curl|wget|invoke-webrequest|irm)\b[^`\r\n]{0,2048}?"
-        rb"\|[ \t]*(?:sh|bash)(?:[ \t][^`\r\n]*)?`",
-        folded,
-    ))
+    for match in _direct_shell_line_matches(folded):
+        yield "line", match
+    for match in _direct_shell_inline_matches(folded):
+        yield "inline", match
+
+
+def _direct_shell_matches(folded: bytes):
     seen = set()
-    for match in (*line_matches, *inline_matches):
+    for _, match in _direct_shell_match_groups(folded):
         if match.span() not in seen:
             seen.add(match.span())
             yield match
@@ -249,24 +345,180 @@ def _has_direct_shell_download(folded: bytes) -> bool:
     return next(_direct_shell_matches(folded), None) is not None
 
 
-def _classify_download_context(path: Path, chunk: bytes, start: int, end: int) -> str:
+def _matched_pipeline_end(match: re.Match[bytes]) -> int:
+    pipeline = _DOWNLOAD_CONTEXT_COMMAND.search(match.group(0).lower())
+    return match.start() + pipeline.end() if pipeline is not None else match.end()
+
+
+def _is_placeholder_download(command: bytes) -> bool:
+    match = _DOWNLOAD_PLACEHOLDER.search(command)
+    if match is None:
+        return False
+    arguments = [
+        item.strip(b'"').strip(b"'").strip(b"`").strip(b"()[]{};,")
+        for item in match.group(1).split()
+    ]
+    arguments = [item for item in arguments if item and not item.startswith(b"-")]
+    if not arguments:
+        return True
+    source = arguments[0].lower()
+    return source in {
+        b"...", b"\xe2\x80\xa6", b"url", b"<url>", b"your-url", b"<source>", b"source-url",
+    }
+
+
+def _call_is_open(before: bytes, match: re.Match[bytes]) -> bool:
+    quote = 0
+    escaped = False
+    for value in before[:match.start()]:
+        if quote:
+            if escaped:
+                escaped = False
+            elif value == 92:
+                escaped = True
+            elif value == quote:
+                quote = 0
+        elif value in (34, 39, 96):
+            quote = value
+    if quote:
+        return False
+
+    depth = 0
+    escaped = False
+    for value in before[match.start():]:
+        if quote:
+            if escaped:
+                escaped = False
+            elif value == 92:
+                escaped = True
+            elif value == quote:
+                quote = 0
+            continue
+        if value in (34, 39, 96):
+            quote = value
+        elif value == 40:
+            depth += 1
+        elif value == 41:
+            depth -= 1
+            if depth == 0:
+                return False
+    return depth > 0
+
+
+def _classify_download_context(
+    path: Path,
+    chunk: bytes,
+    start: int,
+    end: int,
+    shell_script: bool,
+    agent_instruction: bool,
+    right_context: bytes = b"",
+) -> str:
     line_start = chunk.rfind(b"\n", 0, start) + 1
-    line_end = chunk.find(b"\n", end)
-    if line_end < 0:
-        line_end = len(chunk)
-    line = chunk[line_start:line_end].strip().lower()
+    line_prefix = chunk[max(line_start, start - 1024):start].lower()
+    line_marker = chunk[line_start:min(start, line_start + 128)].lstrip().lower()
+    right = chunk[end:min(len(chunk), end + 1024)].lower()
+    if len(right) < 1024 and right_context:
+        right += right_context[:1024 - len(right)].lower()
     name = path.name.casefold()
-    parts = {part.casefold() for part in path.parts}
     suffix = path.suffix.casefold()
-    if suffix in {".py", ".sh", ".bash", ".zsh", ".ps1", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl"}:
-        return "executable"
-    if name == "skill.md" or name in {"agents.md", "claude.md", "instructions.md"}:
-        return "agent-instruction"
-    if any(part in {"archive", "archives", "history", "historical", "deprecated", "changelog"} for part in parts) or name.startswith(("archive", "old-")):
-        return "historical"
-    if any(token in line for token in (b"example only", b"do not run", b"not executable", b"for illustration")):
+    markdown = suffix in {".md", ".mdx", ".rst", ".txt", ".adoc"}
+    source = suffix in {".py", ".sh", ".bash", ".zsh", ".ps1", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl"}
+    is_shell = shell_script or suffix in {".sh", ".bash", ".zsh"}
+
+    preceding = None
+    for candidate in _DOWNLOAD_CONTEXT_COMMAND.finditer(line_prefix):
+        preceding = candidate
+    left = line_prefix[preceding.end():] if preceding is not None else line_prefix
+    clause_start = 0
+    for boundary in _DOWNLOAD_CONTEXT_BOUNDARY.finditer(left):
+        clause_start = boundary.end()
+    left_clause = left[clause_start:]
+    following = _DOWNLOAD_CONTEXT_COMMAND.search(right)
+    if following is not None:
+        right = right[:following.start()]
+    boundary = _DOWNLOAD_CONTEXT_BOUNDARY.search(right)
+    right_clause = right[:boundary.start()] if boundary is not None else right
+
+    shell_comment = (
+        (source or shell_script)
+        and line_marker.startswith((b"#", b"//", b"/*"))
+    )
+    warning = any(token in left_clause for token in (
+        b"example only", b"do not run", b"not executable", b"for illustration",
+        b"do not execute", b"caution", b"placeholder",
+    ))
+    removal = _DOWNLOAD_CONTEXT_REMOVAL.search(
+        left_clause + b" " + right_clause
+    ) is not None
+    command = chunk[start:min(end, start + 4096)].lower()
+    before = chunk[max(0, start - 1024):start].lower()
+
+
+    last_process = None
+    for candidate in _DOWNLOAD_CONTEXT_PROCESS.finditer(before):
+        if _call_is_open(before, candidate):
+            last_process = candidate
+    last_print = None
+    for candidate in _DOWNLOAD_CONTEXT_PRINT.finditer(before):
+        if _call_is_open(before, candidate):
+            last_print = candidate
+    active_call = max(
+        (match for match in (last_process, last_print) if match is not None),
+        key=lambda match: match.start(),
+        default=None,
+    )
+    printed = (
+        source
+        and not is_shell
+        and last_print is not None
+        and active_call is last_print
+    )
+    source_executes = False
+    if source and last_process is not None and active_call is last_process:
+        call = last_process.group(0).lower()
+        requires_shell = b"subprocess." in call or b"spawn" in call
+        call_tail = right.split(b")", 1)[0]
+        source_executes = not requires_shell or re.search(
+            rb"\bshell\s*(?:=|:)\s*true\b", call_tail
+        ) is not None
+
+    last_code_open = -1
+    last_code_close = -1
+    if not is_shell:
+        for tag in _DOWNLOAD_CONTEXT_CODE.finditer(before):
+            if tag.group(0).startswith(b"</"):
+                last_code_close = tag.start()
+            else:
+                last_code_open = tag.start()
+    code_element = not is_shell and last_code_open > last_code_close
+
+    if shell_comment:
         return "example-warning"
-    if suffix in {".md", ".rst", ".txt", ".adoc"} or any(part in {"docs", "documentation"} for part in parts):
+    if printed or code_element:
+        return "documentation"
+    if is_shell or source_executes:
+        return "executable"
+    historical_path = (
+        name == "changelog.md"
+        or name.startswith("old-")
+        or any(part.casefold() in {"archive", "archives", "history", "historical", "deprecated", "changelog"} for part in path.parts)
+    )
+    if removal:
+        return "historical"
+    if warning:
+        return "example-warning"
+    if agent_instruction:
+        return "agent-instruction"
+    if historical_path:
+        return "historical"
+    if _is_placeholder_download(command):
+        return "example-warning"
+    if source:
+        return "unknown"
+    if markdown:
+        return "documentation"
+    if any(part.casefold() in {"docs", "documentation"} for part in path.parts):
         return "documentation"
     return "unknown"
 

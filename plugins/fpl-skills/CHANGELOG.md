@@ -2,6 +2,11 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.14.2] — 2026-12-30
+
+### Fixed
+- Skill Guard uses the text around each matched download to distinguish executable commands, agent instructions and reference material, including shell scripts without a filename extension. The report still keeps one review finding per affected path.
+
 ## [2.14.1] — 2026-12-30
 
 ### Fixed

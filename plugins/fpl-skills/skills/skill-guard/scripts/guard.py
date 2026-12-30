@@ -10,13 +10,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rules import Rules  # noqa: E402
+from rules import CONTEXT_PRECEDENCE, Rules  # noqa: E402
 
 BLOCK = 65536
 OVERLAP = 4096
 LOCK_LIMIT = 16 * 1024 * 1024
 REFERENCE_FILES = {
-    # Both shipped releases are recognized only by exact content hash.
+    # Recognize only exact reference files from this package and prior releases.
     "test_rules.py": frozenset({
         "12a870c9c703e1d0a9dbe383169f4e3c222455fbaafbbccb3fea7405f95e7a8f",
         "b8dee52aa8a0d6691c02bbb6c7620e8e7bb7fccdd70365282bd89d8088e38398",
@@ -24,6 +24,7 @@ REFERENCE_FILES = {
     "rules.py": frozenset({
         "cc57e107cdb42f28acea12f60571831e6a0f5969534fadc98b571184a02d8e5f",
         "5f3422e277687594540131ec14d403780af6ff5bf769690a54260eb9d6b7043a",
+        "c888959b603635bd148e655f7d4b84ac0c7913789318d6e39d23cd5b5234ea4b",
     }),
     "ioc.json": frozenset({
         "c13678d3d6612462ba1d4087e41cdd4f7863865aed7ea8056f2c4638ad5b9080",
@@ -100,15 +101,6 @@ def default_roots(projects):
     return roots
 
 
-_CONTEXT_ORDER = {
-    "example-warning": 0,
-    "historical": 1,
-    "documentation": 2,
-    "unknown": 3,
-    "agent-instruction": 4,
-    "executable": 5,
-}
-
 
 def add_finding(result, code, path, context=None):
     item = (code, str(path))
@@ -123,7 +115,7 @@ def add_finding(result, code, path, context=None):
         for finding in result["findings"]:
             if finding["code"] == code and finding["path"] == str(path):
                 old = finding.get("context", "unknown")
-                if _CONTEXT_ORDER[context] > _CONTEXT_ORDER[old]:
+                if CONTEXT_PRECEDENCE[context] > CONTEXT_PRECEDENCE[old]:
                     finding["context"] = context
                 break
 
@@ -331,26 +323,53 @@ def scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes):
     digest = hashlib.sha256()
     tail = b""
     codes = {logical: set() for logical in logical_paths}
-    contexts = {logical: [] for logical in logical_paths}
+    contexts = {logical: None for logical in logical_paths}
     lock_paths = [logical for logical in logical_paths if Path(logical).name in ("skills-lock.json", ".skill-lock.json")]
     lock_data = bytearray() if lock_paths else None
     lock_too_large = False
     try:
+        shell_script = None
+        agent_instructions = {logical: None for logical in logical_paths}
         with path.open("rb") as stream:
             while True:
                 block = stream.read(BLOCK)
                 if not block:
                     break
+                if shell_script is None:
+                    shell_script = rules.is_shell_script(path, block[:256])
+                    for logical in logical_paths:
+                        agent_instructions[logical] = rules.is_agent_instruction(
+                            Path(logical), block[:2048]
+                        )
                 digest.update(block)
                 data = tail + block
+                right_context = None
+                lookahead_read = False
                 for logical in logical_paths:
                     path_obj = Path(logical)
                     inspected = rules.inspect(path_obj, data)
                     codes[logical].update(inspected)
                     if "review:direct-shell-download" in inspected:
-                        context = rules.direct_shell_context(path_obj, data)
-                        if context:
-                            contexts[logical].append(context)
+                        if not lookahead_read:
+                            right_context = stream.peek(1024)[:1024]
+                            lookahead_read = True
+                        context = rules.direct_shell_context(
+                            path_obj,
+                            data,
+                            shell_script=shell_script,
+                            agent_instruction=agent_instructions[logical],
+                            right_context=right_context or b"",
+                            ignore_complete_before=len(tail),
+                        )
+                        if (
+                            context
+                            and (
+                                contexts[logical] is None
+                                or CONTEXT_PRECEDENCE[context]
+                                > CONTEXT_PRECEDENCE[contexts[logical]]
+                            )
+                        ):
+                            contexts[logical] = context
                 tail = data[-OVERLAP:]
                 if lock_data is not None and not lock_too_large:
                     if len(lock_data) + len(block) > LOCK_LIMIT:
@@ -376,7 +395,7 @@ def scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes):
         for code in codes[logical]:
             context = None
             if code == "review:direct-shell-download":
-                context = max(contexts[logical], key=lambda value: _CONTEXT_ORDER[value], default="unknown")
+                context = contexts[logical] or "unknown"
             add_finding(result, code, logical, context)
     if lock_paths:
         for logical in lock_paths:

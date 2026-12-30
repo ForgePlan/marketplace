@@ -52,7 +52,20 @@ Run from the checkout root; `PROJECT_ROOT`, `SKILL_DIR`, and `PYTHON` are set as
 
 Add `--external-root "$APPROVED_SKILL_DIR"` for each explicitly selected absolute directory outside the usual roots. Select the real directory, not its symlink. This adds to either the default scope or `--only`. Use the same selection for snapshot and comparison. A recorded link alone does not fingerprint its contents.
 
-Download findings include a context hint. Even a documentation example can execute remote code if copied. No hint overrides the review status. See the [dependency installation policy](SKILL.md#dependency-installation-policy).
+### Reading download context
+
+JSON includes one `context` for every `review:direct-shell-download` path. Text output includes it only for the examples shown (up to three per category). When a file has several matches, the highest-priority label wins:
+
+| Label | What to check |
+|---|---|
+| `executable` | A command appears in code. Check how the surrounding function is called. |
+| `agent-instruction` | An instruction file gives an agent a command to use or pass on. Check what triggers it. |
+| `unknown` | The available text is ambiguous. Read the surrounding lines before deciding. |
+| `documentation` | A guide or message presents the command to a reader. |
+| `historical` | A change record or archive describes an earlier procedure. |
+| `example-warning` | A comment, warning or illustrative example mentions the pattern. |
+
+These are text heuristics, not an execution trace or a full language parser. A label never clears a finding. Even a documentation example can execute remote code if copied. See the [dependency installation policy](SKILL.md#dependency-installation-policy).
 
 ## Default human-readable report
 
