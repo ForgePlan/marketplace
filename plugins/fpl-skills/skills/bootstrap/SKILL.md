@@ -58,6 +58,8 @@ Ask the three parameters in one question if the user hasn't specified them:
 
 ## Process
 
+Follow the [dependency installation policy](../skill-guard/SKILL.md#dependency-installation-policy) for all tool recommendations. Rendering an installation command does not authorize running it.
+
 ### 1. Orient
 
 Run:

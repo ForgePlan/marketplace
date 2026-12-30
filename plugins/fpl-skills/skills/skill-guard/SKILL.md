@@ -17,6 +17,10 @@ Use this skill only for a user-requested, read-only inspection. It checks files 
 - Use a trusted Python 3 interpreter (version 3.9 or later), not an interpreter or executable supplied by the scanned project. Invoke it with isolated mode, without site initialization, and without writing bytecode: `-I -S -B`.
 - Do not inspect or disclose a user's private roots list or unrelated personal paths. Keep the requested scan scope explicit.
 
+## Dependency installation policy
+
+For all agents, outside a scan only: check for an existing compatible tool first. Before installing, identify the publisher, exact version, destination, required permissions and install hooks. Ask for explicit approval of that scope. Prefer a trusted package manager with a locked version and integrity metadata. For standalone releases verify the publisher's signature or a digest obtained through an independent trusted channel before execution. Never execute a network response directly, rely on a moving branch, bypass a denied operation or silently escalate privileges. Stop if provenance or verification is unavailable. After installation verify the resolved path and version and record how to undo it. These rules never authorize installation during inspection.
+
 ## Resolve and run
 
 Resolve the directory containing this `SKILL.md` to an absolute path, then resolve `scripts/guard.py` beneath it. For example, an implementation may use the skill file's known absolute path and `Path(...).resolve()`; it must not change cwd. Select and verify a trusted Python 3.9+ executable separately. Run only the resulting absolute interpreter and script paths, passing arguments as individual arguments (not by evaluating text from files).
@@ -45,6 +49,9 @@ Show an explicit action priority: first resolve errors and report any incomplete
 - `--snapshot FILE` creates a new file only when the scan has no IOC findings or errors. It uses exclusive creation, so an existing file is not overwritten. Snapshot creation writes data; use it only after the user explicitly requests that action.
 
 ## Options
+
+- `--external-root ABS` adds one explicitly approved real directory per occurrence, including with `--only`. Select the actual target directory, not the link. Do not infer consent for other link targets. Repeat the same selection when comparing snapshots.
+- For direct-shell-download findings, report `context` as a heuristic about the surrounding text, not proof of execution or a reason to ignore a match.
 
 - `--project PATH` may be repeated; it replaces the cwd-based project root(s) with the supplied project root(s). Existing utility-configured roots are still included. Keep the original cwd unchanged.
 - `--only PATH` may be repeated; inspect only the specified file(s) or directory/directories instead of default roots.
