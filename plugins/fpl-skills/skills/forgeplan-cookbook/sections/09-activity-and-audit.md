@@ -54,7 +54,7 @@ forgeplan_import(data=json_string)
 forgeplan_import(data=json_string, force=true)    # overwrite existing artifacts
 ```
 
-**Gotcha**: import does not preserve assigned_number IDs across workspaces. Use for fresh imports into empty workspaces; for selective merge use the `forgeplan ingest` engine ([`09.6`](#096-forgeplan_ingest)).
+**Gotcha**: import does not preserve assigned_number IDs across workspaces. Use for fresh imports into empty workspaces; for selective merge use the `forgeplan ingest` engine ([`09.6`](#096-forgeplan_ingest--mapping-driven-plugin-output-ingestion)).
 
 ## 09.6 forgeplan_ingest — mapping-driven plugin output ingestion
 

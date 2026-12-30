@@ -11,6 +11,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 >
 > **Backfill (marketplace#250)**: entries v1.133.0 through v1.139.0 were written after the fact, each from the commit that carried its catalog bump. Where a change merged between two bumps and shipped without a version of its own, it is recorded under the release that first delivered it — the plugin cache is keyed on version, so an unbumped change reaches no user until the next bump.
 
+## [1.202.0] - 2026-12-30
+
+### Changed
+- `fpl-skills 2.13.0`: Agent Doctor distinguishes references from examples and groups findings across client copies. The issue tracker template explains how to check prior decisions without requiring an extra skill.
+
 ## [1.201.0] - 2026-12-30
 
 ### Changed

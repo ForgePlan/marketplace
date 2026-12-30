@@ -2,6 +2,12 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.13.0] — 2026-12-30
+
+### Changed
+- Agent Doctor checks local Markdown destinations and anchors, separates skill references from ordinary filenames and API fields, and groups repeated findings. Identical mirrors are informational.
+- The setup template now tells the reviewer how to consult the project's rejected-ideas archive instead of relying on an unavailable `triage` skill.
+
 ## [2.12.0] — 2026-12-30
 
 ### Changed
