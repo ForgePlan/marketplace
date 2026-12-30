@@ -14,6 +14,8 @@ SKILL_DIR = Path(__file__).resolve().parents[2] / "skills" / "skill-guard"
 PROGRAM = SKILL_DIR / "scripts"
 GUARD = PROGRAM / "guard.py"
 PYTHON = sys.executable
+sys.path.insert(0, str(PROGRAM))
+from guard import is_reference_file
 
 
 class GuardCliTests(unittest.TestCase):
@@ -456,6 +458,47 @@ class GuardCliTests(unittest.TestCase):
         proc = self.run_guard("--only", self.cwd / "absent", "--json")
         self.assertEqual(proc.returncode, 2)
 
+    def test_reference_hash_compatibility_is_exact_for_both_bundled_releases(self):
+        older = {
+            "rules.py": "cc57e107cdb42f28acea12f60571831e6a0f5969534fadc98b571184a02d8e5f",
+            "test_rules.py": "12a870c9c703e1d0a9dbe383169f4e3c222455fbaafbbccb3fea7405f95e7a8f",
+        }
+        current = {
+            "rules.py": "5f3422e277687594540131ec14d403780af6ff5bf769690a54260eb9d6b7043a",
+            "test_rules.py": "b8dee52aa8a0d6691c02bbb6c7620e8e7bb7fccdd70365282bd89d8088e38398",
+        }
+        for name in older:
+            with self.subTest(name=name):
+                self.assertTrue(is_reference_file(name, older[name]))
+                self.assertTrue(is_reference_file(name, current[name]))
+                self.assertFalse(is_reference_file(name, older[name] + "0"))
+                self.assertFalse(is_reference_file(name, current[name] + "0"))
+
+    def test_mixed_exact_name_fixtures_exempt_only_unchanged_files(self):
+        package = (self.cwd / "mixed-fixtures").resolve()
+        modified = package / "modified"
+        modified.mkdir(parents=True)
+        exact_rules = package / "rules.py"
+        exact_tests = package / "test_rules.py"
+        exact_rules.write_bytes((PROGRAM / "rules.py").read_bytes())
+        exact_tests.write_bytes((Path(__file__).with_name("test_rules.py")).read_bytes())
+        altered_rules = modified / "rules.py"
+        altered_tests = modified / "test_rules.py"
+        altered_rules.write_bytes(exact_rules.read_bytes() + b"\n# modified fixture\n")
+        altered_tests.write_bytes(exact_tests.read_bytes() + b"\n# modified fixture\n")
+
+        proc, report = self.json_result("--only", package)
+        self.assertEqual(proc.returncode, 1)
+        reference_paths = {item["path"] for item in report["reference_files"]}
+        self.assertEqual(reference_paths, {str(exact_rules), str(exact_tests)})
+        findings = {
+            (item["path"], item["code"])
+            for item in report["findings"]
+        }
+        finding_paths = {path for path, _ in findings}
+        self.assertIn(str(altered_rules), finding_paths)
+        self.assertIn(str(altered_tests), finding_paths)
+
     def test_bundled_reference_files_do_not_report_self_indicators(self):
         package = self.root / "skill-guard"
         scripts = package / "scripts"
@@ -463,11 +506,12 @@ class GuardCliTests(unittest.TestCase):
         for filename in ("guard.py", "rules.py"):
             shutil.copyfile(PROGRAM / filename, scripts / filename)
         shutil.copyfile(SKILL_DIR / "ioc.json", package / "ioc.json")
+        shutil.copyfile(Path(__file__).with_name("test_rules.py"), package / "test_rules.py")
 
         proc, report = self.json_result("--only", package)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         reference_paths = {Path(item["path"]).name for item in report["reference_files"]}
-        self.assertEqual(reference_paths, {"rules.py", "ioc.json"})
+        self.assertEqual(reference_paths, {"rules.py", "test_rules.py", "ioc.json"})
         self.assertEqual(report["findings"], [])
 
         modified = package / "modified"
