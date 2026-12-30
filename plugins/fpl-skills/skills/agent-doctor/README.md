@@ -20,13 +20,14 @@ python3 -ISB <absolute skill dir>/scripts/doctor.py --project /absolute/path/to/
 
 `--project PATH` is required. `-I -S -B` isolates Python from project/site configuration and prevents bytecode writes. Add only requested, authorized optional switches; no other flags or configuration keys are implied.
 
-Exit status: `0` no reported issues; `1` findings requiring human review; `2` incomplete diagnostic or operational failure. A clean result is not a safety certification. Record the exact command and scope, optional tools used, status, findings, and incomplete portions.
+Exit status: `0` nothing requiring review (informational messages may remain); `1` findings requiring human review; `2` incomplete diagnostic or operational failure. A clean result is not a safety certification. Record the exact command and scope, optional tools used, status, findings, and incomplete portions.
 
 ## Per-skill JSON classification
 
 When reporting a JSON inventory, classify each skill independently across its discovered copies:
 
-- `single` — exactly one copy was found.
+- `incomplete` — Doctor could not hash every copy. The affected skill's `classification` and `status` are `incomplete`, each failed digest is `null`, and the command exits `2`. Check access before comparing copies.
+- `single` — exactly one copy was found and hashed.
 - `identical-mirror` — multiple copies have identical content; they may still serve different consumers, roots, or workflows.
 - `older-cache-version` — copies differ in content, and every discovered copy belongs to the recognized OMP alias cache form `market___package___X.Y.Z`; all copies must identify the same marketplace and package, and each version must be a distinct stable three-part numeric version (`X.Y.Z`). Mixed local/cache copies, unknown or different marketplace/package identities, prerelease versions, or versions outside that form do not qualify; classify differing content as `content-conflict`. The highest cache version does not prove which copy is active.
 - `content-conflict` — contents differ and the strict older-version conditions are not met, including unknown or differing provider/package identity.
@@ -37,7 +38,20 @@ Preserve per-copy details, report the classification per skill, and leave all re
 
 The on-disk scan reports same-name OMP cache skills from different marketplace/package identities (`name-collision`), multiple Codex candidate sources such as `.agents/skills` and `.codex/skills` (`ambiguous-resolution`), and copies with differing `X-Screenpipe-Agent: claude` or `X-Screenpipe-Agent: codex` headers (`client-specific-variant`). It checks explicit missing skill references (`broken-skill-reference`), local Markdown file links (`broken-markdown-link`), and personal absolute home paths (`nonportable-path`), including the current user's home directory.
 
-Codex and Claude plugin caches are not added to the skill inventory. A separate bounded, symlink-free comparison reads only marketplace/package/version directory names from their caches and native OMP cache aliases; `cross-client-version-drift` compares the highest stable version per case-insensitive marketplace/package identity and never claims which version is active. Runtime guard drift compares presence of `<!-- zenflow-context-guard:begin -->` in same-named `SKILL.md` copies. Markdown checks skip fenced code, malformed/empty targets, NUL-containing targets, and links outside the skills collection; normalized sibling links such as `../other-skill/SKILL.md` are checked within that collection. File-level findings are deduplicated by file and check code and include a line number; inventory-level findings are deduplicated by skill or package identity.
+Codex and Claude plugin caches are not added to the skill inventory. `cross-client-version-drift` compares the highest stable version per case-insensitive marketplace/package identity using cache directory names only. It cannot establish which version is active. `runtime-guard-drift` compares the presence of `<!-- zenflow-context-guard:begin -->` in same-named `SKILL.md` copies.
+
+In `--json`, check `issues[].severity` first: `incomplete` marks gaps in coverage, `review` requires a decision, and `info` provides context. Identical mirrors alone need no intervention. For links, `target` identifies the destination and `locations` lists the files and lines. One broken link can recur across clients, and one file can reference several missing targets. Keep local paths private when sharing findings.
+
+### Choosing a path base
+
+| Target | Base |
+|---|---|
+| Bundled documentation | Resolve relative to the Markdown file containing the link. Link to sibling skills within the same collection. |
+| Project file | Use the selected repository or worktree root, not the skill installation directory. |
+| Another project | Specify a separate root, verify repository identity and check the target. Ask for the path if the project cannot be located. |
+| External tool | Document a root override and check the directory before running anything. Use `$HOME` only for an agreed home-relative layout. |
+
+Doctor checks local destinations and anchors, including `.md`, `README.md` and `index.md` alternatives. It does not execute examples, expand environment expressions in prose or search the whole disk. A historical attribution is not a live file dependency. Before changing a reference, establish where the document moved and whether it is still authoritative.
 
 ### Manual review and source consolidation
 

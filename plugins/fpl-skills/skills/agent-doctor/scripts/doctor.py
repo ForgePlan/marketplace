@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -29,7 +30,7 @@ _VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
 class SkillCopy:
     name: str
     path: Path
-    digest: str
+    digest: Optional[str]
     source: str
 
 
@@ -72,8 +73,8 @@ def _skill_name(directory: Path) -> str:
     return directory.name
 
 
-def _directory_digest(directory: Path) -> str:
-    """Hash skill file bytes without following symlinks."""
+def _directory_digest(directory: Path) -> Optional[str]:
+    """Hash skill files without following symlinks; return None if any read fails."""
     digest = hashlib.sha256()
     entries: list[Path] = []
     stack = [directory]
@@ -82,29 +83,34 @@ def _directory_digest(directory: Path) -> str:
         try:
             children = sorted(current.iterdir(), key=lambda p: p.name, reverse=True)
         except OSError:
-            continue
+            return None
         for entry in children:
+            try:
+                mode = entry.lstat().st_mode
+            except OSError:
+                return None
             entries.append(entry)
-            if not entry.is_symlink() and entry.is_dir():
+            if stat.S_ISDIR(mode) and not stat.S_ISLNK(mode):
                 stack.append(entry)
     entries.sort(key=lambda p: p.relative_to(directory).as_posix())
-    for entry in entries:
-        relative = entry.relative_to(directory).as_posix()
-        digest.update(relative.encode("utf-8", "surrogateescape"))
-        digest.update(b"\0")
-        try:
-            if entry.is_symlink():
+    try:
+        for entry in entries:
+            relative = entry.relative_to(directory).as_posix()
+            digest.update(relative.encode("utf-8", "surrogateescape"))
+            digest.update(b"\0")
+            mode = entry.lstat().st_mode
+            if stat.S_ISLNK(mode):
                 digest.update(b"L\0")
                 digest.update(os.readlink(str(entry)).encode("utf-8", "surrogateescape"))
-            elif entry.is_file():
+            elif stat.S_ISREG(mode):
                 digest.update(b"F\0")
                 with entry.open("rb") as stream:
                     for chunk in iter(lambda: stream.read(65536), b""):
                         digest.update(chunk)
-            elif entry.is_dir():
+            elif stat.S_ISDIR(mode):
                 digest.update(b"D\0")
-        except OSError:
-            digest.update(b"ERROR\0")
+    except OSError:
+        return None
     return digest.hexdigest()
 
 
@@ -135,7 +141,11 @@ def _direct_skills(root: Path, source: str, issues: list[dict[str, str]]) -> lis
             continue
         if not manifest.is_file():
             continue
-        found.append(SkillCopy(_skill_name(child), child, _directory_digest(child), source))
+        digest = _directory_digest(child)
+        if digest is None:
+            issues.append({"severity": "incomplete", "code": "skill-digest-failed", "path": str(child),
+                           "message": "Could not read all skill content needed to compare copies."})
+        found.append(SkillCopy(_skill_name(child), child, digest, source))
         stack = [child]
         while stack:
             current = stack.pop()
@@ -208,24 +218,33 @@ def _inventory(project: Path, home: Path) -> tuple[list[dict[str, Any]], list[di
     results: list[dict[str, Any]] = []
     for name in sorted(grouped, key=str.casefold):
         members = grouped[name]
+        digest_incomplete = any(member.digest is None for member in members)
         variants: dict[str, list[SkillCopy]] = {}
         for member in members:
-            variants.setdefault(member.digest, []).append(member)
-        classification = "single" if len(members) == 1 else "identical-mirror" if len(variants) == 1 else "content-conflict"
+            if member.digest is not None:
+                variants.setdefault(member.digest, []).append(member)
+        classification = ("incomplete" if digest_incomplete else
+                          "single" if len(members) == 1 else
+                          "identical-mirror" if len(variants) == 1 else "content-conflict")
         identities = [_copy_identity(member) for member in members] if len(variants) > 1 else []
-        if len(variants) > 1 and all(identity[2] is not None for identity in identities):
+        if not digest_incomplete and len(variants) > 1 and all(identity[2] is not None for identity in identities):
             providers = {(identity[0], identity[1]) for identity in identities}
             versions = {identity[2] for identity in identities}
             if len(providers) == 1 and len(versions) == len(members):
                 newest = max(identity[2] for identity in identities)
                 classification = "older-cache-version"
-        status = "on-disk-conflict" if classification in ("content-conflict", "older-cache-version") else ("mirrored" if classification == "identical-mirror" else "single")
+        status = ("incomplete" if classification == "incomplete" else
+                  "on-disk-conflict" if classification in ("content-conflict", "older-cache-version") else
+                  "mirrored" if classification == "identical-mirror" else "single")
         newest_version = None
         if classification == "older-cache-version":
             newest_version = ".".join(str(part) for part in max(identity[2] for identity in identities))
         results.append({"name": name, "classification": classification, "newest_cache_version": newest_version, "status": status,
                         "scope": "on-disk inventory; this does not establish runtime visibility",
                         "copies": [{"source": member.source, "path": str(member.path), "sha256": member.digest} for member in members]})
+        if classification == "identical-mirror":
+            issues.append({"severity": "info", "code": "identical-skill-mirror", "path": name,
+                           "message": "Identical on-disk copies were found; no content conflict is present."})
         if status == "on-disk-conflict":
             issues.append({"severity": "review", "code": "on-disk-skill-conflict", "path": name, "message": "On-disk copies with this skill name have different contents; runtime visibility is not inferred."})
     return results, issues
@@ -456,25 +475,62 @@ def _markdown_lines(path: Path) -> Iterable[tuple[int, str]]:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
-    fence_char = ""
-    fence_size = 0
+    fence: Optional[tuple[str, int]] = None
+    in_indented_code = False
+    previous_blank = True
     for number, line in enumerate(text.splitlines(), 1):
-        fence = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
-        if fence_char:
-            if fence and fence.group(1)[0] == fence_char and len(fence.group(1)) >= fence_size:
-                fence_char = ""
-                fence_size = 0
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence is not None:
+            if marker:
+                char = marker.group(1)[0]
+                size = len(marker.group(1))
+                if char == fence[0] and size >= fence[1] and not marker.group(2).strip():
+                    fence = None
             continue
-        if fence:
-            fence_char = fence.group(1)[0]
-            fence_size = len(fence.group(1))
+        if not line.strip():
+            previous_blank = True
             continue
+        elif in_indented_code and (line.startswith("    ") or line.startswith("\t")):
+            continue
+        else:
+            in_indented_code = False
+        if marker:
+            fence = (marker.group(1)[0], len(marker.group(1)))
+            continue
+        if previous_blank and (line.startswith("    ") or line.startswith("\t")):
+            in_indented_code = True
+            previous_blank = False
+            continue
+        previous_blank = False
         yield number, line
 
 
+def _markdown_code_spans(line: str) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    position = 0
+    while position < len(line):
+        if line[position] != "`":
+            position += 1
+            continue
+        end = position
+        while end < len(line) and line[end] == "`":
+            end += 1
+        delimiter = line[position:end]
+        close = line.find(delimiter, end)
+        if close < 0:
+            position = end
+            continue
+        spans.append((position, close + len(delimiter)))
+        position = close + len(delimiter)
+    return spans
+
+
 def _markdown_link_targets(line: str) -> Iterable[str]:
+    code_spans = _markdown_code_spans(line)
     opener = re.compile(r"\[[^\]]*\]\(")
     for match in opener.finditer(line):
+        if any(start <= match.start() < end for start, end in code_spans):
+            continue
         start = match.end()
         depth = 1
         escaped = False
@@ -493,18 +549,90 @@ def _markdown_link_targets(line: str) -> Iterable[str]:
                     break
 
 
+def _markdown_slug(value: str) -> str:
+    value = re.sub(r"<[^>]*>", "", value).casefold().strip()
+    value = re.sub(r"[^\w\-\s]", "", value, flags=re.UNICODE)
+    return re.sub(r"\s", "-", value)
+
+
+def _markdown_anchors(path: Path) -> set[str]:
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+    previous_line: Optional[str] = None
+    previous_number = 0
+    for number, line in _markdown_lines(path):
+        code_spans = _markdown_code_spans(line)
+        for explicit in re.finditer(r"<[A-Za-z][^>]*?(?<![\w:-])id\s*=\s*[\"']([^\"']+)[\"']", line, re.I):
+            if not any(start <= explicit.start() < end for start, end in code_spans):
+                anchors.add(explicit.group(1))
+        setext = re.match(r"^\s{0,3}(=+|-+)\s*$", line)
+        if setext and previous_line is not None and number == previous_number + 1:
+            explicit_heading = re.search(r"\s+\{#([^}]+)\}\s*$", previous_line)
+            text = re.sub(r"\s+\{#[^}]+\}\s*$", "", previous_line)
+            slug = _markdown_slug(text)
+            count = counts.get(slug, 0)
+            counts[slug] = count + 1
+            anchors.add(explicit_heading.group(1) if explicit_heading else slug + ("-%d" % count if count else ""))
+        else:
+            heading = re.match(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
+            if heading:
+                explicit_heading = re.search(r"\s+\{#([^}]+)\}\s*$", heading.group(1))
+                text = re.sub(r"\s+\{#[^}]+\}\s*$", "", heading.group(1))
+                slug = _markdown_slug(text)
+                count = counts.get(slug, 0)
+                counts[slug] = count + 1
+                anchors.add(explicit_heading.group(1) if explicit_heading else slug + ("-%d" % count if count else ""))
+        previous_line = line
+        previous_number = number
+    return anchors
+
+
+def _local_markdown_candidates(collection: Path, base: Path, decoded: str) -> list[Path]:
+    candidate = Path(os.path.abspath(os.path.normpath(str(base / decoded))))
+    candidates = [candidate]
+    if not candidate.suffix:
+        candidates.extend((candidate.with_suffix(".md"), candidate / "README.md", candidate / "index.md"))
+    return [path for path in candidates if _safe_local_target(collection, path) is True]
+
+
+def _valid_fragment(target: Path, fragment: str, cache: dict[Path, set[str]]) -> bool:
+    if not fragment:
+        return True
+    if target.is_dir():
+        candidates = (target / "README.md", target / "index.md")
+        target = next((path for path in candidates if _safe_local_target(target.parent, path) is True), target)
+    if not target.is_file() or target.suffix.casefold() != ".md":
+        return False
+    if target not in cache:
+        cache[target] = _markdown_anchors(target)
+    return fragment in cache[target]
+
+
 def _advisory_checks(project: Path, home: Path, inventory: list[dict[str, Any]], issues: list[dict[str, str]]) -> None:
     copies = [(item["name"], copy) for item in inventory for copy in item["copies"]]
-    emitted = {(issue["code"], issue.get("path", "")) for issue in issues}
+    issue_groups: dict[tuple[Any, ...], dict[str, Any]] = {}
 
-    def report(code: str, path: str, line: Optional[int], message: str) -> None:
-        key = (code, path)
-        if key in emitted:
+    def report(code: str, path: str, line: Optional[int], message: str, severity: str = "review",
+               detail: Optional[str] = None, group_key: Optional[tuple[Any, ...]] = None) -> None:
+        key = group_key if group_key is not None else ("path", code, path)
+        existing = issue_groups.get(key)
+        location = {"path": path, "severity": severity}
+        if line is not None:
+            location["line"] = str(line)
+        if existing is not None:
+            locations = existing.setdefault("locations", [])
+            if location not in locations:
+                locations.append(location)
+            if severity == "review":
+                existing["severity"] = "review"
             return
-        emitted.add(key)
-        issue = {"severity": "review", "code": code, "path": path, "message": message}
+        issue = {"severity": severity, "code": code, "path": path, "message": message}
         if line is not None:
             issue["line"] = str(line)
+        if detail is not None:
+            issue["target"] = detail
+        issue["locations"] = [location]
+        issue_groups[key] = issue
         issues.append(issue)
 
     package_by_name: dict[str, set[tuple[str, str]]] = {}
@@ -537,7 +665,10 @@ def _advisory_checks(project: Path, home: Path, inventory: list[dict[str, Any]],
     for name, packages in package_by_name.items():
         if len(packages) > 1:
             report("name-collision", name, None, "The same skill name is present in different OMP plugin packages.")
+    classifications = {item["name"]: item["classification"] for item in inventory}
     for name, clients in clients_by_name.items():
+        if classifications.get(name) == "identical-mirror":
+            continue
         for client, sources in clients.items():
             if len(sources) > 1:
                 report("ambiguous-resolution", name, None, "Multiple on-disk skill sources may resolve for client %s." % client)
@@ -557,19 +688,32 @@ def _advisory_checks(project: Path, home: Path, inventory: list[dict[str, Any]],
         r"(?P<name>[A-Za-z0-9_.-]+)(?:/SKILL\.md)?(?=$|[\s`\"'<>),.;:])"
     )
     reference_patterns = (
-        re.compile(r"(?<![A-Za-z0-9_])skill://([A-Za-z0-9_.-]+)"),
+        re.compile(r"(?<![A-Za-z0-9_])skill://([A-Za-z0-9_.-]*[A-Za-z0-9_-])(?=$|[/\s`\"'<>),;:.])"),
         re.compile(r"(?i)\bread\s+`([A-Za-z0-9_.-]+)`"),
         re.compile(r"(?i)`([A-Za-z0-9_.-]+)`\s+skill\b"),
     )
-    home_pattern = re.compile(r"(?:/Users/[^/\s`\"'<>),.;:]+|/home/[^/\s`\"'<>),.;:]+)")
     supplied_homes = {str(home).rstrip(os.sep), str(_resolve(home)).rstrip(os.sep)}
-    current_home_patterns = tuple(re.compile(re.escape(value) + r"(?=$|[/\s`\"'<>),.;:])") for value in supplied_homes if value)
     configured_skill_roots = (
         project / ".agents/skills", project / ".claude/skills", project / ".omp/skills",
         home / ".agents/skills", home / ".claude/skills", home / ".omp/skills",
         home / ".omp/agent/skills", home / ".codex/skills",
     )
-    for _, copy in copies:
+    anchors_cache: dict[Path, set[str]] = {}
+    def template_context(path: Path, line_number: int) -> bool:
+        active_levels: list[int] = []
+        for number, row in _markdown_lines(path):
+            if number > line_number:
+                break
+            heading = re.match(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", row)
+            if not heading:
+                continue
+            level = len(heading.group(1))
+            active_levels = [active for active in active_levels if active < level]
+            if re.search(r"\b(?:skill\s+)?templates?\b", heading.group(2), re.I):
+                active_levels.append(level)
+        return bool(active_levels)
+
+    for skill_name, copy in copies:
         skill_root = Path(copy["path"])
         collection = skill_root.parent
         owner = project if copy["source"].startswith("project:") else home
@@ -589,6 +733,8 @@ def _advisory_checks(project: Path, home: Path, inventory: list[dict[str, Any]],
                 elif entry.is_file() and entry.suffix.casefold() == ".md":
                     markdown_files.append(entry)
         for markdown in markdown_files:
+            relative_doc = markdown.relative_to(skill_root).as_posix()
+            digest = copy["sha256"] or str(skill_root)
             for line_number, line in _markdown_lines(markdown):
                 for target_text in _markdown_link_targets(line):
                     raw = target_text.strip()
@@ -601,19 +747,47 @@ def _advisory_checks(project: Path, home: Path, inventory: list[dict[str, Any]],
                         target = raw[1:close].strip()
                     else:
                         target = raw.split(maxsplit=1)[0]
-                    if not target or target.startswith(("#", "/", "//")) or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target):
+                    if not target or target.startswith(("/", "//")) or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target):
                         continue
                     try:
-                        decoded = unquote(target.split("#", 1)[0].split("?", 1)[0])
-                        if not decoded or "\x00" in decoded:
+                        path_part, separator, fragment = target.partition("#")
+                        path_part = path_part.split("?", 1)[0]
+                        decoded = unquote(path_part)
+                        fragment = unquote(fragment) if separator else ""
+                        if "\x00" in decoded or "\x00" in fragment:
                             continue
-                        normalized = Path(os.path.abspath(os.path.normpath(str(markdown.parent / decoded))))
+                        if not decoded:
+                            candidates = [markdown]
+                        else:
+                            candidates = _local_markdown_candidates(collection, markdown.parent, decoded)
                     except (OSError, ValueError):
                         continue
-                    exists = _safe_local_target(collection, normalized)
-                    if exists is False:
-                        report("broken-markdown-link", str(markdown), line_number, "Local Markdown link target is missing within this skills collection.")
-                for match in absolute_skill_reference.finditer(line):
+                    target_path = next((candidate for candidate in candidates
+                                        if _valid_fragment(candidate, fragment, anchors_cache)), None)
+                    if target.casefold() == "url" and target_path is None and template_context(markdown, line_number):
+                        report("template-placeholder-link", str(markdown), line_number,
+                               "Markdown template contains a placeholder URL, not a local link.",
+                               severity="info", detail=target,
+                               group_key=("template-placeholder-link", skill_name, digest, target, relative_doc))
+                        continue
+                    if candidates and target_path is None:
+                        report("broken-markdown-link", str(markdown), line_number,
+                               "Local Markdown link target or fragment is missing within this skills collection.",
+                               detail=_safe_untruncated_text(target),
+                               group_key=("broken-markdown-link", skill_name, digest, target, relative_doc))
+                    elif not candidates and decoded:
+                        probe = Path(os.path.abspath(os.path.normpath(str(markdown.parent / decoded))))
+                        probes = [probe] if probe.suffix else [
+                            probe, probe.with_suffix(".md"), probe / "README.md", probe / "index.md"
+                        ]
+                        if probes and all(_safe_local_target(collection, candidate) is False for candidate in probes):
+                            report("broken-markdown-link", str(markdown), line_number,
+                                   "Local Markdown link target or fragment is missing within this skills collection.",
+                                   detail=_safe_untruncated_text(target),
+                                   group_key=("broken-markdown-link", skill_name, digest, target, relative_doc))
+                absolute_matches = list(absolute_skill_reference.finditer(line))
+                absolute_spans = [match.span() for match in absolute_matches]
+                for match in absolute_matches:
                     raw_path = match.group("path")
                     root_suffix = match.group("root")
                     if raw_path.startswith("~"):
@@ -626,24 +800,81 @@ def _advisory_checks(project: Path, home: Path, inventory: list[dict[str, Any]],
                         continue
                     authorized = next((root for root in configured_skill_roots
                                        if target == root or root in target.parents), None)
+                    if (match.group("name").casefold() == "name" and
+                            re.search(r"\btemplate\b", line, re.I)):
+                        continue
                     if (authorized is not None and
                             not _has_symlink_below(project if authorized in configured_skill_roots[:3] else home, authorized) and
                             _safe_local_target(authorized, target) is False):
-                        report("broken-skill-reference", str(markdown), line_number, "Explicit local skill path is missing from its indicated root.")
+                        reference = match.group(0)
+                        report("broken-skill-reference", str(markdown), line_number,
+                               "Explicit local skill path is missing from its indicated root.",
+                               detail=_safe_untruncated_text(reference),
+                               group_key=("broken-skill-reference", skill_name, digest, reference, relative_doc))
                 for match in path_reference.finditer(line):
+                    if any(start <= match.start() < end for start, end in absolute_spans):
+                        continue
                     target = owner / match.group("root") / match.group("name") / "SKILL.md"
                     try:
                         target = Path(os.path.abspath(os.path.normpath(str(target))))
                     except (OSError, ValueError):
                         continue
+                    if (match.group("name").casefold() == "name" and
+                            re.search(r"\btemplate\b", line, re.I)):
+                        continue
                     if not _has_symlink_below(owner, owner / match.group("root")) and _safe_local_target(owner, target) is False:
-                        report("broken-skill-reference", str(markdown), line_number, "Explicit local skill path is missing from its indicated root.")
+                        reference = "%s/%s/SKILL.md" % (match.group("root"), match.group("name"))
+                        report("broken-skill-reference", str(markdown), line_number,
+                               "Explicit local skill path is missing from its indicated root.",
+                               detail=reference,
+                               group_key=("broken-skill-reference", skill_name, digest, reference, relative_doc))
                 for pattern in reference_patterns:
                     for match in pattern.finditer(line):
-                        if match.group(1).casefold() not in available_names:
-                            report("broken-skill-reference", str(markdown), line_number, "Explicit local skill reference does not match an inventoried skill.")
-                if any(pattern.search(line) for pattern in current_home_patterns) or home_pattern.search(line):
-                    report("nonportable-path", str(markdown), line_number, "Skill content contains an absolute personal home path, including the current home.")
+                        name = match.group(1).casefold()
+                        if pattern is reference_patterns[1] and (
+                                "." in name or ("-" not in name and name not in available_names)):
+                            continue
+                        if pattern is reference_patterns[2] and re.match(
+                                r"\s+packs?\b", line[match.end():], re.I):
+                            continue
+                        if name in available_names:
+                            continue
+                        report("broken-skill-reference", str(markdown), line_number,
+                               "Explicit local skill reference does not match an inventoried skill.",
+                               detail=name, group_key=("broken-skill-reference", skill_name, digest, name, relative_doc))
+                personal_paths: list[tuple[int, int, str]] = []
+                for match in re.finditer(r"(?:/Users|/home)/[^\s`\"'<>),;]+", line):
+                    personal_paths.append((match.start(), match.end(), match.group(0).rstrip(".,:")))
+                for supplied in supplied_homes:
+                    if not supplied:
+                        continue
+                    for match in re.finditer(re.escape(supplied), line):
+                        end = match.end()
+                        if end < len(line) and line[end] not in "/ \t\r\n`\"'<>),.;:":
+                            continue
+                        while end < len(line) and line[end] not in " \t\r\n`\"'<>),;":
+                            end += 1
+                        detail = line[match.start():end].rstrip(".,:")
+                        if not any(start == match.start() and value == detail
+                                   for start, _, value in personal_paths):
+                            personal_paths.append((match.start(), end, detail))
+                for start, _, detail in sorted(personal_paths):
+                    sentence_start = max(line.rfind(mark, 0, start) for mark in ".!?;")
+                    context = line[sentence_start + 1:start]
+                    historical_container = bool(re.fullmatch(
+                        r"\s*(?:[-*+]\s+)?fixed\s+(?:the\s+)?docker\s+image(?:\s+[a-z0-9_-]+){0,6}\s+"
+                        r"(?:for|to\s+chmod(?:\s+\d+)?)\s*`?\s*",
+                        context, re.I
+                    ))
+                    historical_attribution = bool(re.fullmatch(
+                        r"\s*(?:extracted|copied|adapted|derived)\s+[^;.!?]+?\s+from\s*`?", context, re.I
+                    )) and detail.endswith(("/.claude/CLAUDE.md", "/AGENTS.md"))
+                    historical = historical_container or historical_attribution
+                    report("nonportable-path", str(markdown), line_number,
+                           "Skill content contains an absolute personal home path, including the current home.",
+                           severity="info" if historical else "review",
+                           detail=_safe_untruncated_text(detail),
+                           group_key=("nonportable-path", skill_name, digest, detail, relative_doc))
 
 
 def _instruction_sizes(project: Path) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
@@ -786,6 +1017,8 @@ def _examples(inventory: Iterable[dict[str, Any]], issues: list[dict[str, str]])
                  "external-symlink": "Replace the external instruction-file symlink at %s with project-local content or an approved reference.",
                  "agents-md-size": "Review %s and move reusable detail into referenced files."}
     for issue in issues:
+        if issue["severity"] != "review":
+            continue
         template = templates.get(issue["code"])
         if template is not None and issue["code"] not in categories:
             categories.add(issue["code"])
@@ -799,6 +1032,23 @@ def _safe_text(value: Any, limit: int = 240) -> str:
     text = str(value)
     escaped = "".join("\\x%02x" % ord(char) if ord(char) < 32 or ord(char) == 127 else char for char in text)
     return escaped if len(escaped) <= limit else escaped[:limit - 3] + "..."
+
+
+def _issue_categories(issues: list[dict[str, Any]], limit: int = 5) -> list[tuple[str, list[dict[str, Any]]]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for issue in issues:
+        grouped.setdefault(issue["code"], []).append(issue)
+    rank = {"incomplete": 0, "review": 1, "info": 2}
+    ordered = sorted(
+        grouped.items(),
+        key=lambda item: (min(rank.get(issue["severity"], 3) for issue in item[1]), item[0]),
+    )
+    return ordered[:limit]
+
+
+def _safe_untruncated_text(value: Any) -> str:
+    text = str(value)
+    return "".join("\\x%02x" % ord(char) if ord(char) < 32 or ord(char) == 127 else char for char in text)
 
 
 def _optional_text(optional: dict[str, Any]) -> list[str]:
@@ -886,7 +1136,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     issues.append({"severity": "incomplete", "code": "guard-invalid", "path": str(guard), "message": "skill-guard returned invalid or incomplete JSON; raw output was not retained."})
                     optional["guard"] = {"status": "failed", "exit_code": 1}
     incomplete = any(issue["severity"] == "incomplete" for issue in issues)
-    status = "incomplete" if incomplete else "review" if issues else "clean"
+    review = any(issue["severity"] == "review" for issue in issues)
+    status = "incomplete" if incomplete else "review" if review else "clean"
     report = {"status": status, "project": str(project), "skills": inventory, "instruction_files": instruction_sizes, "optional": optional, "issues": issues, "examples": _examples(inventory, issues)}
     if args.json:
         print(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
@@ -894,8 +1145,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("Agent Doctor: %s" % status.upper())
         print("Project: %s" % _safe_text(project))
         print("Skills: %d" % len(inventory))
-        counts = {classification: sum(1 for item in inventory if item["classification"] == classification) for classification in ("single", "identical-mirror", "older-cache-version", "content-conflict")}
-        print("  Single: %d; identical mirrors: %d; older cache versions: %d; content conflicts: %d" % (counts["single"], counts["identical-mirror"], counts["older-cache-version"], counts["content-conflict"]))
+        counts = {classification: sum(1 for item in inventory if item["classification"] == classification) for classification in ("single", "identical-mirror", "older-cache-version", "content-conflict", "incomplete")}
+        print("  Single: %d; identical mirrors: %d; older cache versions: %d; content conflicts: %d; incomplete: %d" % (counts["single"], counts["identical-mirror"], counts["older-cache-version"], counts["content-conflict"], counts["incomplete"]))
 
         print("Instruction files: %d" % len(instruction_sizes))
         for item in instruction_sizes:
@@ -905,19 +1156,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             for line in _optional_text(optional):
                 print("  " + _safe_text(line))
         if issues:
-            counts = {severity: sum(1 for issue in issues if issue["severity"] == severity) for severity in ("incomplete", "review")}
-            print("Issues: %d (incomplete: %d; review: %d)" % (len(issues), counts["incomplete"], counts["review"]))
-            grouped: dict[str, list[dict[str, str]]] = {}
-            for issue in issues:
-                grouped.setdefault(issue["code"], []).append(issue)
-            for code, members in list(grouped.items())[:5]:
-                example = members[0]
+            counts = {severity: sum(1 for issue in issues if issue["severity"] == severity)
+                      for severity in ("incomplete", "review", "info")}
+            print("Issues: %d (incomplete: %d; review: %d; info: %d)" %
+                  (len(issues), counts["incomplete"], counts["review"], counts["info"]))
+            grouped = _issue_categories(issues)
+            for code, members in grouped:
+                example = next((issue for issue in members if issue["severity"] != "info"), members[0])
                 print("  %-28s %4d  %s" % (code, len(members), _safe_text(example["message"])))
-            if len(grouped) > 5:
-                print("  ... %d more categories; use --json for full inventory." % (len(grouped) - 5))
+            total_categories = len({issue["code"] for issue in issues})
+            if total_categories > len(grouped):
+                print("  ... %d more categories; use --json for full inventory." % (total_categories - len(grouped)))
         for example in report["examples"]:
             print("  Action: " + _safe_text(example))
-    return 2 if incomplete else 1 if issues else 0
+    return 2 if incomplete else 1 if review else 0
 
 
 if __name__ == "__main__":

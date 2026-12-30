@@ -78,8 +78,11 @@ Anything an agent must never do here, in one line each. Defaults worth keeping:
 
 ## Out-of-scope archive
 
-Rejected ideas live in `.out-of-scope/{topic}.md`. The `triage` skill reads
-them before grilling, to avoid re-suggesting things you already declined.
+Keep rejected ideas in `.out-of-scope/{topic}.md` relative to the project root.
+Before proposing work or asking the reporter to clarify an idea, check the
+archive for the same topic. If it was declined, cite the decision and ask
+what has changed before reopening the discussion. If no entry exists, continue
+with the normal review. An unreadable archive is not evidence of an empty one.
 
 Template entry:
 
