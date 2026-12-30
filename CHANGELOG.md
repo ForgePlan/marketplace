@@ -11,6 +11,11 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 >
 > **Backfill (marketplace#250)**: entries v1.133.0 through v1.139.0 were written after the fact, each from the commit that carried its catalog bump. Where a change merged between two bumps and shipped without a version of its own, it is recorded under the release that first delivered it — the plugin cache is keyed on version, so an unbumped change reaches no user until the next bump.
 
+## [1.204.0] - 2026-12-30
+
+### Fixed
+- `fpl-skills` 2.14.1: cached copies of unchanged Skill Guard reference files no longer block snapshots after an upgrade.
+
 ## [1.203.0] - 2026-12-30
 
 ### Changed

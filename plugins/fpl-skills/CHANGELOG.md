@@ -2,6 +2,11 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.14.1] — 2026-12-30
+
+### Fixed
+- Skill Guard recognizes both current and previous bundled rules and test files by exact filename and SHA-256. Modified copies still undergo normal inspection.
+
 ## [2.14.0] — 2026-12-30
 
 ### Added

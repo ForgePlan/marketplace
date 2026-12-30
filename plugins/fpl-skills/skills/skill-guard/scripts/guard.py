@@ -16,11 +16,25 @@ BLOCK = 65536
 OVERLAP = 4096
 LOCK_LIMIT = 16 * 1024 * 1024
 REFERENCE_FILES = {
-    # Marketplace caches also contain the plugin's inert regression examples.
-    "test_rules.py": "b8dee52aa8a0d6691c02bbb6c7620e8e7bb7fccdd70365282bd89d8088e38398",
-    "rules.py": "5f3422e277687594540131ec14d403780af6ff5bf769690a54260eb9d6b7043a",
-    "ioc.json": "c13678d3d6612462ba1d4087e41cdd4f7863865aed7ea8056f2c4638ad5b9080",
+    # Both shipped releases are recognized only by exact content hash.
+    "test_rules.py": frozenset({
+        "12a870c9c703e1d0a9dbe383169f4e3c222455fbaafbbccb3fea7405f95e7a8f",
+        "b8dee52aa8a0d6691c02bbb6c7620e8e7bb7fccdd70365282bd89d8088e38398",
+    }),
+    "rules.py": frozenset({
+        "cc57e107cdb42f28acea12f60571831e6a0f5969534fadc98b571184a02d8e5f",
+        "5f3422e277687594540131ec14d403780af6ff5bf769690a54260eb9d6b7043a",
+    }),
+    "ioc.json": frozenset({
+        "c13678d3d6612462ba1d4087e41cdd4f7863865aed7ea8056f2c4638ad5b9080",
+    }),
 }
+
+
+def is_reference_file(name, digest):
+    return digest in REFERENCE_FILES.get(name, ())
+
+
 AGENTS = "agents claude codex cursor hermes omp omp/agent pi/agent config/opencode opencode gemini gemini/config gemini/antigravity cline copilot config/agents codeium/windsurf roo trae kiro augment codebuddy commandcode continue crush factory goose junie kilocode kode mcpjam mux neovate openhands pochi qoder qwen zencoder config/goose config/crush windsurf openclaw/workspace".split()
 
 
@@ -351,8 +365,7 @@ def scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes):
         return
     result["files"] += 1
     hex_digest = digest.hexdigest()
-    reference_digest = REFERENCE_FILES.get(path.name)
-    is_reference = reference_digest is not None and hex_digest == reference_digest
+    is_reference = is_reference_file(path.name, hex_digest)
     for logical in logical_paths:
         result["file_hashes"][logical] = hex_digest
         if is_reference:
