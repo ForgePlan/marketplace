@@ -17,8 +17,8 @@ OVERLAP = 4096
 LOCK_LIMIT = 16 * 1024 * 1024
 REFERENCE_FILES = {
     # Marketplace caches also contain the plugin's inert regression examples.
-    "test_rules.py": "12a870c9c703e1d0a9dbe383169f4e3c222455fbaafbbccb3fea7405f95e7a8f",
-    "rules.py": "cc57e107cdb42f28acea12f60571831e6a0f5969534fadc98b571184a02d8e5f",
+    "test_rules.py": "b8dee52aa8a0d6691c02bbb6c7620e8e7bb7fccdd70365282bd89d8088e38398",
+    "rules.py": "5f3422e277687594540131ec14d403780af6ff5bf769690a54260eb9d6b7043a",
     "ioc.json": "c13678d3d6612462ba1d4087e41cdd4f7863865aed7ea8056f2c4638ad5b9080",
 }
 AGENTS = "agents claude codex cursor hermes omp omp/agent pi/agent config/opencode opencode gemini gemini/config gemini/antigravity cline copilot config/agents codeium/windsurf roo trae kiro augment codebuddy commandcode continue crush factory goose junie kilocode kode mcpjam mux neovate openhands pochi qoder qwen zencoder config/goose config/crush windsurf openclaw/workspace".split()
@@ -28,6 +28,7 @@ def parser():
     p = argparse.ArgumentParser(description="Check local AI-agent skills, their sources, and SHA-256 integrity.")
     p.add_argument("--project", action="append", type=Path, default=[], metavar="PATH", help="use PATH as a project root instead of the current directory; repeatable")
     p.add_argument("--only", action="append", type=Path, default=[], metavar="PATH", help="scan only this file or directory; repeatable")
+    p.add_argument("--external-root", action="append", type=Path, default=[], metavar="PATH", help="explicitly scan this real directory and descendants; repeatable")
     p.add_argument("--allow", type=Path, metavar="FILE", help="allowed sources, one per line")
     p.add_argument("--json", action="store_true", help="print JSON instead of a short report")
     p.add_argument("--snapshot", type=Path, metavar="NEW_FILE", help="create a new snapshot without overwriting an existing file")
@@ -50,6 +51,29 @@ def has_symlink_component(path):
     return False
 
 
+def reject_git_roots(roots, explicit_roots, result):
+    """Reject explicit roots that are under a pruned .git directory."""
+    explicit = {Path(os.path.abspath(os.fspath(root))) for root in explicit_roots}
+    accepted = []
+    for supplied in roots:
+        root = Path(os.path.abspath(os.fspath(supplied)))
+        if root in explicit and is_git_excluded(root):
+            add_finding(result, "error:directory-skipped", root)
+            result["errors"].append(f"{root}: explicit path is inside a skipped .git directory")
+            continue
+        accepted.append(root)
+    return accepted
+
+
+def is_git_excluded(path):
+    if ".git" in path.parts:
+        return True
+    try:
+        return ".git" in path.resolve(strict=True).parts
+    except (OSError, RuntimeError):
+        return False
+
+
 def default_roots(projects):
     roots = []
     bases = [Path.home(), *(projects or [Path.cwd()])]
@@ -62,11 +86,32 @@ def default_roots(projects):
     return roots
 
 
-def add_finding(result, code, path):
+_CONTEXT_ORDER = {
+    "example-warning": 0,
+    "historical": 1,
+    "documentation": 2,
+    "unknown": 3,
+    "agent-instruction": 4,
+    "executable": 5,
+}
+
+
+def add_finding(result, code, path, context=None):
     item = (code, str(path))
     if item not in result["_finding_keys"]:
         result["_finding_keys"].add(item)
-        result["findings"].append({"code": code, "path": str(path)})
+        finding = {"code": code, "path": str(path)}
+        if code == "review:direct-shell-download":
+            finding["context"] = context or "unknown"
+        result["findings"].append(finding)
+        return
+    if code == "review:direct-shell-download" and context:
+        for finding in result["findings"]:
+            if finding["code"] == code and finding["path"] == str(path):
+                old = finding.get("context", "unknown")
+                if _CONTEXT_ORDER[context] > _CONTEXT_ORDER[old]:
+                    finding["context"] = context
+                break
 
 
 def load_database(path):
@@ -120,17 +165,36 @@ def record_path_links(path, boundaries, result):
             continue
         try:
             target = prefix.resolve(strict=True)
-            related = is_within(target, boundaries) or (prefix != path and any(target == root or target in root.parents for root in boundaries))
-            state = "internal" if related else "external"
+            if is_git_excluded(target):
+                state = "excluded"
+            else:
+                related = is_within(target, boundaries) or (prefix != path and any(target == root or target in root.parents for root in boundaries))
+                state = "internal" if related else "external"
         except (OSError, RuntimeError):
             state = "broken"
         add_link(result, prefix, raw_target, state)
 
 
-def walk(roots, explicit_roots, result):
-    """Scan only real default roots or explicitly authorised roots and their descendants."""
+def walk(roots, explicit_roots, result, isolated_roots=(), visited_dirs=None):
+    """Scan selected roots without allowing isolated roots to authorize each other."""
+    if visited_dirs is None:
+        visited_dirs = set()
     roots = [Path(os.path.abspath(os.fspath(root))) for root in roots]
     explicit = {Path(os.path.abspath(os.fspath(root))) for root in explicit_roots}
+    roots = reject_git_roots(roots, explicit, result)
+    explicit.intersection_update(roots)
+    isolated = {Path(os.path.abspath(os.fspath(root))) for root in isolated_roots}
+    if isolated:
+        shared_roots = [root for root in roots if root not in isolated]
+        shared_explicit = [root for root in explicit if root not in isolated]
+        files = walk(shared_roots, shared_explicit, result, visited_dirs=visited_dirs) if shared_roots else []
+        for root in roots:
+            if root in isolated:
+                files.extend(walk([root], [root], result, visited_dirs=visited_dirs))
+        merged = {}
+        for path, logical_paths in files:
+            merged.setdefault(path, set()).update(logical_paths)
+        return [(path, sorted(logical_paths)) for path, logical_paths in merged.items()]
     boundaries = []
     valid_explicit = set()
     for root in roots:
@@ -202,6 +266,11 @@ def walk(roots, explicit_roots, result):
                 add_link(result, logical, os.readlink(path), "broken")
                 continue
             target_text = os.readlink(path)
+            if is_git_excluded(target):
+                result["warnings"].append({"code": "link:excluded", "path": str(logical)})
+                add_link(result, logical, target_text, "excluded")
+                add_finding(result, "review:link-excluded", logical)
+                continue
             if not is_within(target, boundaries):
                 result["warnings"].append({"code": "link:external", "path": str(logical)})
                 add_link(result, logical, target_text, "external")
@@ -225,9 +294,10 @@ def walk(roots, explicit_roots, result):
             if physical_parent.name == ".git":
                 continue
             identity = (st.st_dev, st.st_ino)
-            if identity in seen_dirs:
+            if identity in seen_dirs or physical_parent in visited_dirs:
                 continue
             seen_dirs.add(identity)
+            visited_dirs.add(physical_parent)
             try:
                 with os.scandir(physical_parent) as entries:
                     queue.extend((physical_parent / entry.name, Path(entry.path)) for entry in entries)
@@ -247,6 +317,7 @@ def scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes):
     digest = hashlib.sha256()
     tail = b""
     codes = {logical: set() for logical in logical_paths}
+    contexts = {logical: [] for logical in logical_paths}
     lock_paths = [logical for logical in logical_paths if Path(logical).name in ("skills-lock.json", ".skill-lock.json")]
     lock_data = bytearray() if lock_paths else None
     lock_too_large = False
@@ -259,7 +330,13 @@ def scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes):
                 digest.update(block)
                 data = tail + block
                 for logical in logical_paths:
-                    codes[logical].update(rules.inspect(Path(logical), data))
+                    path_obj = Path(logical)
+                    inspected = rules.inspect(path_obj, data)
+                    codes[logical].update(inspected)
+                    if "review:direct-shell-download" in inspected:
+                        context = rules.direct_shell_context(path_obj, data)
+                        if context:
+                            contexts[logical].append(context)
                 tail = data[-OVERLAP:]
                 if lock_data is not None and not lock_too_large:
                     if len(lock_data) + len(block) > LOCK_LIMIT:
@@ -284,7 +361,10 @@ def scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes):
         if hex_digest in sha256_iocs:
             codes[logical].add("ioc:sha256")
         for code in codes[logical]:
-            add_finding(result, code, logical)
+            context = None
+            if code == "review:direct-shell-download":
+                context = max(contexts[logical], key=lambda value: _CONTEXT_ORDER[value], default="unknown")
+            add_finding(result, code, logical, context)
     if lock_paths:
         for logical in lock_paths:
             if lock_too_large:
@@ -409,10 +489,57 @@ def main(argv=None):
                 if not project.is_dir():
                     add_finding(result, "error:project-unavailable", project)
                     result["errors"].append(f"{project}: project unavailable")
-        # Additional paths are accepted only through --only.
-    result["areas"] = [str(path) for path in dict.fromkeys(roots) if path.exists() or path.is_symlink()]
+    # Explicit external roots are additive and never authorize links outside themselves.
+    external_roots = []
+    for supplied in args.external_root:
+        raw = Path(supplied)
+        if not raw.is_absolute():
+            result["errors"].append(f"{raw}: external root must be absolute")
+            add_finding(result, "error:external-root", raw)
+            continue
+        if ".." in raw.parts:
+            result["errors"].append(f"{raw}: external root must not contain '..'")
+            add_finding(result, "error:external-root", raw)
+            continue
+        root = Path(os.path.abspath(os.fspath(raw)))
+        try:
+            if (
+                root == Path(root.anchor)
+                or has_symlink_component(root)
+                or not root.is_dir()
+            ):
+                raise ValueError
+            physical_root = root.resolve(strict=True)
+            if physical_root == Path(physical_root.anchor):
+                raise ValueError
+        except (OSError, RuntimeError, ValueError):
+            result["errors"].append(f"{root}: external root must be a non-root real directory without symlink components")
+            add_finding(result, "error:external-root", root)
+            continue
+        external_roots.append(physical_root)
+    external_roots = reject_git_roots(external_roots, external_roots, result)
+    original_roots = list(roots)
+    original_explicit_roots = list(explicit_roots)
+    all_roots = list(dict.fromkeys([*original_roots, *external_roots]))
+    result["areas"] = [str(path) for path in all_roots if path.exists() or path.is_symlink()]
     lock_bytes = {}
-    files = walk(roots, explicit_roots, result)
+    visited_dirs = set()
+    files = walk(original_roots, original_explicit_roots, result, visited_dirs=visited_dirs)
+    independent_roots = []
+    selected_external = set()
+    for external in sorted(set(external_roots), key=lambda path: (len(path.parts), str(path))):
+        if is_within(external, selected_external):
+            continue
+        independent_roots.append(external)
+        selected_external.add(external)
+    if independent_roots:
+        additional = walk(
+            independent_roots, independent_roots, result, independent_roots, visited_dirs
+        )
+        merged = {}
+        for path, logical_paths in (*files, *additional):
+            merged.setdefault(path, set()).update(logical_paths)
+        files = [(path, sorted(logical_paths)) for path, logical_paths in merged.items()]
     result["skills"] = sum(Path(logical).name.casefold() == "skill.md" for _, logical_paths in files for logical in logical_paths)
     for path, logical_paths in files:
         scan_file(path, logical_paths, rules, sha256_iocs, result, lock_bytes)
@@ -454,7 +581,8 @@ def main(argv=None):
         for finding in result["findings"]:
             kind = finding["code"].split(":", 1)[0]
             if shown_findings.get(kind, 0) < 3:
-                print(f"{safe_text(finding['code'])}  {safe_text(finding['path'])}")
+                context = f"  context={safe_text(finding['context'])}" if "context" in finding else ""
+                print(f"{safe_text(finding['code'])}  {safe_text(finding['path'])}{context}")
                 shown_findings[kind] = shown_findings.get(kind, 0) + 1
         for kind in ("ioc", "review", "error"):
             total = sum(item["code"].startswith(kind + ":") for item in result["findings"])

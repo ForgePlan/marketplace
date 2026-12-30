@@ -2,6 +2,12 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.14.0] — 2026-12-30
+
+### Added
+- Skill Guard includes explicitly named external directories in scans and snapshots. Download findings now carry context without removing review requirements.
+- Dependency installation guidance for agents using setup and bootstrap.
+
 ## [2.13.0] — 2026-12-30
 
 ### Changed

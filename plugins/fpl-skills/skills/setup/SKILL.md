@@ -24,6 +24,8 @@ Don't auto-invoke (frontmatter has `disable-model-invocation: true`).
 
 ## Workflow
 
+Apply the [dependency installation policy](../skill-guard/SKILL.md#dependency-installation-policy) to every tool recommendation. Missing tools are not permission to install them.
+
 Run 4 sections **sequentially**. Between sections — short ack from user ("ok / next").
 Use `references/*-TEMPLATE.md` as starting content; fill in user answers.
 
@@ -123,6 +125,8 @@ If yes, append:
 
 ```markdown
 ## Agent skills
+
+Before installing a dependency, confirm its publisher, version, destination, hooks and permissions with the user. Use a locked package with integrity metadata or verify the release independently. Never execute a network response directly or bypass a blocked operation. Stop if verification fails.
 
 This project is configured with CC-templates skills. Metadata:
 

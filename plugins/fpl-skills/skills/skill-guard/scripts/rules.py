@@ -173,6 +173,22 @@ class Rules:
             findings.add("review:hidden-js-loader")
         return findings
 
+    def direct_shell_context(self, path: Path, chunk: bytes) -> str | None:
+        """Classify direct-shell downloads at the source location."""
+        matches = list(_direct_shell_matches(chunk.lower()))
+        if not matches:
+            return None
+        precedence = {
+            "example-warning": 0,
+            "historical": 1,
+            "documentation": 2,
+            "unknown": 3,
+            "agent-instruction": 4,
+            "executable": 5,
+        }
+        contexts = [_classify_download_context(path, chunk, match.start(), match.end()) for match in matches]
+        return max(contexts, key=lambda value: precedence[value])
+
 
 def _github_repo_prefix(folded: bytes, start: int) -> bool:
     prefix = folded[max(0, start - 32):start]
@@ -204,26 +220,55 @@ def _has_forced_install_command(folded: bytes) -> bool:
     ) is not None
 
 
-def _has_direct_shell_download(folded: bytes) -> bool:
+def _direct_shell_matches(folded: bytes):
     if not any(
         token in folded
         for token in (b"curl ", b"curl\t", b"wget ", b"wget\t", b"irm ", b"invoke-webrequest")
     ):
-        return False
+        return
     if b"|" not in folded or not (b"sh" in folded or b"bash" in folded):
-        return False
-    line_match = re.search(
+        return
+    line_matches = list(re.finditer(
         rb"(?im)^[ \t]*(?:[`$>*+-][ \t]*)?(?:curl|wget|invoke-webrequest|irm)\b"
         rb"[^\r\n]{0,2048}?\|[ \t]*(?:sh|bash)(?:[ \t]|[`]|\r?$)[^\r\n]*\r?$",
         folded,
-    )
-    if line_match:
-        return True
-    return re.search(
+    ))
+    inline_matches = list(re.finditer(
         rb"`(?:curl|wget|invoke-webrequest|irm)\b[^`\r\n]{0,2048}?"
         rb"\|[ \t]*(?:sh|bash)(?:[ \t][^`\r\n]*)?`",
         folded,
-    ) is not None
+    ))
+    seen = set()
+    for match in (*line_matches, *inline_matches):
+        if match.span() not in seen:
+            seen.add(match.span())
+            yield match
+
+
+def _has_direct_shell_download(folded: bytes) -> bool:
+    return next(_direct_shell_matches(folded), None) is not None
+
+
+def _classify_download_context(path: Path, chunk: bytes, start: int, end: int) -> str:
+    line_start = chunk.rfind(b"\n", 0, start) + 1
+    line_end = chunk.find(b"\n", end)
+    if line_end < 0:
+        line_end = len(chunk)
+    line = chunk[line_start:line_end].strip().lower()
+    name = path.name.casefold()
+    parts = {part.casefold() for part in path.parts}
+    suffix = path.suffix.casefold()
+    if suffix in {".py", ".sh", ".bash", ".zsh", ".ps1", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl"}:
+        return "executable"
+    if name == "skill.md" or name in {"agents.md", "claude.md", "instructions.md"}:
+        return "agent-instruction"
+    if any(part in {"archive", "archives", "history", "historical", "deprecated", "changelog"} for part in parts) or name.startswith(("archive", "old-")):
+        return "historical"
+    if any(token in line for token in (b"example only", b"do not run", b"not executable", b"for illustration")):
+        return "example-warning"
+    if suffix in {".md", ".rst", ".txt", ".adoc"} or any(part in {"docs", "documentation"} for part in parts):
+        return "documentation"
+    return "unknown"
 
 
 def _has_unpacked_execution(folded: bytes) -> bool:
