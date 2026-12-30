@@ -1,6 +1,6 @@
 {
   "name": "fpl-skills",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "description": "Flagship workflow plugin of the ForgePlan ecosystem — 47 engineering skills, templates and authoring contracts, including smith's 14-context methodology router and Agent Doctor's read-only skill/routing diagnostics. Use when you want the methodology itself rather than one specialist — deciding how to approach a task, evaluating routing, gating an artifact, or authoring an agent. Full history in CHANGELOG.md.",
   "author": {
     "name": "ForgePlan"

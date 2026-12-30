@@ -7,7 +7,7 @@
 
 
 Diagnostic recipes for common issues. For full automated diagnostic,
-run `/fpl-hsmem:diagnose` — it walks 6 checks and reports a verdict.
+run `/fpl-hsmem:hindsight-diagnose` — it walks 6 checks and reports a verdict.
 
 ---
 
@@ -533,7 +533,7 @@ From here you can:
 If you've worked through the above and still have an issue specific to
 `fpl-hsmem` (the plugin, not the Hindsight server):
 
-1. Run `/fpl-hsmem:diagnose` and save the output
+1. Run `/fpl-hsmem:hindsight-diagnose` and save the output
 2. Run `HINDSIGHT_DEBUG=true` and capture hook logs from stderr
 3. File at https://github.com/ForgePlan/marketplace/issues with title
    `fpl-hsmem: <symptom>` and attach both outputs

@@ -18,6 +18,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
+from urllib.parse import unquote
 
 CODEX_CONTEXT_LIMIT = 32 * 1024
 COMMAND_TIMEOUT = 30
@@ -84,7 +85,7 @@ def _directory_digest(directory: Path) -> str:
             continue
         for entry in children:
             entries.append(entry)
-            if entry.is_dir() and not entry.is_symlink():
+            if not entry.is_symlink() and entry.is_dir():
                 stack.append(entry)
     entries.sort(key=lambda p: p.relative_to(directory).as_posix())
     for entry in entries:
@@ -199,40 +200,8 @@ def _inventory(project: Path, home: Path) -> tuple[list[dict[str, Any]], list[di
         if key in seen_roots or not cache.is_dir():
             continue
         seen_roots.add(key)
-        try:
-            plugins = sorted(cache.iterdir(), key=lambda p: p.name.casefold())
-        except OSError:
-            issues.append({"severity": "review", "code": "scan-error", "path": str(cache), "message": "Could not inspect OMP plugin cache."})
-            continue
-        skill_roots: list[Path] = []
-        for plugin in plugins:
-            if plugin.is_symlink() or not plugin.is_dir():
-                continue
-            direct = plugin / "skills"
-            if direct.is_symlink():
-                if not direct.exists():
-                    issues.append({"severity": "review", "code": "broken-symlink", "path": str(direct), "message": "Cached plugin skills symlink target is missing."})
-            elif direct.is_dir():
-                skill_roots.append(direct)
-            nested_plugins = plugin / "plugins"
-            if nested_plugins.is_symlink() or not nested_plugins.is_dir():
-                continue
-            try:
-                nested = sorted(nested_plugins.iterdir(), key=lambda p: p.name.casefold())
-            except OSError:
-                continue
-            for nested_plugin in nested:
-                if nested_plugin.is_symlink() or not nested_plugin.is_dir():
-                    continue
-                nested_skills = nested_plugin / "skills"
-                if nested_skills.is_symlink():
-                    if not nested_skills.exists():
-                        issues.append({"severity": "review", "code": "broken-symlink", "path": str(nested_skills), "message": "Cached plugin skills symlink target is missing."})
-                elif nested_skills.is_dir():
-                    skill_roots.append(nested_skills)
-        for root in skill_roots:
+        for root in _cache_skill_roots(cache, issues):
             copies.extend(_direct_skills(root, "omp-cache", issues))
-
     grouped: dict[str, list[SkillCopy]] = {}
     for copy in copies:
         grouped.setdefault(copy.name, []).append(copy)
@@ -260,6 +229,421 @@ def _inventory(project: Path, home: Path) -> tuple[list[dict[str, Any]], list[di
         if status == "on-disk-conflict":
             issues.append({"severity": "review", "code": "on-disk-skill-conflict", "path": name, "message": "On-disk copies with this skill name have different contents; runtime visibility is not inferred."})
     return results, issues
+
+
+def _cache_skill_roots(cache: Path, issues: list[dict[str, str]]) -> list[Path]:
+    """Return skill roots from one known plugin-cache layout, without recursion."""
+    roots: list[Path] = []
+    if cache.is_symlink() or not cache.is_dir():
+        if cache.is_symlink() and not cache.exists():
+            issues.append({"severity": "review", "code": "broken-symlink", "path": str(cache),
+                           "message": "Plugin cache symlink target is missing."})
+        return roots
+    try:
+        plugins = sorted(cache.iterdir(), key=lambda path: path.name.casefold())
+    except OSError:
+        issues.append({"severity": "review", "code": "scan-error", "path": str(cache),
+                       "message": "Could not inspect plugin cache."})
+        return roots
+    for plugin in plugins:
+        if plugin.is_symlink() or not plugin.is_dir():
+            continue
+        direct = plugin / "skills"
+        if direct.is_symlink():
+            if not direct.exists():
+                issues.append({"severity": "review", "code": "broken-symlink", "path": str(direct),
+                               "message": "Cached plugin skills symlink target is missing."})
+        elif direct.is_dir():
+            roots.append(direct)
+        try:
+            children = sorted(plugin.iterdir(), key=lambda path: path.name.casefold())
+        except OSError:
+            continue
+        for version in children:
+            if version.is_symlink() or not version.is_dir():
+                continue
+            version_skills = version / "skills"
+            if version_skills.is_symlink():
+                if not version_skills.exists():
+                    issues.append({"severity": "review", "code": "broken-symlink", "path": str(version_skills),
+                                   "message": "Cached plugin skills symlink target is missing."})
+            elif version_skills.is_dir():
+                roots.append(version_skills)
+            try:
+                releases = sorted(version.iterdir(), key=lambda path: path.name.casefold())
+            except OSError:
+                continue
+            for release in releases:
+                if release.is_symlink() or not release.is_dir():
+                    continue
+                release_skills = release / "skills"
+                if release_skills.is_symlink():
+                    if not release_skills.exists():
+                        issues.append({"severity": "review", "code": "broken-symlink", "path": str(release_skills),
+                                       "message": "Cached plugin skills symlink target is missing."})
+                elif release_skills.is_dir():
+                    roots.append(release_skills)
+        nested_plugins = plugin / "plugins"
+        if nested_plugins.is_symlink() or not nested_plugins.is_dir():
+            continue
+        try:
+            nested = sorted(nested_plugins.iterdir(), key=lambda path: path.name.casefold())
+        except OSError:
+            continue
+        for nested_plugin in nested:
+            if nested_plugin.is_symlink() or not nested_plugin.is_dir():
+                continue
+            nested_skills = nested_plugin / "skills"
+            if nested_skills.is_symlink():
+                if not nested_skills.exists():
+                    issues.append({"severity": "review", "code": "broken-symlink", "path": str(nested_skills),
+                                   "message": "Cached plugin skills symlink target is missing."})
+            elif nested_skills.is_dir():
+                roots.append(nested_skills)
+    return list(dict.fromkeys(roots))
+
+
+def _cache_identity(directory_name: str) -> tuple[str, str, Optional[tuple[int, int, int]]]:
+    fields = directory_name.split("___")
+    if len(fields) != 3 or not fields[0] or not fields[1]:
+        return "", "", None
+    return fields[0].casefold(), fields[1].casefold(), _stable_version(fields[2])
+
+
+def _has_symlink_component(path: Path) -> bool:
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        current = current / part
+        try:
+            if current.is_symlink():
+                return True
+        except OSError:
+            return True
+    return False
+
+
+def _omp_cache_versions(home: Path) -> dict[tuple[str, str], tuple[int, int, int]]:
+    result: dict[tuple[str, str], tuple[int, int, int]] = {}
+    roots = (home / ".omp/plugins/cache/plugins", home / ".cache/omp/plugins",
+             home / ".omp/plugins", home / ".local/share/omp/plugins")
+    for root in roots:
+        if _has_symlink_component(root) or not root.is_dir():
+            continue
+        try:
+            candidates = sorted(root.iterdir(), key=lambda path: path.name.casefold())
+        except OSError:
+            continue
+        for candidate in candidates:
+            if candidate.is_symlink() or not candidate.is_dir():
+                continue
+            market, package, version = _cache_identity(candidate.name)
+            if version is not None:
+                key = (market, package)
+                result[key] = max(result.get(key, version), version)
+    return result
+
+
+def _client_cache_versions(root: Path) -> dict[tuple[str, str], tuple[int, int, int]]:
+    """Read only marketplace/package/version directory names from a bounded client cache."""
+    result: dict[tuple[str, str], tuple[int, int, int]] = {}
+    if _has_symlink_component(root) or not root.is_dir():
+        return result
+    try:
+        marketplaces = sorted(root.iterdir(), key=lambda path: path.name.casefold())
+    except OSError:
+        return result
+    for marketplace in marketplaces:
+        if marketplace.is_symlink() or not marketplace.is_dir():
+            continue
+        fields = marketplace.name.split("___")
+        if len(fields) == 2 and fields[0] and fields[1]:
+            try:
+                versions = sorted(marketplace.iterdir(), key=lambda path: path.name.casefold())
+            except OSError:
+                continue
+            for version_dir in versions:
+                if version_dir.is_symlink() or not version_dir.is_dir():
+                    continue
+                version = _stable_version(version_dir.name)
+                if version is not None:
+                    key = (fields[0].casefold(), fields[1].casefold())
+                    result[key] = max(result.get(key, version), version)
+            continue
+        try:
+            packages = sorted(marketplace.iterdir(), key=lambda path: path.name.casefold())
+        except OSError:
+            continue
+        for package in packages:
+            if package.is_symlink() or not package.is_dir():
+                continue
+            try:
+                version_dirs = sorted(package.iterdir(), key=lambda path: path.name.casefold())
+            except OSError:
+                continue
+            for version_dir in version_dirs:
+                if version_dir.is_symlink() or not version_dir.is_dir():
+                    continue
+                version = _stable_version(version_dir.name)
+                if version is not None:
+                    key = (marketplace.name.casefold(), package.name.casefold())
+                    result[key] = max(result.get(key, version), version)
+    return result
+
+
+def _cross_client_drift(home: Path, issues: list[dict[str, str]]) -> None:
+    home = _resolve(home)
+    omp = _omp_cache_versions(home)
+    if not omp:
+        return
+    drifts: dict[tuple[str, str], set[str]] = {}
+    for client, root in (("codex", home / ".codex/plugins/cache"), ("claude", home / ".claude/plugins/cache")):
+        for identity, client_version in _client_cache_versions(root).items():
+            omp_version = omp.get(identity)
+            if omp_version is not None and omp_version != client_version:
+                drifts.setdefault(identity, set()).add(client)
+    for identity, clients in drifts.items():
+        package = "%s/%s" % identity
+        issues.append({"severity": "review", "code": "cross-client-version-drift", "path": package,
+                       "message": "Highest stable package versions differ on disk between OMP and %s; no active-version claim is made." %
+                                  ", ".join(sorted(clients))})
+
+
+def _skill_attribution(manifest: Path) -> Optional[str]:
+    if manifest.is_symlink():
+        return None
+    try:
+        text = manifest.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    match = re.search(r"(?im)^\s*X-Screenpipe-Agent\s*:\s*(claude|codex)\s*$", text)
+    return match.group(1).casefold() if match else None
+
+
+def _has_symlink_below(base: Path, target: Path) -> bool:
+    try:
+        relative = target.relative_to(base)
+    except ValueError:
+        return True
+    current = base
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def _safe_local_target(collection: Path, candidate: Path) -> Optional[bool]:
+    """Return whether a normalized local target exists without traversing symlinks."""
+    try:
+        relative = candidate.relative_to(collection)
+    except ValueError:
+        return None
+    if "\x00" in str(candidate):
+        return None
+    current = collection
+    try:
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                return None
+        return candidate.is_file() or candidate.is_dir()
+    except (OSError, ValueError):
+        return None
+
+
+def _markdown_lines(path: Path) -> Iterable[tuple[int, str]]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    fence_char = ""
+    fence_size = 0
+    for number, line in enumerate(text.splitlines(), 1):
+        fence = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+        if fence_char:
+            if fence and fence.group(1)[0] == fence_char and len(fence.group(1)) >= fence_size:
+                fence_char = ""
+                fence_size = 0
+            continue
+        if fence:
+            fence_char = fence.group(1)[0]
+            fence_size = len(fence.group(1))
+            continue
+        yield number, line
+
+
+def _markdown_link_targets(line: str) -> Iterable[str]:
+    opener = re.compile(r"\[[^\]]*\]\(")
+    for match in opener.finditer(line):
+        start = match.end()
+        depth = 1
+        escaped = False
+        for index in range(start, len(line)):
+            char = line[index]
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    yield line[start:index]
+                    break
+
+
+def _advisory_checks(project: Path, home: Path, inventory: list[dict[str, Any]], issues: list[dict[str, str]]) -> None:
+    copies = [(item["name"], copy) for item in inventory for copy in item["copies"]]
+    emitted = {(issue["code"], issue.get("path", "")) for issue in issues}
+
+    def report(code: str, path: str, line: Optional[int], message: str) -> None:
+        key = (code, path)
+        if key in emitted:
+            return
+        emitted.add(key)
+        issue = {"severity": "review", "code": code, "path": path, "message": message}
+        if line is not None:
+            issue["line"] = str(line)
+        issues.append(issue)
+
+    package_by_name: dict[str, set[tuple[str, str]]] = {}
+    clients_by_name: dict[str, dict[str, set[str]]] = {}
+    attribution_by_name: dict[str, set[Optional[str]]] = {}
+    markers_by_name: dict[str, set[bool]] = {}
+    for name, copy in copies:
+        manifest = Path(copy["path"]) / "SKILL.md"
+        if copy["source"] == "omp-cache":
+            package_name = Path(copy["path"]).parent.parent.name
+            market, package, version = _cache_identity(package_name)
+            if market and package:
+                package_by_name.setdefault(name, set()).add((market, package))
+                if version is not None:
+                    copy["cache_version"] = ".".join(str(part) for part in version)
+                copy["package"] = "%s/%s" % (market, package)
+        client = "codex" if copy["source"].endswith((".agents/skills", ".codex/skills")) else (
+            "claude" if copy["source"].endswith(".claude/skills") else "omp" if "omp" in copy["source"] else "unknown")
+        clients_by_name.setdefault(name, {}).setdefault(client, set()).add(copy["path"])
+        attribution_by_name.setdefault(name, set()).add(_skill_attribution(manifest))
+        try:
+            text = manifest.read_text(encoding="utf-8", errors="replace") if not manifest.is_symlink() else ""
+        except OSError:
+            text = ""
+        markers_by_name.setdefault(name, set()).add("<!-- zenflow-context-guard:begin -->" in text)
+
+    for name, values in attribution_by_name.items():
+        if len(values) > 1:
+            report("client-specific-variant", name, None, "Same-named copies have differing X-Screenpipe-Agent client attribution.")
+    for name, packages in package_by_name.items():
+        if len(packages) > 1:
+            report("name-collision", name, None, "The same skill name is present in different OMP plugin packages.")
+    for name, clients in clients_by_name.items():
+        for client, sources in clients.items():
+            if len(sources) > 1:
+                report("ambiguous-resolution", name, None, "Multiple on-disk skill sources may resolve for client %s." % client)
+    for name, markers in markers_by_name.items():
+        if len(markers) > 1:
+            report("runtime-guard-drift", name, None, "Same-named SKILL.md copies differ in Zenflow context-guard marker presence.")
+
+    _cross_client_drift(home, issues)
+    available_names = {item["name"].casefold() for item in inventory}
+    path_reference = re.compile(
+        r"(?<![A-Za-z0-9_/.])(?P<root>\.(?:agents|claude|omp|codex)/skills)/"
+        r"(?P<name>[A-Za-z0-9_.-]+)(?:/SKILL\.md)?(?=$|[\s`\"'<>),.;:])"
+    )
+    absolute_skill_reference = re.compile(
+        r"(?<![A-Za-z0-9_])(?P<path>(?:~|/)[^\s`\"'<>),;]*?)"
+        r"(?P<root>/\.(?:agents|claude|omp|codex)/skills)/"
+        r"(?P<name>[A-Za-z0-9_.-]+)(?:/SKILL\.md)?(?=$|[\s`\"'<>),.;:])"
+    )
+    reference_patterns = (
+        re.compile(r"(?<![A-Za-z0-9_])skill://([A-Za-z0-9_.-]+)"),
+        re.compile(r"(?i)\bread\s+`([A-Za-z0-9_.-]+)`"),
+        re.compile(r"(?i)`([A-Za-z0-9_.-]+)`\s+skill\b"),
+    )
+    home_pattern = re.compile(r"(?:/Users/[^/\s`\"'<>),.;:]+|/home/[^/\s`\"'<>),.;:]+)")
+    supplied_homes = {str(home).rstrip(os.sep), str(_resolve(home)).rstrip(os.sep)}
+    current_home_patterns = tuple(re.compile(re.escape(value) + r"(?=$|[/\s`\"'<>),.;:])") for value in supplied_homes if value)
+    configured_skill_roots = (
+        project / ".agents/skills", project / ".claude/skills", project / ".omp/skills",
+        home / ".agents/skills", home / ".claude/skills", home / ".omp/skills",
+        home / ".omp/agent/skills", home / ".codex/skills",
+    )
+    for _, copy in copies:
+        skill_root = Path(copy["path"])
+        collection = skill_root.parent
+        owner = project if copy["source"].startswith("project:") else home
+        markdown_files: list[Path] = []
+        stack = [skill_root]
+        while stack:
+            directory = stack.pop()
+            try:
+                children = sorted(directory.iterdir(), key=lambda path: path.name.casefold(), reverse=True)
+            except OSError:
+                continue
+            for entry in children:
+                if entry.is_symlink():
+                    continue
+                if entry.is_dir():
+                    stack.append(entry)
+                elif entry.is_file() and entry.suffix.casefold() == ".md":
+                    markdown_files.append(entry)
+        for markdown in markdown_files:
+            for line_number, line in _markdown_lines(markdown):
+                for target_text in _markdown_link_targets(line):
+                    raw = target_text.strip()
+                    if not raw or "\x00" in raw:
+                        continue
+                    if raw.startswith("<"):
+                        close = raw.find(">")
+                        if close < 0:
+                            continue
+                        target = raw[1:close].strip()
+                    else:
+                        target = raw.split(maxsplit=1)[0]
+                    if not target or target.startswith(("#", "/", "//")) or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target):
+                        continue
+                    try:
+                        decoded = unquote(target.split("#", 1)[0].split("?", 1)[0])
+                        if not decoded or "\x00" in decoded:
+                            continue
+                        normalized = Path(os.path.abspath(os.path.normpath(str(markdown.parent / decoded))))
+                    except (OSError, ValueError):
+                        continue
+                    exists = _safe_local_target(collection, normalized)
+                    if exists is False:
+                        report("broken-markdown-link", str(markdown), line_number, "Local Markdown link target is missing within this skills collection.")
+                for match in absolute_skill_reference.finditer(line):
+                    raw_path = match.group("path")
+                    root_suffix = match.group("root")
+                    if raw_path.startswith("~"):
+                        target = home / raw_path[2:] / root_suffix.lstrip("/") / match.group("name") / "SKILL.md"
+                    else:
+                        target = Path(raw_path) / root_suffix.lstrip("/") / match.group("name") / "SKILL.md"
+                    try:
+                        target = Path(os.path.abspath(os.path.normpath(str(target))))
+                    except (OSError, ValueError):
+                        continue
+                    authorized = next((root for root in configured_skill_roots
+                                       if target == root or root in target.parents), None)
+                    if (authorized is not None and
+                            not _has_symlink_below(project if authorized in configured_skill_roots[:3] else home, authorized) and
+                            _safe_local_target(authorized, target) is False):
+                        report("broken-skill-reference", str(markdown), line_number, "Explicit local skill path is missing from its indicated root.")
+                for match in path_reference.finditer(line):
+                    target = owner / match.group("root") / match.group("name") / "SKILL.md"
+                    try:
+                        target = Path(os.path.abspath(os.path.normpath(str(target))))
+                    except (OSError, ValueError):
+                        continue
+                    if not _has_symlink_below(owner, owner / match.group("root")) and _safe_local_target(owner, target) is False:
+                        report("broken-skill-reference", str(markdown), line_number, "Explicit local skill path is missing from its indicated root.")
+                for pattern in reference_patterns:
+                    for match in pattern.finditer(line):
+                        if match.group(1).casefold() not in available_names:
+                            report("broken-skill-reference", str(markdown), line_number, "Explicit local skill reference does not match an inventoried skill.")
+                if any(pattern.search(line) for pattern in current_home_patterns) or home_pattern.search(line):
+                    report("nonportable-path", str(markdown), line_number, "Skill content contains an absolute personal home path, including the current home.")
 
 
 def _instruction_sizes(project: Path) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
@@ -466,6 +850,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
     home = _resolve(Path.home())
     inventory, issues = _inventory(project, home)
+    _advisory_checks(project, home, inventory, issues)
     instruction_sizes, size_issues = _instruction_sizes(project)
     issues.extend(size_issues)
     optional: dict[str, Any] = {}

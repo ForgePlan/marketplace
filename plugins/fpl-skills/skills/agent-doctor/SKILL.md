@@ -43,6 +43,10 @@ Exit status:
 
 Report the exact command, requested project scope, optional tools used, exit status, findings, and incomplete portions. A zero exit status means only that this diagnostic reported no issues in the scope it checked; it is not a safety certification.
 
+## Additional advisory checks
+
+Codex and Claude plugin caches are excluded from the skill inventory. A separate bounded, symlink-free scan compares only their marketplace/package/version directory names with native OMP cache aliases and selects the highest stable version per case-insensitive marketplace/package identity. This reports on-disk drift only and makes no claim about active versions. The other checks report OMP cache name collisions, multiple Codex sources such as `.agents/skills` and `.codex/skills`, differing `X-Screenpipe-Agent` headers, broken local skill references and Markdown links, personal absolute home paths (including the current home), and presence/absence drift of `<!-- zenflow-context-guard:begin -->` among same-named `SKILL.md` files. Markdown checks skip fenced code, malformed or empty targets, NUL targets, and links outside a skills collection; normalized sibling links within that collection are checked. Findings are deduplicated by file and check code and include line numbers where applicable.
+
 ## Per-skill JSON classification
 
 When reporting JSON inventory results, classify each skill independently using its content comparison with the other discovered copies:

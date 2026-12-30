@@ -399,7 +399,7 @@ are deliberately never restricted: an agent that cannot ask which bank it is in 
 failure above.
 
 Skills: `/fpl-hsmem:audit-bank` (posture, read-only), `/fpl-hsmem:correct-memory` (the workflow
-above), `/fpl-hsmem:memory-setup` (what a project should install), `/fpl-hsmem:diagnose`,
+above), `/fpl-hsmem:memory-setup` (what a project should install), `/fpl-hsmem:hindsight-diagnose`,
 `/fpl-hsmem:status`. Agent: `memory-curator`.
 
 ## Three orchestrator entrypoints

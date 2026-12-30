@@ -2,6 +2,11 @@
 
 All notable changes to `fpl-skills` are documented here.
 
+## [2.12.0] — 2026-12-30
+
+### Changed
+- Agent Doctor reports ambiguous skill names, client and version differences, missing references, inconsistent runtime guards and user-specific paths. Review these signals before changing an installation.
+
 ## [2.11.0] — 2026-12-29
 
 ### Changed

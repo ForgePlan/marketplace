@@ -150,7 +150,7 @@ transcript capture as a convenience during the Stage-0 pilot.
 
 Mental-model creation, bootstrap, manual retain, transcript capture, and enrichment apply are
 write operations. They are deliberately outside the initial pilot. A later authorization may add
-only the needed tools and then use `/fpl-hsmem:bootstrap` or `/fpl-hsmem:mental-model`; it should
+only the needed tools and then use `/fpl-hsmem:hindsight-bootstrap` or `/fpl-hsmem:mental-model`; it should
 not replace the read-only policy wholesale with an unrestricted surface.
 
 For enrichment, the MCP `memory_retain_batch` tool only plans. The operator CLI
@@ -196,7 +196,7 @@ During the Stage-0 canary:
 | Bank refused | outside `banks` or absent from server list | correct the explicit config or have an operator create the bank separately |
 | No automatic memories | expected in Stage 0 | both hooks remain off until later authorization |
 
-Full diagnostic via `/fpl-hsmem:diagnose` or
+Full diagnostic via `/fpl-hsmem:hindsight-diagnose` or
 [`TROUBLESHOOTING.md`](./TROUBLESHOOTING.md).
 
 ---

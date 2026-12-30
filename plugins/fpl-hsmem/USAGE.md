@@ -272,7 +272,7 @@ the same project.
 After `/orchestra:sync` pulls down artifacts from upstream:
 
 ```
-/fpl-hsmem:bootstrap
+/fpl-hsmem:hindsight-bootstrap
 ```
 
 The bootstrap skill will detect newly-synced artifacts in `forge/` and

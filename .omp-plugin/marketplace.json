@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Official ForgePlan plugin marketplace for Claude Code — UX, frontend, workflow, and developer tools",
-    "version": "1.200.0"
+    "version": "1.201.0"
   },
   "plugins": [
     {
@@ -19,7 +19,7 @@
         "claude-code"
       ],
       "description": "Project-scoped cross-session memory for Hindsight API >=0.10.2 and <0.11.0. Use when a repository explicitly opts in via .hindsight.json; hooks default off, enrichment is operator-gated, and BankGate is client safety, not server authorization.",
-      "version": "3.9.0",
+      "version": "4.0.0",
       "requires": {
         "hindsight_server": "Hindsight API >=0.10.2 and <0.11.0 at the explicit url in the project's .hindsight.json. No URL is implied. The config must declare banks and defaultBank; selected banks must already exist on the server. Credentials are optional for unauthenticated local servers; when required, use a contained tokenFile or an explicitly consented tokenCommand."
       },
@@ -53,7 +53,7 @@
         "claude-code"
       ],
       "description": "Flagship workflow plugin of the ForgePlan ecosystem — 47 engineering skills, templates and authoring contracts, including smith's 14-context methodology router and Agent Doctor's read-only skill/routing diagnostics. Use when you want the methodology itself rather than one specialist — deciding how to approach a task, evaluating routing, gating an artifact, or authoring an agent. Full history in CHANGELOG.md.",
-      "version": "2.11.0",
+      "version": "2.12.0",
       "category": "developer-tools",
       "requires": {
         "cli": [
