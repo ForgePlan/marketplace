@@ -1,5 +1,5 @@
 ---
-name: bootstrap
+name: hindsight-bootstrap
 description: |
   One-time seeding of a bank for a project that has just been activated: set the bank's persona,
   ingest the formal artifacts that already exist, and create a small starter set of knowledge pages.

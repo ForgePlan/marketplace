@@ -261,10 +261,10 @@ forgeplan --version
 
 ```bash
 /fpl-hsmem:status
-/fpl-hsmem:diagnose
+/fpl-hsmem:hindsight-diagnose
 ```
 
-`diagnose` проверяет проектный конфиг/opt-out, явный сервер и его версию, выбор и содержимое банка, режим регистрации и hook policy. Plugin-mode не требует ручного MCP-блока в `.mcp.json`. Выключенные по умолчанию хуки и отсутствие retain state — штатное поведение, не ошибка.
+`hindsight-diagnose` проверяет проектный конфиг/opt-out, явный сервер и его версию, выбор и содержимое банка, режим регистрации и hook policy. Plugin-mode не требует ручного MCP-блока в `.mcp.json`. Выключенные по умолчанию хуки и отсутствие retain state — штатное поведение, не ошибка.
 
 **`/smith-plan` классифицирует не тот контекст**
 

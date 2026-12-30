@@ -9,11 +9,11 @@ description: |
   EN: Enrich a memory bank from existing sources. Use when asked to fill memory with past decisions,
   pull decisions out of design records, or load lessons from reviews and threads. NOT for fixing a
   wrong fact (/fpl-hsmem:correct-memory), seeding a brand-new bank's mission and pages
-  (/fpl-hsmem:bootstrap), storing a whole document, or capturing raw session transcripts.
+  (/fpl-hsmem:hindsight-bootstrap), storing a whole document, or capturing raw session transcripts.
   RU: Обогатить банк памяти из существующих источников. Когда просят залить в память прошлые
   решения, вытащить решения из ADR/RFC, загрузить уроки из ревью и тредов. НЕ для исправления
   неверного факта (/fpl-hsmem:correct-memory), не для первичной настройки нового банка
-  (/fpl-hsmem:bootstrap), не для хранения документа целиком и не для сырых транскриптов сессий.
+  (/fpl-hsmem:hindsight-bootstrap), не для хранения документа целиком и не для сырых транскриптов сессий.
   Triggers: "enrich memory", "enrich hindsight", "fill memory from the ADRs", "load our decisions
   into memory", "extract decisions from forgeplan", "remember what we decided in this repo",
   "залей знания в память", "обогати hindsight", "обогати память", "вытащи решения из forgeplan",

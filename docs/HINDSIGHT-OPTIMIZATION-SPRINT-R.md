@@ -70,7 +70,7 @@ Need to retrieve knowledge?
 
 **Recommendation**: Add to `/forge-cycle` Phase 6.5 or `/autorun` after activate: `document_ingest_file(.forgeplan/<kind>/<ID>-*.md, tags=[<kind>, "active"])`.
 
-**Optional**: Run `/fpl-hsmem:bootstrap` once to catch up backlog.
+**Optional**: Run `/fpl-hsmem:hindsight-bootstrap` once to catch up backlog.
 
 ### Gap 3: Bank `memory_set_mission` status unknown
 

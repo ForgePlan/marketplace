@@ -8,11 +8,11 @@ description: |
   EN: Inspect a repository and recommend a stack — search layers (LSP, indexed text, AST, semantic)
   and memory layers (a Hindsight bank, knowledge pages, formal decision records). Says what each is
   worth on THIS repo, in this order, and shows the commands. Never installs anything silently.
-  NOT the wiring of an already-chosen bank — that is /fpl-hsmem:bootstrap.
+  NOT the wiring of an already-chosen bank — that is /fpl-hsmem:hindsight-bootstrap.
   RU: Осмотреть репозиторий и предложить набор — слои поиска (LSP, индексированный текст, AST,
   семантика) и слои памяти (банк Hindsight, страницы знаний, формальные решения). Говорит, чего
   каждый слой стоит именно на ЭТОМ репозитории, в каком порядке ставить, и показывает команды.
-  Ничего не ставит молча. НЕ настройка уже выбранного банка — это /fpl-hsmem:bootstrap.
+  Ничего не ставит молча. НЕ настройка уже выбранного банка — это /fpl-hsmem:hindsight-bootstrap.
   Triggers: "set up this project properly", "what should I install", "make development faster here",
   "memory setup", "what tools does this repo need", "how do I search this codebase",
   "настрой проект как надо", "что поставить", "чтобы разработка шла быстрее", "настройка памяти",

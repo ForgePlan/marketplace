@@ -71,10 +71,10 @@ end-user sessions.
 
 The user never sees the `<hindsight_memories>` block — but Claude does, and answers with full context.
 
-### `/fpl-hsmem:bootstrap` — wire memory to a new project
+### `/fpl-hsmem:hindsight-bootstrap` — wire memory to a new project
 
 ```
-> /fpl-hsmem:bootstrap
+> /fpl-hsmem:hindsight-bootstrap
 
 Bootstrap plan for "my-project" bank:
   • set mission         "TypeScript API for billing — focus on technical
@@ -189,9 +189,9 @@ needs — the tier is the requirement, `opus`/`sonnet`/`haiku` are just Claude C
 |-------|---------|:----:|
 | `/fpl-hsmem:memory-setup` | Look at a project and propose the retrieval + memory layers it should have — what each answers, what it never will, and what is *not* worth it here. Proposes; never installs. | B |
 | `/fpl-hsmem:status` | Quick health check + bank statistics + active mental models. | C |
-| `/fpl-hsmem:bootstrap` | One-shot setup for a new bank — mission, ingest existing artifacts, create starter mental models. | B |
+| `/fpl-hsmem:hindsight-bootstrap` | One-shot setup for a new bank — mission, ingest existing artifacts, create starter mental models. | B |
 | `/fpl-hsmem:mental-model` | Guided mental-model creation with source-query validation. | B |
-| `/fpl-hsmem:diagnose` | 6-step diagnostic (server, bank, content, hooks, config, opt-out). | C/B |
+| `/fpl-hsmem:hindsight-diagnose` | 6-step diagnostic (server, bank, content, hooks, config, opt-out). | C/B |
 | `/fpl-hsmem:export-bank` | Markdown snapshot of a bank for backup or audit. | C |
 | `/fpl-hsmem:correct-memory` | Fix a wrong fact without destroying the record — find, retire with a reason, write the correction, rebuild what rested on it, verify the job finished. Invoke deliberately; it has side effects. | B |
 | `/fpl-hsmem:audit-bank` | Read-only posture audit — is masking on, what did a document cost, what silently failed. Run it on day one of a new bank. | C/B |

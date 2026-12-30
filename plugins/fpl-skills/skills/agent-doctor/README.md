@@ -33,6 +33,12 @@ When reporting a JSON inventory, classify each skill independently across its di
 
 Preserve per-copy details, report the classification per skill, and leave all results subject to manual review. In particular, `older-cache-version` does not mean stale or safe to delete or replace; it still needs review. Identical mirrors are not necessarily redundant.
 
+## Additional advisory checks
+
+The on-disk scan reports same-name OMP cache skills from different marketplace/package identities (`name-collision`), multiple Codex candidate sources such as `.agents/skills` and `.codex/skills` (`ambiguous-resolution`), and copies with differing `X-Screenpipe-Agent: claude` or `X-Screenpipe-Agent: codex` headers (`client-specific-variant`). It checks explicit missing skill references (`broken-skill-reference`), local Markdown file links (`broken-markdown-link`), and personal absolute home paths (`nonportable-path`), including the current user's home directory.
+
+Codex and Claude plugin caches are not added to the skill inventory. A separate bounded, symlink-free comparison reads only marketplace/package/version directory names from their caches and native OMP cache aliases; `cross-client-version-drift` compares the highest stable version per case-insensitive marketplace/package identity and never claims which version is active. Runtime guard drift compares presence of `<!-- zenflow-context-guard:begin -->` in same-named `SKILL.md` copies. Markdown checks skip fenced code, malformed/empty targets, NUL-containing targets, and links outside the skills collection; normalized sibling links such as `../other-skill/SKILL.md` are checked within that collection. File-level findings are deduplicated by file and check code and include a line number; inventory-level findings are deduplicated by skill or package identity.
+
 ### Manual review and source consolidation
 
 Inspect relevant copies and provenance manually before changing sources. For consolidation requested by the user, establish the authoritative source from trusted project configuration and provenance, identify affected consumers, and back up each source before changing it. Consolidate conservatively. Never delete, overwrite, or move a copy solely because of the JSON classification. If authority, impact, or backup is unclear, leave sources unchanged and report the blocker.

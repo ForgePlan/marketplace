@@ -91,6 +91,195 @@ class DoctorTests(unittest.TestCase):
         make_skill(self.home, ".codex/skills", "codex-only", "only")
         inventory, _ = DOCTOR._inventory(self.project, self.home)
         self.assertIn("codex-only", {item["name"] for item in inventory})
+    def test_client_plugin_caches_are_not_added_to_skill_inventory(self) -> None:
+        make_skill(self.home, ".codex/plugins/cache/plugin-a/1.2.3/skills", "codex-cached", "only")
+        make_skill(self.home, ".claude/plugins/cache/market/plugin/1.2.3/skills", "claude-cached", "only")
+        inventory, _ = DOCTOR._inventory(self.project, self.home)
+        self.assertNotIn("codex-cached", {item["name"] for item in inventory})
+        self.assertNotIn("claude-cached", {item["name"] for item in inventory})
+
+    def test_name_collision_reports_different_packages(self) -> None:
+        make_skill(self.home, ".omp/plugins/cache/plugins/market-a___pkg___1.0.0/skills", "clash", "one")
+        make_skill(self.home, ".omp/plugins/cache/plugins/market-b___pkg___1.0.0/skills", "clash", "two")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "name-collision" for issue in issues))
+    def test_name_collision_includes_unversioned_prerelease_cache_aliases(self) -> None:
+        make_skill(self.home, ".omp/plugins/cache/plugins/market-a___pkg___1.0.0-rc.1/skills", "prerelease-clash", "one")
+        make_skill(self.home, ".omp/plugins/cache/plugins/market-b___pkg___1.0.0/skills", "prerelease-clash", "two")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "name-collision" for issue in issues))
+    def test_plain_skill_paths_do_not_produce_package_collisions(self) -> None:
+        make_skill(self.project, ".agents/skills", "ordinary", "one")
+        make_skill(self.project, ".omp/skills", "ordinary", "two")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "name-collision" for issue in issues))
+
+    def test_cross_client_version_drift_compares_highest_cache_versions(self) -> None:
+        make_skill(self.home, ".omp/plugins/cache/plugins/Market___Pkg___1.0.0/skills", "omp-only", "omp")
+        make_skill(self.home, ".omp/plugins/cache/plugins/market___pkg___2.0.0/skills", "omp-only-newer", "omp")
+        make_skill(self.home, ".claude/plugins/cache/market/pkg/1.3.0/skills", "not-in-inventory", "claude")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        drift = [issue for issue in issues if issue["code"] == "cross-client-version-drift"]
+        self.assertEqual(len(drift), 1)
+        self.assertIn("no active-version claim", drift[0]["message"])
+
+    def test_client_specific_variant_uses_screenpipe_agent_header(self) -> None:
+        codex = make_skill(self.project, ".agents/skills", "variant", "body")
+        claude = make_skill(self.project, ".claude/skills", "variant", "body")
+        (codex / "SKILL.md").write_text("---\nname: variant\nX-Screenpipe-Agent: codex\n---\nbody\n", encoding="utf-8")
+        (claude / "SKILL.md").write_text("---\nname: variant\nX-Screenpipe-Agent: claude\n---\nbody\n", encoding="utf-8")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "client-specific-variant" for issue in issues))
+
+    def test_explicit_skill_path_checks_its_indicated_root(self) -> None:
+        make_skill(self.project, ".agents/skills", "deploy", "Existing Codex copy.")
+        make_skill(self.project, ".agents/skills", "referrer",
+                   "See `.claude/skills/deploy/SKILL.md`.")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "broken-skill-reference" for issue in issues))
+    def test_absolute_home_skill_reference_resolves_from_home(self) -> None:
+        home = self.home
+        make_skill(self.project, ".agents/skills", "referrer",
+                   "See `" + str(home) + "/.claude/skills/deploy/SKILL.md`.")
+        make_skill(home, ".claude/skills", "deploy", "Claude skill.")
+        inventory, issues = DOCTOR._inventory(self.project, home)
+        DOCTOR._advisory_checks(self.project, home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-skill-reference" for issue in issues))
+    def test_relative_skill_reference_uses_owning_user_root(self) -> None:
+        make_skill(self.home, ".agents/skills", "referrer", "See `.claude/skills/deploy/SKILL.md`.")
+        make_skill(self.home, ".claude/skills", "deploy", "Claude skill.")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-skill-reference" for issue in issues))
+
+    def test_tilde_skill_reference_resolves_from_home(self) -> None:
+        home = self.home
+        make_skill(self.project, ".agents/skills", "referrer",
+                   "See `~/.claude/skills/deploy/SKILL.md`.")
+        make_skill(home, ".claude/skills", "deploy", "Claude skill.")
+        inventory, issues = DOCTOR._inventory(self.project, home)
+        DOCTOR._advisory_checks(self.project, home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-skill-reference" for issue in issues))
+    def test_missing_tilde_skill_reference_is_reported_under_authorized_root(self) -> None:
+        home = self.home
+        (home / ".claude/skills").mkdir(parents=True)
+        make_skill(self.project, ".agents/skills", "referrer",
+                   "See `~/.claude/skills/missing/SKILL.md`.")
+        inventory, issues = DOCTOR._inventory(self.project, home)
+        DOCTOR._advisory_checks(self.project, home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "broken-skill-reference" for issue in issues))
+
+    def test_missing_absolute_skill_reference_is_reported_under_authorized_root(self) -> None:
+        home = self.home
+        (home / ".claude/skills").mkdir(parents=True)
+        make_skill(self.project, ".agents/skills", "referrer",
+                   "See `" + str(home) + "/.claude/skills/missing/SKILL.md`.")
+        inventory, issues = DOCTOR._inventory(self.project, home)
+        DOCTOR._advisory_checks(self.project, home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "broken-skill-reference" for issue in issues))
+
+    def test_absolute_skill_reference_outside_configured_roots_is_ignored(self) -> None:
+        make_skill(self.project, ".agents/skills", "referrer",
+                   "See `/tmp/unmanaged/.claude/skills/deploy/SKILL.md`.")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-skill-reference" for issue in issues))
+
+    def test_broken_explicit_skill_reference_is_reported(self) -> None:
+        make_skill(self.project, ".agents/skills", "referrer",
+                   "See skill://not-installed. Read `screenpipe-workflow-maintenance` and the `orchestra-task-cycle` skill.")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        findings = [issue for issue in issues if issue["code"] == "broken-skill-reference"]
+        self.assertEqual(len(findings), 1)
+        self.assertIn("line", findings[0])
+
+    def test_broken_markdown_file_link_is_reported(self) -> None:
+        make_skill(self.project, ".agents/skills", "linker", "See [guide](docs/missing.md).")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "broken-markdown-link" for issue in issues))
+    def test_balanced_parentheses_in_markdown_target_are_valid(self) -> None:
+        make_skill(self.project, ".agents/skills", "parentheses",
+                   "See [guide](docs/setup(v2).md).", {"docs/setup(v2).md": b"guide"})
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-markdown-link" for issue in issues))
+
+    def test_valid_local_and_external_markdown_links_are_not_reported(self) -> None:
+        make_skill(self.project, ".agents/skills", "valid-links", "See [guide](guide.md) and [site](https://example.test/guide).",
+                   {"guide.md": b"guide"})
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-markdown-link" for issue in issues))
+
+    def test_sibling_skill_markdown_link_is_valid(self) -> None:
+        make_skill(self.project, ".agents/skills", "source", "See [sibling](../sibling/SKILL.md).")
+        make_skill(self.project, ".agents/skills", "sibling", "Sibling skill.")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-markdown-link" for issue in issues))
+
+    def test_malformed_and_fenced_markdown_links_are_ignored(self) -> None:
+        body = "[]() [bad](" + chr(0) + ")\n```md\n[ignored](missing.md)\n```"
+        make_skill(self.project, ".agents/skills", "fenced", body)
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-markdown-link" for issue in issues))
+
+    def test_zenflow_marker_drift_is_reported_for_same_named_skills(self) -> None:
+        marked = make_skill(self.project, ".agents/skills", "guarded", "<!-- zenflow-context-guard:begin -->")
+        make_skill(self.project, ".omp/skills", "guarded", "unmarked")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "runtime-guard-drift" for issue in issues))
+        self.assertTrue((marked / "SKILL.md").is_file())
+
+    def test_personal_absolute_home_path_is_reported(self) -> None:
+        make_skill(self.project, ".agents/skills", "portable", "Do not use /Users/alice/private/config.")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "nonportable-path" for issue in issues))
+
+    def test_ambiguous_resolution_reports_agents_and_codex_sources(self) -> None:
+        make_skill(self.project, ".agents/skills", "duplicate", "project")
+        make_skill(self.home, ".codex/skills", "duplicate", "user")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertTrue(any(issue["code"] == "ambiguous-resolution" for issue in issues))
+    def test_supplied_home_outside_conventional_roots_is_reported_on_boundary(self) -> None:
+        home = self.root / "var" / "lib" / "agent"
+        home.mkdir(parents=True)
+        make_skill(self.project, ".agents/skills", "home-path", "Personal path: " + str(home) + "/private.")
+        inventory, issues = DOCTOR._inventory(self.project, home)
+        DOCTOR._advisory_checks(self.project, home, inventory, issues)
+        issue = next(issue for issue in issues if issue["code"] == "nonportable-path")
+        self.assertIn("line", issue)
+    def test_home_path_match_does_not_extend_to_prefix_neighbor(self) -> None:
+        home = self.root / "var" / "lib" / "agent"
+        home.mkdir(parents=True)
+        make_skill(self.project, ".agents/skills", "neighbor-path", "Not this path: " + str(home) + "ship/private.")
+        inventory, issues = DOCTOR._inventory(self.project, home)
+        DOCTOR._advisory_checks(self.project, home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "nonportable-path" for issue in issues))
+
+    def test_local_markdown_link_does_not_follow_symlink(self) -> None:
+        skill = make_skill(self.project, ".agents/skills", "link-symlink", "See [guide](outside.md).")
+        outside = self.root / "outside.md"
+        outside.write_text("outside", encoding="utf-8")
+        try:
+            (skill / "outside.md").symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlink creation is unavailable")
+        inventory, issues = DOCTOR._inventory(self.project, self.home)
+        DOCTOR._advisory_checks(self.project, self.home, inventory, issues)
+        self.assertFalse(any(issue["code"] == "broken-markdown-link" for issue in issues))
 
     def test_codex_parent_symlink_does_not_duplicate_external_inventory(self) -> None:
         make_skill(self.home, ".agents/skills", "shared", "only")

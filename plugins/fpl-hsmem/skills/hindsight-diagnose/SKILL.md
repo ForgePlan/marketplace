@@ -1,5 +1,5 @@
 ---
-name: diagnose
+name: hindsight-diagnose
 description: |
   The full diagnostic when memory is not doing what it should: server reachable, bank resolved as
   intended, hooks actually firing, config not overridden somewhere you forgot, and jobs completing.

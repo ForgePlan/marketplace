@@ -65,10 +65,10 @@ JWT используется только для пользовательски�
 
 Пользователь никогда не видит блок `<hindsight_memories>` — но Claude его видит, и отвечает с полным контекстом.
 
-### `/fpl-hsmem:bootstrap` — подключить память к новому проекту
+### `/fpl-hsmem:hindsight-bootstrap` — подключить память к новому проекту
 
 ```
-> /fpl-hsmem:bootstrap
+> /fpl-hsmem:hindsight-bootstrap
 
 Bootstrap plan для bank "my-project":
   • set mission         "TypeScript API биллинга — фокус на технические
@@ -157,9 +157,9 @@ Proceed? [y/n]
 |-------|-----------|:----:|
 | `/fpl-hsmem:memory-setup` | Осмотреть проект и предложить слои поиска и памяти — что каждый отвечает, чего не ответит никогда и что здесь ставить НЕ надо. Предлагает, не ставит. | B |
 | `/fpl-hsmem:status` | Быстрая проверка здоровья + статистика bank + активные mental models. | C |
-| `/fpl-hsmem:bootstrap` | Однократная настройка нового bank — миссия, ingest существующих артефактов, создание стартовых mental models. | B |
+| `/fpl-hsmem:hindsight-bootstrap` | Однократная настройка нового bank — миссия, ingest существующих артефактов, создание стартовых mental models. | B |
 | `/fpl-hsmem:mental-model` | Управляемое создание mental model с валидацией source query. | B |
-| `/fpl-hsmem:diagnose` | 6-шаговая диагностика (server, bank, content, hooks, config, opt-out). | C/B |
+| `/fpl-hsmem:hindsight-diagnose` | 6-шаговая диагностика (server, bank, content, hooks, config, opt-out). | C/B |
 | `/fpl-hsmem:export-bank` | Markdown-снимок bank для бэкапа или аудита. | C |
 | `/fpl-hsmem:correct-memory` | Исправить неверный факт, не уничтожая след: найти, пометить с причиной, записать верное целиком, пересобрать выводы, проверить, что задача завершилась. Вызывается осознанно — у него есть последствия. | B |
 | `/fpl-hsmem:audit-bank` | Аудит только на чтение: включено ли маскирование секретов, сколько стоит один документ, что упало молча. Прогонять в первый же день нового банка. | C/B |

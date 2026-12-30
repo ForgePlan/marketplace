@@ -6,6 +6,11 @@ All notable changes to `fpl-hsmem` are documented here. Format:
 
 ## [Unreleased]
 
+## [4.0.0] — 2026-12-30
+
+### Breaking
+- Replace `fpl-hsmem:bootstrap` and `fpl-hsmem:diagnose` in saved commands with `fpl-hsmem:hindsight-bootstrap` and `fpl-hsmem:hindsight-diagnose`. The short names no longer select memory operations.
+
 ## [3.9.0] — 2026-12-13
 
 ### Fixed

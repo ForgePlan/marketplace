@@ -264,10 +264,10 @@ Check the plugin is enabled:
 
 ```bash
 /fpl-hsmem:status
-/fpl-hsmem:diagnose
+/fpl-hsmem:hindsight-diagnose
 ```
 
-`diagnose` checks project config/opt-out, the configured server/version, bank resolution/content, and the selected registration/hook policy. Plugin-mode does not require a manual `.mcp.json` block. Default-off hooks and absent retain state are expected, not evidence of failure.
+`hindsight-diagnose` checks project config/opt-out, the configured server/version, bank resolution/content, and the selected registration/hook policy. Plugin-mode does not require a manual `.mcp.json` block. Default-off hooks and absent retain state are expected, not evidence of failure.
 
 **`/smith-plan` classifies the wrong context**
 

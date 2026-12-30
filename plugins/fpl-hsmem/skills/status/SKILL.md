@@ -38,7 +38,7 @@ tell, miss **upward**. Saving cost means giving a skill less work, not a weaker 
 1. This skill has no file or shell access. Do not claim to have inspected `.hindsight.json`,
    `.hindsight-disabled`, or environment opt-outs. Call the declared Hindsight tools when they are
    available. If they are absent, report the client as unavailable and configuration as
-   unverifiable; delegate config and opt-out checks to `/fpl-hsmem:diagnose`.
+   unverifiable; delegate config and opt-out checks to `/fpl-hsmem:hindsight-diagnose`.
 2. Call `memory_get_current_bank`, then `memory_status`, and `mental_model_list` when available.
    Use the configured default bank unless the user has specified an intended bank; for an intended
    bank, confirm it is allowed and pass that same bank to each bank-scoped call. Report only
